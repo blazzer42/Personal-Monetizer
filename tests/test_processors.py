@@ -11,13 +11,16 @@ from src.processors.critic import detect_ai_tells, review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft
 from src.processors.llm_client import GeminiClient, extract_json_payload, rank_auto_gemini_models
-from src.processors.visual_generator import generate_visual_asset
+from src.processors.visual_generator import dimensions_for_spec, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.scrapers.models import RawPost
 from src.utils.config import Settings
 from src.utils.skill_loader import (
     list_installed_skills,
+    load_critic_skill_guidelines,
     load_design_skill_guidelines,
+    load_fact_checker_skill_guidelines,
+    load_writer_skill_guidelines,
     load_writing_skill_guidelines,
 )
 
@@ -56,6 +59,24 @@ def test_github_skills_installed_and_loaded() -> None:
 
     writing = load_writing_skill_guidelines()
     assert "X Algorithm" in writing or "Humanizer" in writing
+
+    # Verify surgical section extraction actually reaches X rules, Second-Gen tells, and Humanizer patterns
+    writer_thread = load_writer_skill_guidelines("thread")
+    assert "X Algorithm" in writer_thread
+    assert "The 10 rules" in writer_thread
+    assert "Second-Generation" in writer_thread
+    assert "Drafting Protocol" in writer_thread
+
+    writer_substack = load_writer_skill_guidelines("substack_article")
+    assert "Humanizer" in writer_substack
+    assert "Second-Generation" in writer_substack
+
+    critic_rules = load_critic_skill_guidelines("thread")
+    assert "Self-Check" in critic_rules
+    assert "No AI Tells" in critic_rules
+
+    fc_rules = load_fact_checker_skill_guidelines()
+    assert "Supportable Claims" in fc_rules or "Factual Integrity" in fc_rules
 
     design = load_design_skill_guidelines()
     assert "UI/UX Pro Max" in design
@@ -169,7 +190,23 @@ def test_writer_adapts_to_monetization_stage(
     assert (draft.substack_article_markdown is not None) is expect_substack
 
 
-def test_visual_generator_builds_chartjs_spec() -> None:
+def test_writer_respects_format_override_single_and_substack() -> None:
+    settings = Settings(monetization_stage="growth")
+    posts = _sample_posts()
+    topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
+
+    single = generate_draft(topic, posts, settings, format_override="single_post", dry_run=True)
+    assert single.format_type == "single_post"
+    assert len(single.tweets) == 1
+    assert single.substack_article_markdown is None
+
+    sub = generate_draft(topic, posts, settings, format_override="substack_article", dry_run=True)
+    assert sub.format_type == "substack_article"
+    assert len(sub.tweets) == 2
+    assert sub.substack_article_markdown is not None
+
+
+def test_visual_generator_builds_proprietary_stone_and_night_specs() -> None:
     settings = Settings(monetization_stage="growth")
     posts = _sample_posts()
     topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
@@ -178,23 +215,61 @@ def test_visual_generator_builds_chartjs_spec() -> None:
     mock_client = MagicMock()
     mock_client.complete_json.return_value = {
         "chart_type": "bar",
-        "badge": "US EQUITIES",
+        "theme": "stone_paper",
+        "badge": "GLOBAL EQUITIES",
         "headline": "Top-10 S&P 500 Share: 2000 vs Today",
-        "subtitle": "Weight rose to 35%, backed by 26% of index earnings.",
+        "subtitle": "Share of index weight vs share of net income, %",
         "labels": ["2000 Peak", "Today Weight", "Today Earnings"],
-        "datasets": [{"label": "Share (%)", "values": [27, 35, 26], "color": "#38BDF8"}],
+        "datasets": [{"label": "Share (%)", "values": [27, 35, 26]}],
         "unit_prefix": "",
         "unit_suffix": "%",
-        "kpis": [{"label": "Top-10 Weight", "value": "35%", "delta": "+8 pts", "tone": "accent"}],
+        "reference_value": 27.0,
+        "reference_label": "2000 Peak (27%)",
+        "kpis": [{"label": "Top-10 Weight", "value": "35%", "delta": "+8 pts"}],
         "takeaway_note": "Earnings concentration tracks market-cap concentration.",
-        "design_notes": "Clean 3-bar Chart.js layout.",
+        "design_notes": "Clean Stone Paper 3-bar ECharts layout.",
     }
-    visual = generate_visual_asset(draft, topic, settings=settings, llm_client=mock_client)
+    visual = generate_visual_asset(
+        draft,
+        topic,
+        settings=settings,
+        llm_client=mock_client,
+        visual_style="stone_paper",
+    )
     assert "<!DOCTYPE html>" in visual.full_html
     assert "editorialChart" in visual.full_html
-    assert "new Chart(" in visual.full_html
+    assert "echarts.init(" in visual.full_html
+    assert "#F6F3EC" in visual.full_html
+    assert "#0F5C5C" in visual.full_html
     assert visual.chart_spec is not None
-    assert visual.chart_spec.chart_type == "bar"
+    assert visual.chart_spec.theme == "stone_paper"
+    assert dimensions_for_spec(visual.chart_spec) == (1200, 675)
+
+    # Legacy theme aliases map cleanly to proprietary themes & 7+ horiz bars upgrade to 4:5
+    mock_client.complete_json.return_value = {
+        "chart_type": "horizontal_bar",
+        "theme": "bloomberg",
+        "badge": "SEMICONDUCTORS",
+        "headline": "Top 8 AI Capex Spenders in 2026",
+        "subtitle": "Annual capital expenditure, $B",
+        "labels": ["MSFT", "AMZN", "GOOGL", "META", "ORCL", "TSM", "NVDA", "INTC"],
+        "datasets": [{"label": "Capex ($B)", "values": [80, 75, 65, 58, 25, 34, 18, 22]}],
+        "unit_prefix": "$",
+        "unit_suffix": "B",
+    }
+    night_visual = generate_visual_asset(
+        draft,
+        topic,
+        settings=settings,
+        llm_client=mock_client,
+        visual_style="night_desk",
+    )
+    assert night_visual.chart_spec is not None
+    assert night_visual.chart_spec.theme == "night_desk"
+    assert night_visual.chart_spec.aspect_ratio == "4:5"
+    assert dimensions_for_spec(night_visual.chart_spec) == (1080, 1350)
+    assert "#111315" in night_visual.full_html
+    assert "#2DD4BF" in night_visual.full_html
 
 
 def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
@@ -203,9 +278,12 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
     topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
     draft = generate_draft(topic, source_posts=posts, settings=settings, dry_run=True)
 
-    # AI-tell static detector catches common clichés
-    tells = detect_ai_tells(["Let's dive in! It's not just a game-changer, it's a tapestry 🚀"])
-    assert len(tells) >= 3
+    # AI-tell static detector catches clichés, em-dashes in tweets, generic closers, and Substack tells
+    tells = detect_ai_tells(
+        ["Let's dive in! It's not just a game-changer — it's a tapestry 🚀 Thoughts?"],
+        substack_markdown="## Summary\n\nIn a world where markets pivot, here's the kicker: margins matter.",
+    )
+    assert len(tells) >= 5
 
     mock_fact = MagicMock()
     mock_fact.complete_json.return_value = {

@@ -36,6 +36,25 @@ on:
           - growth
           - x_subscriptions
           - substack_bundle
+      content_format:
+        description: "Content format override (auto uses Judge suggestion)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - single_post
+          - thread
+          - substack_article
+      visual_style:
+        description: "Editorial chart theme (auto, stone_paper, night_desk)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - stone_paper
+          - night_desk
       max_posts:
         description: "Stop early once this many top ideas are found"
         required: false
@@ -141,6 +160,8 @@ jobs:
           IDEA_ID="${{ github.event.inputs.idea_id }}"
           TARGET_STATUS="${{ github.event.inputs.target_status || 'published' }}"
           STAGE="${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}"
+          CONTENT_FORMAT="${{ github.event.inputs.content_format || 'auto' }}"
+          VISUAL_STYLE="${{ github.event.inputs.visual_style || 'auto' }}"
           TARGET_IDEAS="${{ github.event.inputs.max_posts || '2' }}"
           MIN_SCORE="${{ github.event.inputs.min_score || '10' }}"
           FRESHNESS="${{ github.event.inputs.freshness_days || '3' }}"
@@ -155,6 +176,8 @@ jobs:
             --idea-id "$IDEA_ID" \
             --status "$TARGET_STATUS" \
             --stage "$STAGE" \
+            --format "$CONTENT_FORMAT" \
+            --visual-style "$VISUAL_STYLE" \
             --target-ideas "$TARGET_IDEAS" \
             --min-score "$MIN_SCORE" \
             --freshness-days "$FRESHNESS" \

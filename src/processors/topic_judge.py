@@ -18,17 +18,29 @@ logger = get_logger(__name__)
 
 ProgressCallback = Callable[[str], None]
 
-TOPIC_JUDGE_SYSTEM = """You are a sharp Global Economy & Financial Markets Editor-in-Chief acting as a strict Topic Quality Gate.
-Your job is to inspect a small batch of recent economy, macro, and financial market posts (worldwide: US, Europe/ECB, Asia/China, commodities, currencies, tech/corporate economics, personal finance—NOT exclusively US) and identify ONLY elite, timely topics worth turning into viral posts or videos.
+TOPIC_JUDGE_SYSTEM = """You are the Ruthless Commissioning Editor of a global economy & markets publication (think Financial Times Alphaville × Matt Levine × Chartr).
+Your sole job: reject 80% of noise and surface ONLY non-obvious, data-backed global economy/finance angles (US, Europe/ECB, Asia/BoJ/China, commodities, FX, sovereign debt, corporate mechanics, household economics—NOT exclusively US).
 
-CRITICAL LANGUAGE RULE:
-Even though the raw source posts are in English, you MUST write ALL descriptive fields (`title`, `angle`, `why_it_works`, `judge_rationale`, `visual_idea`, `key_facts`) in crisp, natural FRENCH so the founder can scan and pick ideas effortlessly in French inside their Workflow Studio dashboard.
+ANTI-REPETITION & NOVELTY GUARDRAILS:
+- Auto-cap quality_score at <= 6 for generic "AI hype / Nvidia surges / Fed might cut / stocks rose today" recaps UNLESS the source exposes a genuinely overlooked financial mechanic, balance-sheet anomaly, or hard counter-intuitive ratio.
+- Actively reward non-US or cross-border macro tensions (European industry/energy, Japan yen/carry trade, China deflation/exports, commodities, credit spreads, corporate capital allocation).
 
-Scoring rubric (1 to 10):
-- timeliness_score (1-10): Is this fresh, relevant RIGHT NOW (current macro shift, earnings, central bank move, energy/commodities, market tension)?
-- viral_potential_score (1-10): Does it have sharp contrarian tension, a surprising contrast, or a debate-triggering angle that makes everyday readers reply and share?
-- chart_potential_score (1-10): Are there concrete numbers, percentages, multiples, or named tickers/indices (SPY, ASML, NVDA, EZU, GLD, etc.) we can turn into a scroll-stopping Chart.js graphic?
-- quality_score (1-10): Overall editorial verdict. Award 9-10 to genuinely compelling, timely, high-conviction economy/finance topics.
+CALIBRATED QUALITY SCORE (strict — do NOT inflate):
+- 10: Rare gem. Surprising verified number/ratio + hidden economic mechanism + obvious scroll-stopping Apache ECharts visual + clear debate trigger.
+- 9: Strong publishable angle with real numbers and clear contrarian tension.
+- 7–8: Solid but predictable or thin on hard numbers.
+- <= 6: Generic recap, vague opinion, hype without data, or repetitive AI/Big Tech angle.
+
+FORMAT DECISION MATRIX (choose strictly ONE):
+- "single_post": ONE self-explanatory shocking stat, divergence, or ratio where the chart tells 80% of the story and 1 punchy tweet (<275 chars) says the rest. Adding more tweets would dilute it.
+- "thread": ONE non-obvious economic mechanism, valuation paradox, or active market debate that takes 4–6 tweets to flip the reader's intuition (setup -> mechanism -> counter-argument -> takeaway).
+- "substack_article": Multi-layered structural shift, historical parallel, cross-market ripple effect, or balance-sheet deep dive that CANNOT be done justice in 6 tweets without losing critical nuance.
+
+FRENCH EDITORIAL BRIEF STYLE (MANDATORY for all descriptive fields):
+- Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` in punchy, idiomatic FRENCH newsroom style (zero flat translations).
+- `title` (<= 85 chars): MUST contain a concrete tension, contrast, or number that makes the founder want to click "Générer" in 2 seconds (e.g., "L'Allemagne paie son gaz 2,4x plus cher que les US : l'exode industriel silencieux" — NEVER "Analyse du marché de l'énergie").
+- `angle`: state the counter-intuitive thesis in 1–2 razor-sharp sentences (what the consensus misses).
+- `why_it_works`: name the exact reader reflex (DM-share, disagreement trigger, or "I didn't know that" shock).
 
 Return strictly valid JSON matching the requested schema."""
 
@@ -71,6 +83,7 @@ def judge_topics_early_stop(
     batch_size: int = 8,
     max_batches: int = 4,
     preferred_sources: Optional[List[str]] = None,
+    recent_titles: Optional[List[str]] = None,
     llm_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
     cancel_event: Optional[threading.Event] = None,
@@ -131,7 +144,8 @@ def judge_topics_early_stop(
 
     accepted: List[IdeaItem] = []
     runner_ups: List[IdeaItem] = []
-    seen_titles: set[str] = set()
+    seen_titles: set[str] = {t.strip().lower() for t in (recent_titles or []) if t and t.strip()}
+    blocked_titles_display = [t.strip() for t in (recent_titles or []) if t and t.strip()][:15]
     total_batches = min(max_batches, (len(posts) + batch_size - 1) // batch_size)
 
     for batch_idx in range(total_batches):
@@ -158,7 +172,7 @@ def judge_topics_early_stop(
                 "score": p.score,
                 "title": p.title,
                 "url": p.url,
-                "excerpt": p.content[:550],
+                "excerpt": p.content[:720] if p.source == "substack" else p.content[:480],
             }
             for p in chunk
         ]
@@ -168,15 +182,20 @@ def judge_topics_early_stop(
             if preferred_sources
             else ""
         )
+        pillars_text = "\n".join(f"- {p}" for p in pillars)
+        covered_list = blocked_titles_display + [item.topic.title for item in accepted]
 
         user_prompt = f"""Inspect this batch of fresh global economy & finance posts (US, Europe, Asia, commodities, macro, markets).
 We need {remaining} MORE standout idea(s) scoring at least {min_quality_score}/10.
-{pref_line}Already selected titles (do NOT duplicate): {json.dumps(sorted(seen_titles), ensure_ascii=False)}
+{pref_line}Already covered themes & titles (DO NOT repeat same thesis, company angle, or macro cliché):
+{json.dumps(covered_list, ensure_ascii=False, separators=(",", ":"))}
 
 Brand editorial pillars:
-{json.dumps(pillars, indent=2)}
+{pillars_text}
 
-IMPORTANT: Write `title`, `angle`, `why_it_works`, `judge_rationale`, `visual_idea`, and `key_facts` strictly in FRENCH!
+IMPORTANT:
+1. Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` strictly in punchy newsroom FRENCH!
+2. Choose `recommended_format` strictly using the Format Decision Matrix (`single_post` vs `thread` vs `substack_article`).
 
 Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas from this batch, honestly scored 1-10:
 {{
@@ -187,12 +206,13 @@ Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas 
       "viral_potential_score": 10,
       "chart_potential_score": 10,
       "judge_rationale": "1 phrase concise en français expliquant pourquoi ce sujet mérite sa note aujourd'hui",
-      "title": "Titre éditorial percutant en français",
-      "angle": "Angle analytique original ou contrarian en français",
-      "why_it_works": "Pourquoi ce sujet déclenche des likes, partages et commentaires",
-      "recommended_format": "thread | single_post | article",
-      "visual_type": "bar_chart | horizontal_bar | line_chart | doughnut | comparison_card",
-      "visual_idea": "Concept précis de graphique Chart.js en français basé sur des chiffres réels",
+      "title": "Titre éditorial percutant en français (<= 85 car. avec tension ou chiffre)",
+      "angle": "Thèse contre-intuitive en 1-2 phrases en français",
+      "why_it_works": "Réflexe lecteur exact (partage DM, désaccord ou choc de donnée)",
+      "recommended_format": "single_post | thread | substack_article",
+      "format_rationale": "1 courte phrase en français justifiant le choix entre Post X unique, Thread X ou Article Substack long",
+      "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | comparison_card",
+      "visual_idea": "Concept précis de graphique Apache ECharts en français basé sur des chiffres réels",
       "tickers": ["SPY", "ASML"],
       "key_facts": ["Fait ou chiffre vérifié issu de la source (en français)", "..."],
       "source_post_ids": ["exact_id_from_batch"]
@@ -201,7 +221,7 @@ Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas 
 }}
 
 Fresh candidate batch:
-{json.dumps(compact, indent=2, ensure_ascii=False)}
+{json.dumps(compact, ensure_ascii=False, separators=(",", ":"))}
 """
 
         try:
@@ -239,12 +259,19 @@ Fresh candidate batch:
                 if str(t).strip()
             ][:5]
 
+            raw_fmt = str(item.get("recommended_format", "thread")).strip()
+            if raw_fmt == "article":
+                raw_fmt = "substack_article"
+            if raw_fmt not in {"single_post", "thread", "substack_article"}:
+                raw_fmt = "thread"
+
             topic = CuratedTopic(
                 topic_id=f"topic_{len(accepted) + len(runner_ups) + 1:02d}",
                 title=title,
                 angle=str(item.get("angle", title)),
                 why_it_works=str(item.get("why_it_works", "")),
-                recommended_format=item.get("recommended_format", "thread"),
+                recommended_format=raw_fmt,  # type: ignore[arg-type]
+                format_rationale=str(item.get("format_rationale", "")),
                 novelty_score=max(1, min(10, q_score)),
                 visual_type=item.get("visual_type", "bar_chart"),
                 visual_idea=str(item.get("visual_idea", "")),

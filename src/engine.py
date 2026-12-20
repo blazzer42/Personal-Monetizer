@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from src.processors.llm_client import GeminiClient
-from src.processors.models import GeneratedDraft, IdeaItem
+from src.processors.models import ContentFormat, GeneratedDraft, IdeaItem, VisualStyle
 from src.processors.topic_judge import judge_topics_early_stop
 from src.publishers.draft_exporter import export_drafts
 from src.publishers.webhook import notify_drafts
@@ -200,12 +200,14 @@ def hunt_ideas(
             model=settings.gemini_model,
         )
 
+    recent_titles = [item.topic.title for item in existing_state.ideas[:15]]
     approved = judge_topics_early_stop(
         posts=fresh_candidates,
         settings=settings,
         target_ideas=target_ideas,
         min_quality_score=min_quality_score,
         preferred_sources=active_sources,
+        recent_titles=recent_titles,
         llm_client=shared_llm,
         dry_run=dry_run,
         cancel_event=cancel_event,
@@ -223,6 +225,8 @@ def generate_content_for_idea(
     store: PipelineStore,
     settings: Settings,
     stage_override: Optional[MonetizationStage] = None,
+    format_override: Optional[ContentFormat] = None,
+    visual_style: VisualStyle | str = "auto",
     dry_run: bool = False,
     skip_render: bool = False,
     on_progress: Optional[ProgressCallback] = None,
@@ -285,6 +289,8 @@ def generate_content_for_idea(
             llm_client=shared_llm,
             critic_client=shared_critic,
             draft_id_override=idea.idea_id,
+            format_override=format_override,
+            visual_style=visual_style,
         )
 
         # Export standalone JSON/MD/HTML alongside the PNG

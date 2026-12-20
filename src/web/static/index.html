@@ -1,708 +1,1464 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Personal Monetizer · Workflow Studio</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Market Signal Lab — Workflow Studio</title>
   <style>
-    :root {
-      --bg: #080d1a;
-      --surface: #10182b;
-      --surface-2: #162038;
-      --border: rgba(148, 163, 184, 0.16);
-      --border-strong: rgba(56, 189, 248, 0.38);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --sky: #38bdf8;
-      --emerald: #34d399;
-      --amber: #fbbf24;
-      --coral: #f87171;
-      --radius: 14px;
+    /* =========================================================================
+       Design Tokens — Apple HIG Calm Editorial (Light default + Dark Graphite)
+       ========================================================================= */
+    :root, [data-theme="light"] {
+      --bg: #F5F5F7;
+      --surface: #FFFFFF;
+      --surface-2: #EFEFF2;
+      --surface-hover: #F7F7FA;
+      --surface-glass: rgba(255, 255, 255, 0.82);
+      --ink: #1D1D1F;
+      --ink-2: #3A3A3C;
+      --muted: #6E6E73;
+      --border: rgba(0, 0, 0, 0.08);
+      --border-strong: rgba(0, 0, 0, 0.14);
+      --accent: #0071E3;
+      --accent-hover: #0062C4;
+      --accent-soft: rgba(0, 113, 227, 0.10);
+      --brand-mark: #0F5C5C;
+      --green: #1B7F46;
+      --green-soft: rgba(27, 127, 70, 0.11);
+      --amber: #A66300;
+      --amber-soft: rgba(166, 99, 0, 0.12);
+      --red: #D70015;
+      --red-soft: rgba(215, 0, 21, 0.10);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+      --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.16);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+      --rail-w: 228px;
+      --header-h: 54px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+      --font-mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0B0C0E;
+      --surface: #141518;
+      --surface-2: #1D1F24;
+      --surface-hover: #1A1C20;
+      --surface-glass: rgba(20, 21, 24, 0.84);
+      --ink: #F5F5F7;
+      --ink-2: #D1D1D6;
+      --muted: #8E8E93;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --accent: #0A84FF;
+      --accent-hover: #3399FF;
+      --accent-soft: rgba(10, 132, 255, 0.16);
+      --brand-mark: #2DD4BF;
+      --green: #30D158;
+      --green-soft: rgba(48, 209, 88, 0.14);
+      --amber: #FF9F0A;
+      --amber-soft: rgba(255, 159, 10, 0.15);
+      --red: #FF453A;
+      --red-soft: rgba(255, 69, 58, 0.14);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.65);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
 
-    body {
-      background:
-        radial-gradient(circle at 85% -10%, rgba(56, 189, 248, 0.12), transparent 38%),
-        radial-gradient(circle at 10% 100%, rgba(52, 211, 153, 0.08), transparent 36%),
-        var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      min-height: 100vh;
-      line-height: 1.5;
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; background: none; border: none; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* =========================================================================
+       3-Zone App Shell (Left Rail + Sticky Header + Workspace)
+       ========================================================================= */
+    .app-shell {
+      display: grid;
+      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+      min-height: 100dvh;
+    }
+
+    .rail {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 12px;
+      z-index: 20;
+    }
+
+    .rail-top { display: flex; flex-direction: column; gap: 16px; }
+
+    .account-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      text-align: left;
+      width: 100%;
+      transition: background 140ms var(--ease);
+    }
+    .account-pill:hover { background: var(--surface-hover); }
+
+    .brand-square {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--brand-mark);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .account-meta { min-width: 0; flex: 1; }
+    .account-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .account-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rail-nav { display: flex; flex-direction: column; gap: 2px; }
+    .rail-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 6px 10px 4px;
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: background 130ms var(--ease), color 130ms var(--ease);
+    }
+    .nav-btn:hover { background: var(--surface-2); color: var(--ink); }
+    .nav-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.85; }
+    .nav-btn.active svg { opacity: 1; }
+    .nav-label { flex: 1; text-align: left; }
+    .nav-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .nav-btn.active .nav-count { background: var(--accent); color: #FFFFFF; }
+
+    .rail-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+    .status-dot.busy { background: var(--accent); animation: pulseDot 1.3s ease-in-out infinite; }
+    .status-dot.warn { background: var(--amber); }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+    }
+
+    /* Main Column */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 100dvh;
     }
 
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 20;
-      backdrop-filter: blur(14px);
-      background: rgba(8, 13, 26, 0.88);
+      height: var(--header-h);
+      background: var(--surface-glass);
+      backdrop-filter: saturate(180%) blur(16px);
+      -webkit-backdrop-filter: saturate(180%) blur(16px);
       border-bottom: 1px solid var(--border);
-      padding: 14px 28px;
+      padding: 0 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
+      gap: 12px;
+      z-index: 15;
     }
 
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-dot {
-      width: 11px; height: 11px; border-radius: 50%;
-      background: var(--sky);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .view-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
     }
-    .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 12px; color: var(--muted); }
-
-    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-    .status-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 12px; border-radius: 999px;
-      font-size: 12px; font-weight: 600;
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    .mode-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
     }
-    .status-chip.ok { color: var(--emerald); border-color: rgba(52, 211, 153, 0.32); }
-    .status-chip.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
-    .status-chip.live { color: var(--sky); border-color: var(--border-strong); }
 
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    /* Buttons */
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-      padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
-      cursor: pointer; transition: all 0.15s ease; text-decoration: none;
-    }
-    .btn:hover:not(:disabled) { border-color: var(--border-strong); transform: translateY(-1px); text-decoration: none; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: linear-gradient(135deg, #38bdf8, #22d3ee); color: #06101f; border: none; }
-    .btn-emerald { background: linear-gradient(135deg, #34d399, #10b981); color: #04150f; border: none; }
-    .btn-danger { background: rgba(248, 113, 113, 0.16); color: var(--coral); border-color: rgba(248, 113, 113, 0.4); }
-    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
-
-    .layout {
-      max-width: 1380px; margin: 0 auto; padding: 22px 24px 60px;
-      display: grid; grid-template-columns: 1fr 340px; gap: 22px;
-    }
-    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
-
-    .gh-banner {
-      grid-column: 1 / -1;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(16, 24, 43, 0.96));
-      border: 1px solid rgba(56, 189, 248, 0.34);
-      border-radius: var(--radius);
-      padding: 14px 18px;
-      display: none;
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      transition: background 120ms var(--ease), border-color 120ms var(--ease), transform 80ms var(--ease);
+      white-space: nowrap;
     }
+    .btn:hover:not(:disabled) { background: var(--surface-2); }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 
-    .gh-token-form {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #FFFFFF;
     }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 
-    .gh-input {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 12px; font-size: 13px; min-width: 260px;
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
     }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 
-    .control-bar {
-      grid-column: 1 / -1;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 16px 20px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    .btn-danger {
+      color: var(--red);
+      border-color: transparent;
+      background: var(--red-soft);
     }
+    .btn-danger:hover:not(:disabled) { filter: brightness(0.95); }
 
-    .control-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
-
-    select {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600;
-    }
-
-    .toggle-wrap {
-      display: flex; align-items: center; gap: 10px; padding: 8px 14px;
-      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.24);
-      border-radius: 10px;
-    }
-
-    .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; cursor: pointer; inset: 0; background: #334155; border-radius: 999px; transition: 0.2s; }
-    .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
-    input:checked + .slider { background: var(--emerald); }
-    input:checked + .slider:before { transform: translateX(18px); }
-
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-    .tab {
-      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;
-    }
-    .tab.active { background: rgba(56, 189, 248, 0.16); color: var(--sky); border-color: var(--border-strong); }
-
-    .cards { display: flex; flex-direction: column; gap: 18px; }
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 20px; transition: border-color 0.2s;
-    }
-    .card:hover { border-color: rgba(148, 163, 184, 0.32); }
-
-    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-    .badge {
-      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
-      padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
-    }
-    .badge.perfect { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
-    .badge.sky { background: rgba(56, 189, 248, 0.15); color: var(--sky); border-color: rgba(56, 189, 248, 0.3); }
-    .badge.amber { background: rgba(251, 191, 36, 0.16); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
-
-    .card h2 { font-size: 19px; font-weight: 800; letter-spacing: -0.015em; margin-bottom: 6px; }
-    .angle { color: #cbd5e1; font-size: 14px; margin-bottom: 10px; }
-
-    .judge-box {
-      background: rgba(52, 211, 153, 0.07); border: 1px solid rgba(52, 211, 153, 0.2);
-      border-radius: 10px; padding: 10px 14px; font-size: 13px; color: #d1fae5; margin-bottom: 14px;
-    }
-    .facts-list { margin: 0 0 14px 18px; color: var(--muted); font-size: 13px; }
-    .facts-list li { margin-bottom: 4px; }
-
-    .card-actions {
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
-    }
-
-    .chart-preview { margin: 14px 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #050914; }
-    .chart-preview img { width: 100%; display: block; cursor: zoom-in; }
-
-    .qa-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
-    .qa-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; }
-
-    .tweet-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
-    .tweet-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    .tweet-text { white-space: pre-wrap; font-family: inherit; font-size: 14px; color: #f1f5f9; line-height: 1.5; }
-
-    .sidebar { display: flex; flex-direction: column; gap: 16px; }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
-    .panel h3 {
-      font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
-      color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
-    }
-
-    .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; }
-    .log-item { font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border-left: 3px solid var(--sky); color: #cbd5e1; }
-    .log-item.warning { border-left-color: var(--amber); }
-    .log-item.error { border-left-color: var(--coral); color: #fecaca; }
-    .log-time { color: var(--muted); font-size: 11px; display: block; margin-bottom: 2px; }
-
-    .empty-state { text-align: center; padding: 46px 24px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
-    .empty-state h3 { color: var(--text); margin-bottom: 8px; }
+    .btn-sm { height: 29px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+    .btn-icon { width: 32px; padding: 0; }
 
     .spinner {
-      width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, 0.25);
-      border-top-color: currentColor; border-radius: 50%;
-      animation: spin 0.75s linear infinite; display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+      flex-shrink: 0;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    .error-banner {
-      background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #fecaca; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px;
-    }
-
-    .progress-banner {
-      grid-column: 1 / -1;
+    /* =========================================================================
+       Dynamic Activity Pill (Unified Local + GitHub Actions Progress)
+       ========================================================================= */
+    .activity-pill-wrap {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
       display: none;
       flex-direction: column;
-      gap: 12px;
-      background: linear-gradient(135deg, rgba(16, 24, 43, 0.98), rgba(14, 30, 56, 0.96));
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      border-radius: var(--radius);
-      padding: 16px 20px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      align-items: center;
+      max-width: calc(100vw - 24px);
     }
+    .activity-pill-wrap.visible { display: flex; }
 
-    .progress-banner.done { border-color: rgba(52, 211, 153, 0.5); }
-    .progress-banner.failed { border-color: rgba(248, 113, 113, 0.55); }
-
-    .progress-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    }
-
-    .progress-title {
-      display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; color: var(--text);
-    }
-
-    .progress-timer {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px; font-weight: 700; color: var(--sky);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      padding: 4px 10px; border-radius: 8px;
-    }
-
-    .progress-track {
-      width: 100%; height: 10px; border-radius: 999px;
-      background: rgba(148, 163, 184, 0.16); overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%; width: 0%; border-radius: 999px;
-      background: linear-gradient(90deg, #38bdf8, #34d399);
-      transition: width 0.5s ease;
-    }
-
-    .progress-banner.failed .progress-fill { background: var(--coral); }
-
-    .progress-steps {
-      display: flex; flex-wrap: wrap; gap: 8px;
-    }
-
-    .pstep {
-      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
-      background: rgba(148, 163, 184, 0.1); color: var(--muted);
-      border: 1px solid var(--border);
-    }
-
-    .pstep.active { color: var(--sky); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); }
-    .pstep.done { color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.14); }
-
-    .sources-row {
-      width: 100%;
+    .activity-pill {
       display: flex;
       align-items: center;
       gap: 10px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--ink);
+      color: var(--surface);
+      box-shadow: var(--shadow-md);
+      font-size: 12.5px;
+      font-weight: 600;
+      position: relative;
+      overflow: hidden;
+      max-width: 520px;
+    }
+    .activity-pill.done { background: var(--green); color: #FFFFFF; }
+    .activity-pill.failed { background: var(--red); color: #FFFFFF; }
+    .activity-pill-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+    .activity-pill-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 2.5px;
+      background: var(--accent);
+      transition: width 360ms var(--ease);
+    }
+    .activity-pill.done .activity-pill-bar,
+    .activity-pill.failed .activity-pill-bar { background: rgba(255, 255, 255, 0.6); }
+
+    .activity-popover {
+      display: none;
+      margin-top: 8px;
+      width: min(440px, calc(100vw - 24px));
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      padding: 14px 16px;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .activity-popover.open { display: flex; }
+    .psteps { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pstep {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .pstep.active { background: var(--accent-soft); color: var(--accent); }
+    .pstep.done { background: var(--green-soft); color: var(--green); }
+
+    /* =========================================================================
+       Workspace Container
+       ========================================================================= */
+    .workspace {
+      flex: 1;
+      padding: 20px 24px 40px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Watch Summary Strip */
+    .watch-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      color: var(--muted);
+      box-shadow: var(--shadow-sm);
+    }
+    .watch-strip strong { color: var(--ink); font-weight: 600; }
+    .watch-strip-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+
+    /* Segmented Control (Apple style) */
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-2);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .seg-btn {
+      padding: 5px 12px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      transition: background 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease);
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    /* =========================================================================
+       Inbox View — Scannable Editorial Rows
+       ========================================================================= */
+    .inbox-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
-      padding-top: 12px;
+    }
+
+    .idea-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .idea-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+    }
+    .idea-card:hover { border-color: var(--border-strong); }
+    .idea-card.selected-row { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+    .idea-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      color: var(--ink-2);
+    }
+    .pill.score-perfect { background: var(--green-soft); color: var(--green); }
+    .pill.score-high { background: var(--accent-soft); color: var(--accent); }
+    .pill.ticker { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); }
+    .pill.fmt { color: var(--amber); background: var(--amber-soft); }
+    .pill.err { color: var(--red); background: var(--red-soft); }
+
+    .idea-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+    .idea-angle {
+      font-size: 13.5px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .idea-card.expanded .idea-angle { -webkit-line-clamp: unset; }
+
+    .idea-details {
+      display: none;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      flex-direction: column;
+      gap: 8px;
+    }
+    .idea-card.expanded .idea-details { display: flex; }
+    .facts-ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+    .idea-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .gen-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .select-compact {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    /* =========================================================================
+       Content Studio View — 48% Editor / 52% Retina Visual Stage
+       ========================================================================= */
+    .studio-picker {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .draft-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      white-space: nowrap;
+      max-width: 280px;
+      transition: all 130ms var(--ease);
+    }
+    .draft-chip:hover { border-color: var(--border-strong); }
+    .draft-chip.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .draft-chip-title { overflow: hidden; text-overflow: ellipsis; }
+
+    .studio-mobile-tabs { display: none; margin-bottom: 14px; }
+
+    .studio-split {
+      display: grid;
+      grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .studio-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .studio-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tweet-editor-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .tweet-editor-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      transition: border-color 140ms var(--ease);
+    }
+    .tweet-editor-card:focus-within {
+      border-color: var(--accent);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .tweet-editor-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .char-count { font-weight: 700; }
+    .char-count.ok { color: var(--green); }
+    .char-count.warn { color: var(--amber); }
+    .char-count.over { color: var(--red); }
+
+    .copy-textarea {
+      width: 100%;
+      border: none;
+      background: transparent;
+      resize: none;
+      overflow: hidden;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink);
+      min-height: 54px;
+      outline: none;
+    }
+    .copy-textarea.long-editor {
+      min-height: 320px;
+      resize: vertical;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.58;
+    }
+
+    .studio-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 10px;
       border-top: 1px solid var(--border);
     }
 
-    .source-check {
+    .dirty-badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--amber);
+      display: none;
+      align-items: center;
+      gap: 5px;
+    }
+    .dirty-badge.visible { display: inline-flex; }
+
+    /* Visual Stage */
+    .visual-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--surface-2);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      cursor: zoom-in;
+    }
+    .visual-stage.tall { aspect-ratio: 4 / 5; max-height: 620px; margin: 0 auto; }
+    .visual-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .visual-stage-hint {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+      background: rgba(20, 21, 24, 0.72);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 150ms var(--ease);
+      pointer-events: none;
+    }
+    .visual-stage:hover .visual-stage-hint { opacity: 1; }
+
+    .visual-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Compact Expandable QA Pills */
+    .qa-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .qa-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+      transition: border-color 120ms var(--ease), background 120ms var(--ease);
+    }
+    .qa-pill:hover { border-color: var(--border-strong); }
+    .qa-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .qa-pill.ok { color: var(--green); }
+    .qa-pill.warn { color: var(--amber); }
+
+    .qa-detail-panel {
+      display: none;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+    .qa-detail-panel.open { display: block; }
+
+    /* Empty State */
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 52px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .empty-state h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.015em; }
+    .empty-state p { font-size: 13.5px; color: var(--muted); max-width: 420px; }
+
+    /* =========================================================================
+       Native <dialog> Sheets (Settings, GitHub Auth, Command Palette, Lightbox)
+       ========================================================================= */
+    dialog.sheet-dialog {
+      margin: auto;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-lg);
+      padding: 0;
+      width: min(560px, calc(100vw - 24px));
+      max-height: calc(100dvh - 36px);
+      overflow: hidden;
+    }
+    dialog.sheet-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(4px);
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dialog-head h2 { font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; }
+
+    .dialog-body {
+      padding: 18px;
+      overflow-y: auto;
+      max-height: calc(100dvh - 150px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .dialog-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field input, .field select {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      font-size: 13.5px;
+    }
+
+    .sources-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .src-chip {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 6px 12px;
-      border-radius: 999px;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .src-chip input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    /* Switch */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-pill);
+      background: var(--border-strong);
+      transition: background 160ms var(--ease);
+      cursor: pointer;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 160ms var(--ease);
+    }
+    .switch input:checked + .slider { background: var(--green); }
+    .switch input:checked + .slider::before { transform: translateX(18px); }
+
+    /* Command Palette */
+    dialog.cmd-dialog {
+      margin: 12vh auto auto;
+      width: min(540px, calc(100vw - 24px));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-lg);
+      padding: 0;
+      overflow: hidden;
+    }
+    dialog.cmd-dialog::backdrop { background: rgba(0, 0, 0, 0.38); backdrop-filter: blur(4px); }
+    .cmd-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .cmd-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 15px;
+      outline: none;
+    }
+    .cmd-list { max-height: 320px; overflow-y: auto; padding: 6px; }
+    .cmd-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      text-align: left;
+      color: var(--ink);
+    }
+    .cmd-item:hover, .cmd-item.active { background: var(--accent-soft); color: var(--accent); }
+
+    /* Lightbox Dialog */
+    dialog.lightbox-dialog {
+      margin: auto;
+      background: transparent;
+      border: none;
+      max-width: min(94vw, 1280px);
+      max-height: 92dvh;
+      padding: 0;
+      overflow: visible;
+    }
+    dialog.lightbox-dialog::backdrop {
+      background: rgba(10, 11, 13, 0.84);
+      backdrop-filter: blur(8px);
+    }
+    .lightbox-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .lightbox-inner img {
+      max-width: min(92vw, 1240px);
+      max-height: 82dvh;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      background: #141518;
+    }
+    .lightbox-bar { display: flex; gap: 10px; }
+
+    /* Slide-over Activity Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.32);
+      z-index: 40;
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100dvh;
+      width: min(390px, 92vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      z-index: 41;
+      transform: translateX(100%);
+      transition: transform 220ms var(--ease);
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .log-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .log-row {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
       background: var(--bg);
       border: 1px solid var(--border);
       font-size: 12px;
+      line-height: 1.45;
+    }
+    .log-row.error { border-color: var(--red); background: var(--red-soft); }
+    .log-row.warning { border-color: var(--amber); background: var(--amber-soft); }
+    .log-time { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); display: block; margin-bottom: 2px; }
+
+    /* Toast Notifications */
+    .toast-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(380px, calc(100vw - 32px));
+    }
+    .toast {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      background: var(--ink);
+      color: var(--surface);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      animation: toastIn 180ms var(--ease);
+    }
+    .toast.error { background: var(--red); color: #FFFFFF; }
+    .toast-undo {
       font-weight: 700;
+      color: var(--accent);
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       Mobile & Tablet Responsive (iPhone Safari Bottom Tab Bar + Safe Areas)
+       ========================================================================= */
+    .mobile-tabbar {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: calc(58px + env(safe-area-inset-bottom));
+      padding: 6px 8px env(safe-area-inset-bottom);
+      background: var(--surface-glass);
+      backdrop-filter: saturate(180%) blur(18px);
+      -webkit-backdrop-filter: saturate(180%) blur(18px);
+      border-top: 1px solid var(--border);
+      z-index: 30;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .mob-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 44px;
+      font-size: 10.5px;
+      font-weight: 600;
       color: var(--muted);
-      cursor: pointer;
-      user-select: none;
-      transition: all 0.15s ease;
+      border-radius: var(--radius-sm);
+    }
+    .mob-tab svg { width: 20px; height: 20px; }
+    .mob-tab.active { color: var(--accent); }
+
+    @media (max-width: 980px) {
+      .studio-split { grid-template-columns: 1fr; }
     }
 
-    .source-check:has(input:checked) {
-      color: var(--text);
-      border-color: rgba(56, 189, 248, 0.5);
-      background: rgba(56, 189, 248, 0.14);
+    @media (max-width: 860px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .rail { display: none; }
+      .mobile-tabbar { display: grid; }
+      .topbar { padding: 0 14px; }
+      .mode-tag, .topbar .kbd-hint { display: none; }
+      .view-title { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+      .workspace { padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
+      .studio-mobile-tabs { display: flex; }
+      .studio-pane-hidden-mobile { display: none !important; }
+      .toast-stack { bottom: calc(70px + env(safe-area-inset-bottom)); right: 12px; left: 12px; max-width: none; }
+      .form-grid { grid-template-columns: 1fr; }
+      input, select, textarea { font-size: 16px !important; }
+      .btn { min-height: 40px; }
     }
 
-    .source-check input {
-      accent-color: var(--sky);
-      width: 14px;
-      height: 14px;
-      cursor: pointer;
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
-
-    a { color: var(--sky); text-decoration: none; }
-    a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-dot"></div>
-      <div>
-        <h1 id="brandTitle">Personal Monetizer · Workflow Studio</h1>
-        <div id="brandSub" class="brand-sub">Veille 10/10 avec arrêt anticipé · Génération à la demande · Chart.js + Gemini Vision</div>
+  <!-- Unified Dynamic Activity Pill -->
+  <div id="activityPillWrap" class="activity-pill-wrap">
+    <button id="activityPillBtn" class="activity-pill" onclick="toggleActivityPopover()" aria-expanded="false">
+      <span id="pillSpinner" class="spinner"></span>
+      <span id="pillLabel" class="activity-pill-label">Workflow en cours...</span>
+      <span id="pillTimer" class="tabular">00:00</span>
+      <span id="pillBar" class="activity-pill-bar" style="width:12%"></span>
+    </button>
+    <div id="activityPopover" class="activity-popover">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <strong id="popTitle" style="font-size:13.5px;">Workflow en cours</strong>
+        <span id="popEst" style="font-size:11.5px; color:var(--muted);"></span>
+      </div>
+      <div id="popDetail" style="font-size:12.5px; color:var(--muted);"></div>
+      <div id="popSteps" class="psteps"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; padding-top:4px;">
+        <a id="popLogLink" class="btn btn-sm" href="#" target="_blank" rel="noopener" style="display:none;">Logs GitHub</a>
+        <button id="popCancelBtn" class="btn btn-sm btn-danger" onclick="cancelActiveWork()" style="display:none;">Annuler</button>
+        <button id="popDismissBtn" class="btn btn-sm" onclick="dismissActivityPill()" style="display:none;">Fermer</button>
       </div>
     </div>
+  </div>
 
-    <div class="top-actions">
-      <span id="modeChip" class="status-chip">Détection...</span>
-      <span id="geminiStatus" class="status-chip">Gemini: chargement...</span>
-      <button id="huntBtn" class="btn btn-primary" onclick="startHunt(false)">
-        Chasser des idées (10/10)
-      </button>
-      <button id="stopHuntBtn" class="btn btn-danger" style="display:none;" onclick="stopHunt()">
-        Stop
-      </button>
-      <button id="demoBtn" class="btn" onclick="startHunt(true)" title="Tester le flux complet sans clé API">
-        Test Démo
-      </button>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="rail" aria-label="Navigation principale">
+      <div class="rail-top">
+        <button class="account-pill" onclick="openSettings()" title="Configuration de la marque et des sources">
+          <span class="brand-square" aria-hidden="true">MS</span>
+          <div class="account-meta">
+            <div class="account-name" id="brandName">Market Signal Lab</div>
+            <div class="account-sub" id="brandHandle">@MarketSignalLab</div>
+          </div>
+        </button>
+
+        <nav class="rail-nav">
+          <div class="rail-section-label">Flux éditorial</div>
+          <button class="nav-btn active" data-view="inbox" onclick="setView('inbox')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/></svg>
+            <span class="nav-label">Inbox</span>
+            <span class="nav-count tabular" id="cntInbox">0</span>
+          </button>
+          <button class="nav-btn" data-view="studio" onclick="setView('studio')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+            <span class="nav-label">Studio</span>
+            <span class="nav-count tabular" id="cntStudio">0</span>
+          </button>
+          <button class="nav-btn" data-view="published" onclick="setView('published')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span class="nav-label">Publiés</span>
+            <span class="nav-count tabular" id="cntPublished">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="rail-footer">
+        <button class="nav-btn" id="ghAuthRailBtn" onclick="openGhAuth()" style="display:none;">
+          <span class="status-dot warn" id="ghDot"></span>
+          <span class="nav-label" id="ghRailLabel">GitHub Actions</span>
+        </button>
+        <button class="nav-btn" onclick="toggleDrawer(true)">
+          <span class="status-dot" id="liveDot"></span>
+          <span class="nav-label" id="liveLabel">Activité</span>
+          <span class="kbd-hint">⌘L</span>
+        </button>
+        <button class="nav-btn" onclick="openSettings()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-label">Réglages</span>
+          <span class="kbd-hint">⌘,</span>
+        </button>
+        <button class="nav-btn" onclick="toggleTheme()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></svg>
+          <span class="nav-label" id="themeLabel">Mode sombre</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Main Area -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="view-title" id="viewTitle">Inbox</h1>
+          <span class="mode-tag" id="modeTag">Connexion...</span>
+        </div>
+        <div class="topbar-right">
+          <button class="btn btn-ghost" onclick="openCmdPalette()" title="Palette de commandes (⌘K)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <span class="kbd-hint">⌘K</span>
+          </button>
+          <button id="headerPrimaryBtn" class="btn btn-primary" onclick="handleHeaderPrimary()">
+            Chasser des idées
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace" id="workspaceRoot">
+        <!-- Rendered dynamically without clobbering active textareas -->
+      </main>
     </div>
-  </header>
+  </div>
 
-  <main class="layout">
-    <!-- Bandeau de progression en direct + chronomètre -->
-    <section id="progressBanner" class="progress-banner">
-      <div class="progress-head">
-        <div class="progress-title">
-          <span id="progressSpinner" class="spinner"></span>
-          <span id="progressTitleText">Workflow en cours...</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <span id="progressEstimate" style="font-size:12px; color:var(--muted);"></span>
-          <span id="progressTimer" class="progress-timer">00:00</span>
-          <a id="progressLogLink" class="btn btn-sm" style="display:none;" target="_blank" rel="noopener">Logs GitHub</a>
-          <button id="progressCancelBtn" class="btn btn-sm btn-danger" style="display:none;" onclick="cancelActiveWork()">Annuler</button>
-          <button id="progressDismissBtn" class="btn btn-sm" style="display:none;" onclick="hideProgressBanner()">Fermer</button>
-        </div>
-      </div>
-      <div class="progress-track">
-        <div id="progressFill" class="progress-fill"></div>
-      </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-        <div id="progressSteps" class="progress-steps"></div>
-        <div id="progressDetail" style="font-size:12px; color:#cbd5e1;"></div>
-      </div>
-    </section>
+  <!-- Mobile iOS Bottom Tab Bar -->
+  <nav class="mobile-tabbar" aria-label="Navigation mobile">
+    <button class="mob-tab active" data-view="inbox" onclick="setView('inbox')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/></svg>
+      <span>Inbox</span>
+    </button>
+    <button class="mob-tab" data-view="studio" onclick="setView('studio')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+      <span>Studio</span>
+    </button>
+    <button class="mob-tab" data-view="published" onclick="setView('published')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+      <span>Publiés</span>
+    </button>
+    <button class="mob-tab" onclick="openSettings()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Réglages</span>
+    </button>
+  </nav>
 
-    <!-- Banner visible uniquement sur GitHub Pages -->
-    <section id="ghBanner" class="gh-banner">
-      <div>
-        <div style="font-size:14px; font-weight:800; color:#f8fafc;">Mode GitHub Pages + GitHub Secrets</div>
-        <div id="ghRunStatus" style="font-size:12px; color:#cbd5e1;">
-          Vos clés Gemini restent dans GitHub Secrets. Connectez un GitHub Fine-Grained Token (Actions: Read &amp; Write sur ce repo) pour déclencher les boutons depuis ce navigateur.
+  <!-- Settings Sheet (<dialog>) -->
+  <dialog id="settingsDialog" class="sheet-dialog" aria-labelledby="settingsTitle">
+    <div class="dialog-head">
+      <h2 id="settingsTitle">Réglages de veille &amp; pipeline</h2>
+      <button class="btn btn-ghost btn-icon" onclick="document.getElementById('settingsDialog').close()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div id="apiAutoHuntBlock" class="switch-row">
+        <div>
+          <div style="font-weight:600; font-size:13.5px;">Auto-Hunt automatique</div>
+          <div id="autoHuntMeta" style="font-size:12px; color:var(--muted);">Désactivé</div>
         </div>
+        <label class="switch">
+          <input type="checkbox" id="autoHuntToggle" onchange="saveConfig()" />
+          <span class="slider"></span>
+        </label>
       </div>
-      <div class="gh-token-form">
-        <input id="ghTokenInput" class="gh-input" type="password" placeholder="github_pat_... (stocké en localStorage)" />
-        <button class="btn btn-sm btn-primary" onclick="saveGhToken()">Connecter</button>
-        <button id="ghDisconnectBtn" class="btn btn-sm" style="display:none;" onclick="clearGhToken()">Déconnecter</button>
-        <button class="btn btn-sm" onclick="fetchState()">Rafraîchir</button>
+
+      <div id="ghCronBlock" class="switch-row" style="display:none;">
+        <div>
+          <div style="font-weight:600; font-size:13.5px;">GitHub Actions Cron actif</div>
+          <div style="font-size:12px; color:var(--muted);">3×/jour Lun–Ven (11h, 15h, 19h UTC) via vos GitHub Secrets.</div>
+        </div>
+        <button class="btn btn-sm" onclick="document.getElementById('settingsDialog').close(); openGhAuth();">Token GitHub</button>
       </div>
-    </section>
 
-    <section class="control-bar">
-      <div class="control-group">
-        <div id="autoHuntWrap" class="toggle-wrap">
-          <label class="switch">
-            <input type="checkbox" id="autoHuntToggle" onchange="saveConfig()" />
-            <span class="slider"></span>
-          </label>
-          <div>
-            <div style="font-size:13px; font-weight:800;">Auto-Hunt (PC / VPS)</div>
-            <div id="autoHuntMeta" style="font-size:11px; color:var(--muted);">Désactivé</div>
-          </div>
-        </div>
-
-        <div id="ghCronBadge" class="toggle-wrap" style="display:none;">
-          <div>
-            <div style="font-size:13px; font-weight:800; color:var(--emerald);">Cron GitHub Actions actif</div>
-            <div style="font-size:11px; color:var(--muted);">Chasse auto 3×/jour (11h, 15h, 19h UTC)</div>
-          </div>
-        </div>
-
-        <div id="intervalField" class="field">
-          <label for="intervalSelect">Fréquence Auto</label>
+      <div class="form-grid">
+        <div class="field" id="intervalField">
+          <label for="intervalSelect">Fréquence Auto-Hunt</label>
           <select id="intervalSelect" onchange="saveConfig()">
-            <option value="60">Toutes les 1h</option>
-            <option value="120">Toutes les 2h</option>
-            <option value="180" selected>Toutes les 3h</option>
-            <option value="240">Toutes les 4h</option>
-            <option value="360">Toutes les 6h</option>
+            <option value="60">Toutes les heures</option>
+            <option value="180">Toutes les 3 heures</option>
+            <option value="360">Toutes les 6 heures</option>
+            <option value="720">Toutes les 12 heures</option>
           </select>
         </div>
-
         <div class="field">
-          <label for="targetSelect">Stop dès X idées</label>
+          <label for="targetSelect">Arrêt anticipé (cible)</label>
           <select id="targetSelect" onchange="saveConfig()">
             <option value="1">1 idée</option>
-            <option value="2" selected>2 idées (rapide)</option>
+            <option value="2">2 idées</option>
             <option value="3">3 idées</option>
             <option value="4">4 idées</option>
           </select>
         </div>
-
         <div class="field">
-          <label for="scoreSelect">Note Juge min.</label>
+          <label for="scoreSelect">Seuil du Juge Qualité</label>
           <select id="scoreSelect" onchange="saveConfig()">
-            <option value="10" selected>10/10 Parfait</option>
-            <option value="9">9/10 Excellent</option>
-            <option value="8">8/10 Solide</option>
+            <option value="10">10/10 uniquement</option>
+            <option value="9">≥ 9/10 (Très bon)</option>
+            <option value="8">≥ 8/10 (Flexible)</option>
           </select>
         </div>
-
         <div class="field">
-          <label for="freshnessSelect">Fraîcheur</label>
+          <label for="freshnessSelect">Fenêtre d’actualité</label>
           <select id="freshnessSelect" onchange="saveConfig()">
-            <option value="1">Dernières 24h</option>
-            <option value="3" selected>3 derniers jours</option>
+            <option value="1">24 dernières heures</option>
+            <option value="3">3 derniers jours</option>
             <option value="7">7 derniers jours</option>
           </select>
         </div>
-
-        <div class="field">
-          <label for="stageSelect">Phase Monétisation</label>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="stageSelect">Phase de monétisation</label>
           <select id="stageSelect" onchange="saveConfig()">
-            <option value="growth" selected>Phase 1 · Growth (Gratuit)</option>
-            <option value="x_subscriptions">Phase 2 · X Subscriptions</option>
-            <option value="substack_bundle">Phase 3 · X + Substack Payant</option>
+            <option value="growth">Phase 1 : Croissance audience X (gratuit)</option>
+            <option value="x_subscriptions">Phase 2 : X Subscriptions (Teaser + Bonus abonnés)</option>
+            <option value="substack_bundle">Phase 3 : Bundle X + Newsletter Substack payante</option>
           </select>
         </div>
       </div>
 
-      <div class="sources-row">
-        <span style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted);">
-          Sources à privilégier :
-        </span>
-        <label class="source-check">
-          <input type="checkbox" class="src-cb" value="substack" checked onchange="saveConfig()" />
-          <span>Substack &amp; Marchés</span>
-        </label>
-        <label class="source-check">
-          <input type="checkbox" class="src-cb" value="hackernews" checked onchange="saveConfig()" />
-          <span>Hacker News</span>
-        </label>
-        <label class="source-check">
-          <input type="checkbox" class="src-cb" value="reddit" checked onchange="saveConfig()" />
-          <span>Reddit</span>
-        </label>
-        <label class="source-check">
-          <input type="checkbox" class="src-cb" value="x" onchange="saveConfig()" />
-          <span>X (Twitter)</span>
-        </label>
-        <label class="source-check">
-          <input type="checkbox" class="src-cb" value="last30days" checked onchange="saveConfig()" />
-          <span>last30days (Polymarket/Macro)</span>
-        </label>
-      </div>
-    </section>
-
-    <section>
-      <div class="tabs" id="tabsBar">
-        <button class="tab active" data-tab="queued" onclick="setTab('queued')">À générer (0)</button>
-        <button class="tab" data-tab="ready" onclick="setTab('ready')">Prêts à poster (0)</button>
-        <button class="tab" data-tab="published" onclick="setTab('published')">Publiés (0)</button>
-        <button class="tab" data-tab="all" onclick="setTab('all')">Tout voir (0)</button>
-      </div>
-      <div id="cardsContainer" class="cards"></div>
-    </section>
-
-    <aside class="sidebar">
-      <div class="panel">
-        <h3>
-          <span>Activité en direct</span>
-          <span id="liveIndicator" style="font-size:11px; color:var(--emerald);">Prêt</span>
-        </h3>
-        <div id="activityLog" class="log-list">
-          <div class="log-item">Chargement de l'état du pipeline...</div>
+      <div class="field">
+        <label>Sources à privilégier</label>
+        <div class="sources-grid">
+          <label class="src-chip"><input type="checkbox" class="src-cb" value="substack" checked onchange="saveConfig()" /> Substack &amp; Marchés</label>
+          <label class="src-chip"><input type="checkbox" class="src-cb" value="hackernews" checked onchange="saveConfig()" /> Hacker News</label>
+          <label class="src-chip"><input type="checkbox" class="src-cb" value="reddit" checked onchange="saveConfig()" /> Reddit</label>
+          <label class="src-chip"><input type="checkbox" class="src-cb" value="x" onchange="saveConfig()" /> X (Twitter)</label>
+          <label class="src-chip"><input type="checkbox" class="src-cb" value="last30days" checked onchange="saveConfig()" /> last30days (Polymarket/Macro)</label>
         </div>
       </div>
 
-      <div class="panel">
-        <h3>Rappel Workflow</h3>
-        <ol style="font-size:12px; color:var(--muted); padding-left:16px; display:flex; flex-direction:column; gap:6px;">
-          <li><strong>Chasser des idées (10/10)</strong> collecte en parallèle et <strong>s'arrête dès que 2 idées parfaites 10/10</strong> sont validées.</li>
-          <li>Cliquez sur <strong>Générer Texte + Chart PNG</strong> sur l'idée choisie : <code>yfinance</code> + rédaction humaine + Chart.js + Fact-Check + Gemini Vision.</li>
-          <li>Copiez le thread et téléchargez le PNG Retina pour publier sur X.</li>
-        </ol>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
+        <span id="geminiMetaText">Moteur IA : Google Gemini</span>
+        <button class="btn btn-sm" onclick="document.getElementById('settingsDialog').close(); startHunt(true);">Test Démo (hors-ligne)</button>
       </div>
-    </aside>
-  </main>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-sm btn-ghost" onclick="toggleTheme()">Basculer Clair / Sombre</button>
+      <button class="btn btn-primary btn-sm" onclick="document.getElementById('settingsDialog').close()">Terminé</button>
+    </div>
+  </dialog>
+
+  <!-- GitHub Fine-Grained Token Auth (<dialog>) -->
+  <dialog id="ghAuthDialog" class="sheet-dialog" aria-labelledby="ghAuthTitle">
+    <div class="dialog-head">
+      <h2 id="ghAuthTitle">Connexion GitHub Actions</h2>
+      <button class="btn btn-ghost btn-icon" onclick="document.getElementById('ghAuthDialog').close()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="ghAuthStatusText" style="font-size:13px; color:var(--muted);">
+        Vos clés Gemini restent sécurisées dans <strong>GitHub Secrets</strong>. Collez un GitHub Fine-Grained Token (permission <code>Actions: Read &amp; Write</code> sur ce repo) pour déclencher la chasse et la génération depuis GitHub Pages.
+      </p>
+      <div class="field">
+        <label for="ghTokenInput">GitHub Fine-Grained Token (stocké localement dans votre navigateur)</label>
+        <input type="password" id="ghTokenInput" placeholder="github_pat_..." autocomplete="off" />
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button id="ghDisconnectBtn" class="btn btn-sm btn-danger" onclick="clearGhToken()" style="display:none;">Déconnecter</button>
+      <div style="display:flex; gap:8px; margin-left:auto;">
+        <button class="btn btn-sm" onclick="document.getElementById('ghAuthDialog').close()">Annuler</button>
+        <button class="btn btn-primary btn-sm" onclick="saveGhToken()">Connecter</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Command Palette (⌘K) -->
+  <dialog id="cmdDialog" class="cmd-dialog" aria-label="Palette de commandes">
+    <div class="cmd-input-wrap">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="cmdInput" class="cmd-input" type="text" placeholder="Rechercher une commande ou une idée..." oninput="renderCmdItems()" />
+      <span class="kbd-hint">ESC</span>
+    </div>
+    <div id="cmdList" class="cmd-list"></div>
+  </dialog>
+
+  <!-- Fullscreen Retina Chart Lightbox -->
+  <dialog id="lightboxDialog" class="lightbox-dialog" onclick="if (event.target === this) this.close()">
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="Graphique Retina" />
+      <div class="lightbox-bar">
+        <a id="lightboxDownload" class="btn btn-primary btn-sm" href="#" download>Télécharger PNG Retina</a>
+        <button class="btn btn-sm" onclick="document.getElementById('lightboxDialog').close()">Fermer (ESC)</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Activity & Logs Slide-over Drawer (⌘L) -->
+  <div id="drawerBackdrop" class="drawer-backdrop" onclick="toggleDrawer(false)"></div>
+  <aside id="activityDrawer" class="drawer" aria-label="Journal d'activité">
+    <div class="dialog-head">
+      <h2>Activité en direct</h2>
+      <button class="btn btn-ghost btn-icon" onclick="toggleDrawer(false)" aria-label="Fermer">✕</button>
+    </div>
+    <div id="activityLogList" class="log-list"></div>
+  </aside>
+
+  <!-- Toast Notifications -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script>
+    /* =========================================================================
+       State & Configuration
+       ========================================================================= */
     const TOKEN_STORAGE_KEY = 'pm_github_pat';
     const SOURCES_STORAGE_KEY = 'pm_preferred_sources';
+    const THEME_STORAGE_KEY = 'pm_ui_theme';
+    const DRAFT_EDITS_KEY = 'pm_local_draft_edits';
+
     let appMode = 'detecting'; // 'api' | 'github_pages'
-
-    function getSelectedSources() {
-      const checked = Array.from(document.querySelectorAll('.src-cb:checked')).map(el => el.value);
-      return checked.length ? checked : ['substack', 'hackernews'];
-    }
-
-    function applySelectedSources(list) {
-      if (!Array.isArray(list) || !list.length) return;
-      const set = new Set(list);
-      document.querySelectorAll('.src-cb').forEach(el => {
-        el.checked = set.has(el.value);
-      });
-    }
-    let currentTab = 'queued';
+    let currentView = 'inbox'; // 'inbox' | 'studio' | 'published'
+    let inboxFormatFilter = 'all';
+    let selectedIdeaId = null; // Active idea in Studio
+    let inboxFocusIndex = 0;
+    let expandedIdeaIds = new Set();
+    let studioCopyTab = 'tweets'; // 'tweets' | 'substack' | 'bonus'
+    let studioMobileTab = 'copy'; // 'copy' | 'visual' | 'qa'
+    let openQaPanel = null; // 'fact' | 'critic' | 'comments' | null
     let lastState = null;
+    let lastRenderSignature = '';
     let pollTimer = null;
+    let timerInterval = null;
     let ghActiveRun = null;
+    let pendingDeleteTimers = new Map();
+    let hiddenIdeaIds = new Set(); // Optimistic undo deletes
+    let unsavedDraftEdits = loadLocalDraftEdits(); // idea_id -> { tweets, substack_article_markdown, subscriber_only_bonus }
+
     let ghProgress = {
       active: false,
+      actionType: '',
       actionLabel: '',
       startedAtMs: 0,
       percent: 0,
       stepText: '',
       stageIndex: 0,
-      status: 'idle', // 'running' | 'done' | 'failed'
+      status: 'idle', // 'idle' | 'running' | 'done' | 'failed'
       runId: null,
       runUrl: null,
       estimateText: '',
     };
-    let timerInterval = null;
 
-    function formatDuration(ms) {
-      const totalSec = Math.max(0, Math.floor(ms / 1000));
-      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
-      const secs = String(totalSec % 60).padStart(2, '0');
-      return `${mins}:${secs}`;
+    /* =========================================================================
+       Theme (Light Editorial default + Dark Graphite)
+       ========================================================================= */
+    function lsGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+    function lsSet(key, val) { try { localStorage.setItem(key, val); } catch {} }
+    function lsRemove(key) { try { localStorage.removeItem(key); } catch {} }
+
+    function initTheme() {
+      const saved = lsGet(THEME_STORAGE_KEY);
+      const theme = saved || 'light';
+      applyTheme(theme);
+    }
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      lsSet(THEME_STORAGE_KEY, theme);
+      const lbl = document.getElementById('themeLabel');
+      if (lbl) lbl.textContent = theme === 'dark' ? 'Mode clair' : 'Mode sombre';
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
     }
 
-    function ensureTimerRunning() {
-      if (timerInterval) return;
-      timerInterval = setInterval(() => {
-        if (!ghProgress.active && !(lastState && lastState.runtime && lastState.runtime.hunt_running)) {
-          clearInterval(timerInterval);
-          timerInterval = null;
-          return;
-        }
-        updateProgressTimerOnly();
-      }, 1000);
-    }
-
-    function updateProgressTimerOnly() {
-      const timerEl = document.getElementById('progressTimer');
-      if (!timerEl) return;
-      let startMs = ghProgress.startedAtMs;
-      if (appMode === 'api' && lastState && lastState.runtime && lastState.runtime.hunt_started_at) {
-        startMs = new Date(lastState.runtime.hunt_started_at).getTime();
-      }
-      if (startMs > 0) {
-        const elapsed = Date.now() - startMs;
-        timerEl.textContent = formatDuration(elapsed);
-        if (elapsed > 300000 && ghProgress.active && ghProgress.status === 'running') {
-          document.getElementById('progressDetail').textContent =
-            'Run inhabituellement long (>5 min) — cliquez sur Logs GitHub ou Annuler.';
-        }
-      }
-    }
-
-    function renderProgressBanner() {
-      const banner = document.getElementById('progressBanner');
-      const spinner = document.getElementById('progressSpinner');
-      const titleEl = document.getElementById('progressTitleText');
-      const fillEl = document.getElementById('progressFill');
-      const detailEl = document.getElementById('progressDetail');
-      const estEl = document.getElementById('progressEstimate');
-      const stepsEl = document.getElementById('progressSteps');
-      const logLink = document.getElementById('progressLogLink');
-      const cancelBtn = document.getElementById('progressCancelBtn');
-      const dismissBtn = document.getElementById('progressDismissBtn');
-
-      // Local / VPS FastAPI mode
-      if (appMode === 'api') {
-        const rt = (lastState && lastState.runtime) || {};
-        const genCount = (rt.generating_ids || []).length;
-        if (!rt.hunt_running && genCount === 0) {
-          if (ghProgress.status !== 'done') {
-            banner.style.display = 'none';
-          }
-          return;
-        }
-        banner.style.display = 'flex';
-        banner.className = 'progress-banner';
-        spinner.style.display = 'inline-block';
-        cancelBtn.style.display = rt.hunt_running ? 'inline-flex' : 'none';
-        dismissBtn.style.display = 'none';
-        logLink.style.display = 'none';
-
-        const pct = rt.hunt_running ? Math.max(10, rt.hunt_percent || 15) : 55;
-        fillEl.style.width = `${pct}%`;
-        titleEl.textContent = rt.hunt_running
-          ? `Chasse aux idées en cours (${pct}%)`
-          : `Génération Texte + Chart.js + Vision (${genCount} en cours)`;
-        detailEl.textContent = rt.hunt_step || 'Traitement en cours...';
-        estEl.textContent = rt.hunt_running ? 'Est. ~5–15 s' : 'Est. ~10–25 s';
-
-        const stepNames = rt.hunt_running
-          ? ['1. Scraping parallèle', '2. Juge Qualité 10/10', '3. Ajout au pipeline']
-          : ['1. yfinance', '2. Rédaction humaine', '3. Chart.js PNG', '4. Vision Critic'];
-        const activeIdx = pct < 45 ? 0 : (pct < 90 ? 1 : 2);
-        stepsEl.innerHTML = stepNames.map((label, idx) => {
-          const cls = idx < activeIdx ? 'done' : (idx === activeIdx ? 'active' : '');
-          return `<span class="pstep ${cls}">${idx < activeIdx ? '✓ ' : ''}${esc(label)}</span>`;
-        }).join('');
-
-        if (!ghProgress.startedAtMs) ghProgress.startedAtMs = Date.now();
-        ensureTimerRunning();
-        updateProgressTimerOnly();
-        return;
-      }
-
-      // GitHub Pages mode
-      if (!ghProgress.active && ghProgress.status === 'idle') {
-        banner.style.display = 'none';
-        return;
-      }
-
-      banner.style.display = 'flex';
-      banner.className = `progress-banner ${ghProgress.status === 'done' ? 'done' : (ghProgress.status === 'failed' ? 'failed' : '')}`;
-      spinner.style.display = ghProgress.status === 'running' ? 'inline-block' : 'none';
-      titleEl.textContent = `${ghProgress.actionLabel} (${ghProgress.percent}%)`;
-      fillEl.style.width = `${ghProgress.percent}%`;
-      detailEl.textContent = ghProgress.stepText;
-      estEl.textContent = ghProgress.estimateText;
-
-      if (ghProgress.runUrl) {
-        logLink.href = ghProgress.runUrl;
-        logLink.style.display = 'inline-flex';
-      } else {
-        logLink.style.display = 'none';
-      }
-
-      cancelBtn.style.display = (ghProgress.status === 'running' && ghProgress.runId) ? 'inline-flex' : 'none';
-      dismissBtn.style.display = ghProgress.status !== 'running' ? 'inline-flex' : 'none';
-
-      const ghStepLabels = [
-        '1. File GitHub',
-        '2. Setup Python',
-        '3. Exécution Gemini',
-        '4. Déploiement Pages',
-        '5. Synchronisé'
-      ];
-      stepsEl.innerHTML = ghStepLabels.map((label, idx) => {
-        const cls = ghProgress.status === 'done'
-          ? 'done'
-          : (idx < ghProgress.stageIndex ? 'done' : (idx === ghProgress.stageIndex ? 'active' : ''));
-        return `<span class="pstep ${cls}">${cls === 'done' ? '✓ ' : ''}${esc(label)}</span>`;
-      }).join('');
-
-      if (ghProgress.status === 'running') {
-        ensureTimerRunning();
-        updateProgressTimerOnly();
-      }
-    }
-
-    function hideProgressBanner() {
-      ghProgress.active = false;
-      ghProgress.status = 'idle';
-      document.getElementById('progressBanner').style.display = 'none';
-    }
-
-    async function cancelActiveWork() {
-      if (appMode === 'api') {
-        await stopHunt();
-        return;
-      }
-      const token = getGhToken();
-      if (!token || !ghProgress.runId) return;
-      const { slug } = getRepoInfo();
-      const res = await fetch(`https://api.github.com/repos/${slug}/actions/runs/${ghProgress.runId}/cancel`, {
-        method: 'POST',
-        headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` },
-      });
-      if (res.ok) {
-        ghProgress.status = 'failed';
-        ghProgress.active = false;
-        ghProgress.stepText = 'Annulation demandée sur GitHub Actions.';
-        renderProgressBanner();
-      }
-    }
-
+    /* =========================================================================
+       Utilities & Toasts
+       ========================================================================= */
     function esc(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -720,39 +1476,74 @@
       } catch { return iso; }
     }
 
-    function getGhToken() { return (localStorage.getItem(TOKEN_STORAGE_KEY) || '').trim(); }
-
-    function saveGhToken() {
-      const val = document.getElementById('ghTokenInput').value.trim();
-      if (!val) return;
-      localStorage.setItem(TOKEN_STORAGE_KEY, val);
-      document.getElementById('ghTokenInput').value = '';
-      updateGhTokenUI();
-      checkGhRuns();
+    function formatDuration(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      return `${mins}:${secs}`;
     }
 
-    function clearGhToken() {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      ghActiveRun = null;
-      updateGhTokenUI();
+    function loadLocalDraftEdits() {
+      try { return JSON.parse(localStorage.getItem(DRAFT_EDITS_KEY) || '{}') || {}; }
+      catch { return {}; }
+    }
+    function persistLocalDraftEdits() {
+      try { localStorage.setItem(DRAFT_EDITS_KEY, JSON.stringify(unsavedDraftEdits)); } catch {}
     }
 
-    function updateGhTokenUI() {
-      const token = getGhToken();
-      const input = document.getElementById('ghTokenInput');
-      const disc = document.getElementById('ghDisconnectBtn');
-      const status = document.getElementById('ghRunStatus');
-      if (token) {
-        input.placeholder = 'Token connecté (remplacer...)';
-        disc.style.display = 'inline-flex';
-        if (!ghActiveRun) {
-          status.innerHTML = '<strong style="color:#34d399;">Connecté à GitHub Actions.</strong> Vos clics déclenchent le workflow sécurisé avec vos GitHub Secrets (~45s).';
-        }
-      } else {
-        input.placeholder = 'github_pat_... (stocké en localStorage)';
-        disc.style.display = 'none';
-        status.textContent = 'Vos clés Gemini restent dans GitHub Secrets. Collez un GitHub Fine-Grained Token (Actions: Read & Write sur ce repo) pour activer les boutons.';
+    function showToast(message, opts = {}) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = `toast ${opts.type === 'error' ? 'error' : ''}`;
+      el.innerHTML = `<span>${esc(message)}</span>`;
+      if (opts.undoFn) {
+        const btn = document.createElement('button');
+        btn.className = 'toast-undo';
+        btn.textContent = 'Annuler';
+        btn.onclick = () => {
+          opts.undoFn();
+          el.remove();
+        };
+        el.appendChild(btn);
       }
+      stack.appendChild(el);
+      const ttl = opts.duration || (opts.undoFn ? 5200 : 3200);
+      setTimeout(() => el.remove(), ttl);
+    }
+
+    async function copyText(text, successMsg = 'Copié dans le presse-papiers') {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast(successMsg);
+      }
+    }
+
+    function autoGrowTextarea(el) {
+      if (!el || el.classList.contains('long-editor')) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(54, el.scrollHeight)}px`;
+    }
+
+    /* =========================================================================
+       Sources & Settings Helpers
+       ========================================================================= */
+    function getSelectedSources() {
+      const checked = Array.from(document.querySelectorAll('.src-cb:checked')).map(el => el.value);
+      return checked.length ? checked : ['substack', 'hackernews'];
+    }
+
+    function applySelectedSources(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      const set = new Set(list);
+      document.querySelectorAll('.src-cb').forEach(el => { el.checked = set.has(el.value); });
     }
 
     function getRepoInfo() {
@@ -771,11 +1562,214 @@
       return 'blazzer42/Personal-Monetizer';
     }
 
+    function getGhToken() { return (lsGet(TOKEN_STORAGE_KEY) || '').trim(); }
+
+    function saveGhToken() {
+      const val = document.getElementById('ghTokenInput').value.trim();
+      if (!val) { showToast('Collez un token GitHub valide.', { type: 'error' }); return; }
+      lsSet(TOKEN_STORAGE_KEY, val);
+      document.getElementById('ghTokenInput').value = '';
+      document.getElementById('ghAuthDialog').close();
+      updateGhTokenUI();
+      showToast('Connecté à GitHub Actions.');
+      checkGhRuns();
+    }
+
+    function clearGhToken() {
+      lsRemove(TOKEN_STORAGE_KEY);
+      ghActiveRun = null;
+      document.getElementById('ghAuthDialog').close();
+      updateGhTokenUI();
+      showToast('Token GitHub supprimé de ce navigateur.');
+    }
+
+    function updateGhTokenUI() {
+      const token = getGhToken();
+      const dot = document.getElementById('ghDot');
+      const railLbl = document.getElementById('ghRailLabel');
+      const disc = document.getElementById('ghDisconnectBtn');
+      const statusTxt = document.getElementById('ghAuthStatusText');
+      if (token) {
+        dot.className = 'status-dot';
+        railLbl.textContent = 'GitHub connecté';
+        disc.style.display = 'inline-flex';
+        statusTxt.innerHTML = '<strong style="color:var(--green);">Connecté à GitHub Actions.</strong> Vos actions déclenchent le workflow sécurisé avec vos GitHub Secrets (~35–60 s).';
+      } else {
+        dot.className = 'status-dot warn';
+        railLbl.textContent = 'Connecter GitHub';
+        disc.style.display = 'none';
+        statusTxt.innerHTML = 'Vos clés Gemini restent sécurisées dans <strong>GitHub Secrets</strong>. Collez un GitHub Fine-Grained Token (<code>Actions: Read &amp; Write</code> sur ce repo) pour déclencher les boutons depuis GitHub Pages.';
+      }
+    }
+
+    /* =========================================================================
+       Dynamic Activity Pill (Local FastAPI + GitHub Actions)
+       ========================================================================= */
+    function ensureTimerRunning() {
+      if (timerInterval) return;
+      timerInterval = setInterval(() => {
+        const apiBusy = appMode === 'api' && lastState && lastState.runtime &&
+          (lastState.runtime.hunt_running || (lastState.runtime.generating_ids || []).length > 0);
+        if (!ghProgress.active && !apiBusy) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          return;
+        }
+        updatePillTimer();
+      }, 1000);
+    }
+
+    function updatePillTimer() {
+      const el = document.getElementById('pillTimer');
+      if (!el) return;
+      let startMs = ghProgress.startedAtMs;
+      if (appMode === 'api' && lastState && lastState.runtime && lastState.runtime.hunt_started_at) {
+        startMs = new Date(lastState.runtime.hunt_started_at).getTime();
+      }
+      if (startMs > 0) {
+        el.textContent = formatDuration(Date.now() - startMs);
+      }
+    }
+
+    function toggleActivityPopover() {
+      const pop = document.getElementById('activityPopover');
+      const btn = document.getElementById('activityPillBtn');
+      const open = !pop.classList.contains('open');
+      pop.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', String(open));
+    }
+
+    function dismissActivityPill() {
+      ghProgress.active = false;
+      ghProgress.status = 'idle';
+      document.getElementById('activityPopover').classList.remove('open');
+      document.getElementById('activityPillWrap').classList.remove('visible');
+    }
+
+    function renderActivityPill() {
+      const wrap = document.getElementById('activityPillWrap');
+      const pill = document.getElementById('activityPillBtn');
+      const spinner = document.getElementById('pillSpinner');
+      const labelEl = document.getElementById('pillLabel');
+      const barEl = document.getElementById('pillBar');
+      const popTitle = document.getElementById('popTitle');
+      const popEst = document.getElementById('popEst');
+      const popDetail = document.getElementById('popDetail');
+      const popSteps = document.getElementById('popSteps');
+      const logLink = document.getElementById('popLogLink');
+      const cancelBtn = document.getElementById('popCancelBtn');
+      const dismissBtn = document.getElementById('popDismissBtn');
+
+      if (appMode === 'api') {
+        const rt = (lastState && lastState.runtime) || {};
+        const genCount = (rt.generating_ids || []).length;
+        if (!rt.hunt_running && genCount === 0) {
+          if (ghProgress.status !== 'done') {
+            wrap.classList.remove('visible');
+            ghProgress.startedAtMs = 0;
+          }
+          return;
+        }
+        wrap.classList.add('visible');
+        pill.className = 'activity-pill';
+        spinner.style.display = 'inline-block';
+        const pct = rt.hunt_running ? Math.max(12, rt.hunt_percent || 16) : 58;
+        barEl.style.width = `${pct}%`;
+        const title = rt.hunt_running
+          ? `Chasse en cours · ${pct}%`
+          : `Génération Studio (${genCount})`;
+        labelEl.textContent = title;
+        popTitle.textContent = title;
+        popDetail.textContent = rt.hunt_step || 'Exécution Gemini en cours...';
+        popEst.textContent = rt.hunt_running ? 'Est. ~5–15 s' : 'Est. ~10–25 s';
+        logLink.style.display = 'none';
+        cancelBtn.style.display = rt.hunt_running ? 'inline-flex' : 'none';
+        dismissBtn.style.display = 'none';
+
+        const names = rt.hunt_running
+          ? ['1. Scraping parallèle', '2. Juge Qualité', '3. Ajout Inbox']
+          : ['1. Commentaires + yfinance', '2. Rédaction', '3. Graphique PNG', '4. Vision Critic'];
+        const activeIdx = pct < 45 ? 0 : (pct < 90 ? 1 : 2);
+        popSteps.innerHTML = names.map((n, i) => {
+          const cls = i < activeIdx ? 'done' : (i === activeIdx ? 'active' : '');
+          return `<span class="pstep ${cls}">${i < activeIdx ? '✓ ' : ''}${esc(n)}</span>`;
+        }).join('');
+
+        if (!ghProgress.startedAtMs) ghProgress.startedAtMs = Date.now();
+        ensureTimerRunning();
+        updatePillTimer();
+        return;
+      }
+
+      // GitHub Pages mode
+      if (!ghProgress.active && ghProgress.status === 'idle') {
+        wrap.classList.remove('visible');
+        return;
+      }
+      wrap.classList.add('visible');
+      pill.className = `activity-pill ${ghProgress.status === 'done' ? 'done' : (ghProgress.status === 'failed' ? 'failed' : '')}`;
+      spinner.style.display = ghProgress.status === 'running' ? 'inline-block' : 'none';
+      const title = `${ghProgress.actionLabel} · ${ghProgress.percent}%`;
+      labelEl.textContent = title;
+      barEl.style.width = `${ghProgress.percent}%`;
+      popTitle.textContent = title;
+      popEst.textContent = ghProgress.estimateText;
+      popDetail.textContent = ghProgress.stepText;
+
+      if (ghProgress.runUrl) {
+        logLink.href = ghProgress.runUrl;
+        logLink.style.display = 'inline-flex';
+      } else {
+        logLink.style.display = 'none';
+      }
+      cancelBtn.style.display = (ghProgress.status === 'running' && ghProgress.runId) ? 'inline-flex' : 'none';
+      dismissBtn.style.display = ghProgress.status !== 'running' ? 'inline-flex' : 'none';
+
+      const ghStepLabels = ['1. File GitHub', '2. Setup Python', '3. Gemini', '4. Pages', '5. Prêt'];
+      popSteps.innerHTML = ghStepLabels.map((n, i) => {
+        const cls = ghProgress.status === 'done'
+          ? 'done'
+          : (i < ghProgress.stageIndex ? 'done' : (i === ghProgress.stageIndex ? 'active' : ''));
+        return `<span class="pstep ${cls}">${cls === 'done' ? '✓ ' : ''}${esc(n)}</span>`;
+      }).join('');
+
+      if (ghProgress.status === 'running') {
+        ensureTimerRunning();
+        updatePillTimer();
+      }
+    }
+
+    async function cancelActiveWork() {
+      if (appMode === 'api') {
+        await fetch('/api/hunt/stop', { method: 'POST' });
+        showToast('Arrêt demandé.');
+        fetchState(true);
+        return;
+      }
+      const token = getGhToken();
+      if (!token || !ghProgress.runId) return;
+      const { slug } = getRepoInfo();
+      const res = await fetch(`https://api.github.com/repos/${slug}/actions/runs/${ghProgress.runId}/cancel`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        ghProgress.status = 'failed';
+        ghProgress.active = false;
+        ghProgress.stepText = 'Annulation demandée sur GitHub Actions.';
+        renderActivityPill();
+        showToast('Annulation envoyée à GitHub Actions.');
+      }
+    }
+
+    /* =========================================================================
+       GitHub Actions Dispatch & Race-Free Polling
+       ========================================================================= */
     async function dispatchGitHubWorkflow(inputs) {
       const token = getGhToken();
       if (!token) {
-        alert('Collez d’abord votre GitHub Fine-Grained Token (Actions: Read & Write) dans la barre bleue en haut pour déclencher GitHub Actions.');
-        document.getElementById('ghTokenInput').focus();
+        openGhAuth();
+        showToast('Connectez votre token GitHub pour lancer cette action.', { type: 'error' });
         return false;
       }
       const { slug, workflow } = getRepoInfo();
@@ -792,21 +1786,20 @@
 
       if (!res.ok) {
         const txt = await res.text();
-        alert(`Échec du déclenchement GitHub Actions (${res.status}): ${txt.slice(0, 220)}`);
+        showToast(`Échec GitHub Actions (${res.status}): ${txt.slice(0, 120)}`, { type: 'error', duration: 6000 });
         return false;
       }
 
       const actionName = inputs.action === 'generate'
-        ? 'Génération Texte + Chart PNG'
-        : (inputs.action === 'hunt' ? 'Chasse aux idées (10/10)' : `Action: ${inputs.action}`);
+        ? 'Génération Studio'
+        : (inputs.action === 'hunt' ? 'Chasse aux idées' : `Action : ${inputs.action}`);
 
-      const dispatchStartedMs = Date.now();
       ghActiveRun = { status: 'queued', html_url: `https://github.com/${slug}/actions` };
       ghProgress = {
         active: true,
         actionType: inputs.action || 'hunt',
         actionLabel: actionName,
-        startedAtMs: dispatchStartedMs,
+        startedAtMs: Date.now(),
         percent: 8,
         stepText: 'Demande envoyée à GitHub Actions — démarrage du runner...',
         stageIndex: 0,
@@ -815,8 +1808,7 @@
         runUrl: `https://github.com/${slug}/actions`,
         estimateText: inputs.action === 'generate' ? 'Est. ~60–90 s' : 'Est. ~30–50 s',
       };
-      renderGhRunBanner();
-      renderProgressBanner();
+      renderActivityPill();
       setTimeout(checkGhRuns, 4500);
       return true;
     }
@@ -829,26 +1821,17 @@
       try {
         const res = await fetch(
           `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=3`,
-          {
-            headers: {
-              'Accept': 'application/vnd.github+json',
-              'Authorization': `Bearer ${token}`,
-            },
-          }
+          { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` } }
         );
         if (!res.ok) return;
-        const data = await res.json();
-        const runs = data.workflow_runs || [];
+        const runs = (await res.json()).workflow_runs || [];
         if (!runs.length) return;
 
-        // Ignore older runs created BEFORE we clicked the button (prevents premature completion/false errors)
+        // Ignore older runs created before our dispatch click
         let latest = runs[0];
         if (ghProgress.active && ghProgress.startedAtMs && !ghProgress.runId) {
           const matchingNew = runs.find(r => new Date(r.created_at).getTime() >= ghProgress.startedAtMs - 10000);
-          if (!matchingNew) {
-            setTimeout(checkGhRuns, 3500);
-            return;
-          }
+          if (!matchingNew) { setTimeout(checkGhRuns, 3500); return; }
           latest = matchingNew;
         } else if (ghProgress.runId) {
           latest = runs.find(r => r.id === ghProgress.runId) || runs[0];
@@ -861,9 +1844,7 @@
           ghProgress.status = 'running';
           ghProgress.runId = latest.id;
           ghProgress.runUrl = latest.html_url;
-          if (!ghProgress.startedAtMs) {
-            ghProgress.startedAtMs = new Date(latest.created_at).getTime();
-          }
+          if (!ghProgress.startedAtMs) ghProgress.startedAtMs = new Date(latest.created_at).getTime();
           if (!ghProgress.actionLabel) {
             ghProgress.actionLabel = 'Workflow GitHub Actions';
             ghProgress.estimateText = 'Est. ~35–60 s';
@@ -877,23 +1858,16 @@
             try {
               const jobsRes = await fetch(
                 `https://api.github.com/repos/${slug}/actions/runs/${latest.id}/jobs`,
-                {
-                  headers: {
-                    'Accept': 'application/vnd.github+json',
-                    'Authorization': `Bearer ${token}`,
-                  },
-                }
+                { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` } }
               );
               if (jobsRes.ok) {
-                const jobsData = await jobsRes.json();
-                const steps = ((jobsData.jobs || [])[0] || {}).steps || [];
+                const steps = (((await jobsRes.json()).jobs || [])[0] || {}).steps || [];
                 const activeStep = steps.find(s => s.status === 'in_progress');
                 const completedCount = steps.filter(s => s.status === 'completed').length;
-                const totalCount = Math.max(steps.length, 1);
-                const stepPct = Math.min(92, Math.max(20, Math.round((completedCount / totalCount) * 85) + 12));
+                const stepPct = Math.min(92, Math.max(20, Math.round((completedCount / Math.max(steps.length, 1)) * 85) + 12));
                 ghProgress.percent = Math.max(ghProgress.percent, stepPct);
                 if (activeStep) {
-                  ghProgress.stepText = `Étape en cours : ${activeStep.name}`;
+                  ghProgress.stepText = `Étape : ${activeStep.name}`;
                   const n = activeStep.name.toLowerCase();
                   if (n.includes('checkout') || n.includes('python') || n.includes('restore') || n.includes('install') || n.includes('uv')) {
                     ghProgress.stageIndex = 1;
@@ -908,68 +1882,73 @@
               }
             } catch {}
           }
-
-          renderGhRunBanner();
-          renderProgressBanner();
+          renderActivityPill();
           setTimeout(checkGhRuns, 4000);
         } else {
           ghActiveRun = null;
-          updateGhTokenUI();
           if (wasRunning) {
             if (latest.conclusion === 'success') {
               const completedAction = ghProgress.actionType;
               ghProgress.percent = 95;
               ghProgress.stageIndex = 3;
-              ghProgress.stepText = 'Workflow terminé ✓ — publication GitHub Pages (~25 s)...';
-              renderProgressBanner();
+              ghProgress.stepText = 'Workflow terminé ✓ — synchronisation GitHub Pages (~25 s)...';
+              renderActivityPill();
               setTimeout(async () => {
-                await fetchState();
-                if (completedAction === 'generate') setTab('ready');
+                await fetchState(true);
+                if (completedAction === 'generate') setView('studio');
               }, 15000);
               setTimeout(async () => {
-                await fetchState();
-                if (completedAction === 'generate') setTab('ready');
+                await fetchState(true);
+                if (completedAction === 'generate') setView('studio');
                 ghProgress.percent = 100;
                 ghProgress.stageIndex = 4;
                 ghProgress.status = 'done';
                 ghProgress.active = false;
                 ghProgress.stepText = completedAction === 'generate'
-                  ? 'Post & graphique PNG prêts dans l’onglet « Prêts à poster » !'
-                  : 'Terminé ! Liste mise à jour.';
-                renderProgressBanner();
+                  ? 'Contenu & graphique PNG prêts dans le Studio !'
+                  : 'Terminé — Inbox mise à jour.';
+                renderActivityPill();
               }, 30000);
             } else {
               ghProgress.status = 'failed';
               ghProgress.active = false;
               ghProgress.percent = 100;
               ghProgress.runUrl = latest.html_url;
-              ghProgress.stepText = `Le workflow s'est terminé avec le statut : ${latest.conclusion || 'erreur'}. Consultez les logs.`;
-              renderProgressBanner();
+              ghProgress.stepText = `Statut GitHub Actions : ${latest.conclusion || 'erreur'}. Consultez les logs.`;
+              renderActivityPill();
             }
           }
         }
       } catch {}
     }
 
-    function renderGhRunBanner() {
-      const status = document.getElementById('ghRunStatus');
-      const liveInd = document.getElementById('liveIndicator');
-      if (ghActiveRun) {
-        status.innerHTML = `<span class="spinner" style="vertical-align:middle; margin-right:6px;"></span>
-          <strong>Workflow GitHub Actions : ${esc(ghActiveRun.status)}</strong> — mise à jour auto dès la fin (~45s).
-          <a href="${esc(ghActiveRun.html_url)}" target="_blank" rel="noopener">Voir les logs</a>`;
-        liveInd.textContent = 'Actions actif';
-        liveInd.style.color = '#38bdf8';
-      }
+    /* =========================================================================
+       State Fetch & Non-Destructive Rendering
+       ========================================================================= */
+    function computeStateSignature(data) {
+      const ideas = (data.ideas || []).filter(i => !hiddenIdeaIds.has(i.idea_id)).map(i => ({
+        id: i.idea_id,
+        st: i.status,
+        err: i.error_message || '',
+        d: i.draft ? `${i.draft.draft_id}:${i.draft.revision_count}:${(i.draft.tweets || []).length}:${i.draft.visual?.chart_spec?.theme || ''}` : '',
+        m: i.media_url || '',
+      }));
+      const rt = data.runtime || {};
+      return JSON.stringify({
+        view: currentView,
+        filter: inboxFormatFilter,
+        sel: selectedIdeaId,
+        tab: studioCopyTab,
+        mob: studioMobileTab,
+        qa: openQaPanel,
+        exp: Array.from(expandedIdeaIds).sort(),
+        gen: rt.generating_ids || [],
+        hunt: !!rt.hunt_running,
+        ideas,
+      });
     }
 
-    function setTab(tab) {
-      currentTab = tab;
-      document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
-      if (lastState) renderCards(lastState);
-    }
-
-    async function fetchState() {
+    async function fetchState(forceRender = false) {
       try {
         let data = null;
         if (appMode === 'detecting' || appMode === 'api') {
@@ -989,28 +1968,33 @@
             data = await res.json();
           } else {
             data = {
-              config: { enabled: false, interval_minutes: 180, target_ideas: 2, min_quality_score: 10, freshness_days: 3, monetization_stage: 'growth' },
+              config: { enabled: false, interval_minutes: 180, target_ideas: 2, min_quality_score: 10, freshness_days: 3, monetization_stage: 'growth', preferred_sources: ['substack', 'hackernews', 'reddit', 'last30days'] },
               ideas: [],
-              activity_log: [{ timestamp: new Date().toISOString(), level: 'info', message: 'Site GitHub Pages prêt. Lancez une chasse aux idées !' }],
-              runtime: { mode: 'github_pages', repo_slug: inferRepoFromLocation(), workflow_file: 'pipeline.yml', hunt_running: false, generating_ids: [], gemini_configured: true, gemini_model: 'auto' }
+              activity_log: [{ timestamp: new Date().toISOString(), level: 'info', message: 'Workflow Studio prêt. Lancez une chasse aux idées.' }],
+              runtime: { mode: 'github_pages', repo_slug: inferRepoFromLocation(), workflow_file: 'pipeline.yml', hunt_running: false, generating_ids: [], gemini_configured: true, gemini_model: 'auto' },
             };
           }
         }
 
         lastState = data;
-        applyModeLayout();
-        syncControls(data);
-        renderTabs(data);
-        renderCards(data);
+        syncShellMeta(data);
         renderLogs(data);
-        renderProgressBanner();
+        renderActivityPill();
+
+        // Non-destructive guard: do not rebuild workspace if user is typing in a textarea
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const isTyping = (activeTag === 'TEXTAREA' || activeTag === 'INPUT');
+        const sig = computeStateSignature(data);
+        if (forceRender || (!isTyping && sig !== lastRenderSignature)) {
+          lastRenderSignature = sig;
+          renderWorkspace(data);
+        }
 
         if (appMode === 'api') {
           const busy = data.runtime.hunt_running || (data.runtime.generating_ids || []).length > 0;
-          scheduleNextPoll(busy ? 1500 : 7000);
+          scheduleNextPoll(busy ? 1800 : 7000);
         } else {
           updateGhTokenUI();
-          if (ghActiveRun) renderGhRunBanner();
           scheduleNextPoll(20000);
         }
       } catch {
@@ -1018,288 +2002,740 @@
       }
     }
 
-    function applyModeLayout() {
-      const modeChip = document.getElementById('modeChip');
-      const ghBanner = document.getElementById('ghBanner');
-      const autoWrap = document.getElementById('autoHuntWrap');
-      const ghCron = document.getElementById('ghCronBadge');
+    function scheduleNextPoll(ms) {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => fetchState(false), ms);
+    }
+
+    function syncShellMeta(data) {
+      const cfg = data.config || {};
+      const rt = data.runtime || {};
+      const brand = rt.brand || {};
+
+      if (brand.name) document.getElementById('brandName').textContent = brand.name;
+      if (brand.handle) document.getElementById('brandHandle').textContent = brand.handle;
+
+      // Mode & Settings visibility
+      const modeTag = document.getElementById('modeTag');
+      const ghBtn = document.getElementById('ghAuthRailBtn');
+      const apiAuto = document.getElementById('apiAutoHuntBlock');
+      const ghCron = document.getElementById('ghCronBlock');
       const intField = document.getElementById('intervalField');
 
       if (appMode === 'github_pages') {
-        modeChip.className = 'status-chip live';
-        modeChip.textContent = 'GitHub Pages · Actions';
-        ghBanner.style.display = 'flex';
-        autoWrap.style.display = 'none';
-        intField.style.display = 'none';
+        modeTag.textContent = 'GitHub Pages';
+        ghBtn.style.display = 'flex';
+        apiAuto.style.display = 'none';
         ghCron.style.display = 'flex';
+        intField.style.display = 'none';
       } else {
-        modeChip.className = 'status-chip ok';
-        modeChip.textContent = 'Serveur Direct (Local / VPS)';
-        ghBanner.style.display = 'none';
-        autoWrap.style.display = 'flex';
-        intField.style.display = 'flex';
+        modeTag.textContent = 'Serveur Direct';
+        ghBtn.style.display = 'none';
+        apiAuto.style.display = 'flex';
         ghCron.style.display = 'none';
+        intField.style.display = 'flex';
       }
-    }
 
-    function scheduleNextPoll(ms) {
-      if (pollTimer) clearTimeout(pollTimer);
-      pollTimer = setTimeout(fetchState, ms);
-    }
-
-    function syncControls(data) {
-      const cfg = data.config || {};
-      const rt = data.runtime || {};
-
-      if (appMode === 'api') {
-        document.getElementById('autoHuntToggle').checked = !!cfg.enabled;
-        document.getElementById('intervalSelect').value = String(cfg.interval_minutes || 180);
-        document.getElementById('targetSelect').value = String(cfg.target_ideas || 2);
-        document.getElementById('scoreSelect').value = String(cfg.min_quality_score || 10);
-        document.getElementById('freshnessSelect').value = String(cfg.freshness_days || 3);
-        document.getElementById('stageSelect').value = cfg.monetization_stage || 'growth';
-        if (Array.isArray(cfg.preferred_sources) && cfg.preferred_sources.length) {
-          applySelectedSources(cfg.preferred_sources);
+      // Sync Settings inputs only when Settings dialog is closed so we don't fight user clicks
+      const settingsOpen = document.getElementById('settingsDialog').open;
+      if (!settingsOpen) {
+        if (appMode === 'api') {
+          document.getElementById('autoHuntToggle').checked = !!cfg.enabled;
+          document.getElementById('intervalSelect').value = String(cfg.interval_minutes || 180);
+          document.getElementById('targetSelect').value = String(cfg.target_ideas || 2);
+          document.getElementById('scoreSelect').value = String(cfg.min_quality_score || 10);
+          document.getElementById('freshnessSelect').value = String(cfg.freshness_days || 3);
+          document.getElementById('stageSelect').value = cfg.monetization_stage || 'growth';
+          if (Array.isArray(cfg.preferred_sources) && cfg.preferred_sources.length) {
+            applySelectedSources(cfg.preferred_sources);
+          }
+        } else {
+          try {
+            const saved = JSON.parse(lsGet(SOURCES_STORAGE_KEY) || 'null');
+            if (Array.isArray(saved) && saved.length) applySelectedSources(saved);
+          } catch {}
         }
-      } else {
-        try {
-          const saved = JSON.parse(localStorage.getItem(SOURCES_STORAGE_KEY) || 'null');
-          if (Array.isArray(saved) && saved.length) applySelectedSources(saved);
-        } catch {}
       }
 
-      const meta = document.getElementById('autoHuntMeta');
+      const autoMeta = document.getElementById('autoHuntMeta');
       if (cfg.enabled) {
-        meta.textContent = rt.next_auto_hunt_at
-          ? `Actif · Prochaine chasse: ${fmtTime(rt.next_auto_hunt_at)}`
+        autoMeta.textContent = rt.next_auto_hunt_at
+          ? `Actif · Prochaine chasse : ${fmtTime(rt.next_auto_hunt_at)}`
           : 'Actif dès maintenant';
-        meta.style.color = '#34d399';
       } else {
-        meta.textContent = cfg.last_hunt_at
-          ? `Inactif · Dernière chasse: ${fmtTime(cfg.last_hunt_at)}`
+        autoMeta.textContent = cfg.last_hunt_at
+          ? `Désactivé · Dernière chasse : ${fmtTime(cfg.last_hunt_at)}`
           : 'Désactivé';
-        meta.style.color = '#94a3b8';
       }
 
-      const geminiChip = document.getElementById('geminiStatus');
-      if (appMode === 'github_pages') {
-        geminiChip.className = 'status-chip ok';
-        geminiChip.textContent = `Gemini (${rt.gemini_model || 'auto'}) via GitHub Secrets`;
-      } else if (rt.gemini_configured) {
-        geminiChip.className = 'status-chip ok';
-        geminiChip.textContent = `Gemini (${rt.gemini_model}) connecté`;
-      } else {
-        geminiChip.className = 'status-chip warn';
-        geminiChip.textContent = 'GEMINI_API_KEY manquant (.env) — mode Démo dispo';
-      }
+      document.getElementById('geminiMetaText').textContent = appMode === 'github_pages'
+        ? `Moteur IA : Gemini (${rt.gemini_model || 'auto'}) via GitHub Secrets`
+        : (rt.gemini_configured ? `Moteur IA : Gemini (${rt.gemini_model}) connecté` : 'GEMINI_API_KEY manquant (.env) — mode Démo disponible');
 
-      const huntBtn = document.getElementById('huntBtn');
-      const stopBtn = document.getElementById('stopHuntBtn');
-      const liveInd = document.getElementById('liveIndicator');
+      // Counts
+      const visibleIdeas = (data.ideas || []).filter(i => i.status !== 'archived' && !hiddenIdeaIds.has(i.idea_id));
+      const inboxCount = visibleIdeas.filter(i => i.status === 'queued' || i.status === 'generating').length;
+      const studioCount = visibleIdeas.filter(i => i.status === 'ready').length;
+      const pubCount = visibleIdeas.filter(i => i.status === 'published').length;
+
+      document.getElementById('cntInbox').textContent = inboxCount;
+      document.getElementById('cntStudio').textContent = studioCount;
+      document.getElementById('cntPublished').textContent = pubCount;
+
+      // Live dot
+      const busy = !!rt.hunt_running || (rt.generating_ids || []).length > 0 || !!ghActiveRun;
+      const dot = document.getElementById('liveDot');
+      const liveLbl = document.getElementById('liveLabel');
+      dot.className = `status-dot ${busy ? 'busy' : ''}`;
+      liveLbl.textContent = busy ? 'Actif' : 'Activité';
+
+      // Header title & single Primary CTA
+      updateHeaderCTA(data);
+    }
+
+    function updateHeaderCTA(data) {
+      const titles = { inbox: 'Inbox', studio: 'Studio de contenu', published: 'Publiés' };
+      document.getElementById('viewTitle').textContent = titles[currentView] || 'Inbox';
+
+      const btn = document.getElementById('headerPrimaryBtn');
+      const rt = (data && data.runtime) || {};
+
+      if (currentView === 'studio') {
+        const active = getActiveStudioIdea(data);
+        if (active && active.draft) {
+          btn.disabled = false;
+          btn.textContent = rt.x_publish_configured ? 'Publier sur X' : 'Marquer publié';
+          return;
+        }
+      }
 
       if (rt.hunt_running) {
-        huntBtn.disabled = true;
-        huntBtn.innerHTML = '<span class="spinner"></span> Chasse en cours...';
-        stopBtn.style.display = 'inline-flex';
-        liveInd.textContent = 'Chasse active';
-        liveInd.style.color = '#38bdf8';
+        btn.disabled = false;
+        btn.innerHTML = '<span class="spinner"></span> Arrêter la chasse';
       } else {
-        huntBtn.disabled = false;
-        const tgt = document.getElementById('targetSelect').value;
-        const sc = document.getElementById('scoreSelect').value;
-        huntBtn.textContent = `Chasser ${tgt} idées (${sc}/10)`;
-        stopBtn.style.display = 'none';
-        if (!ghActiveRun) {
-          liveInd.textContent = (rt.generating_ids || []).length ? 'Génération active' : 'Prêt';
-          liveInd.style.color = (rt.generating_ids || []).length ? '#fbbf24' : '#34d399';
-        }
+        btn.disabled = false;
+        const tgt = document.getElementById('targetSelect').value || '2';
+        const sc = document.getElementById('scoreSelect').value || '10';
+        btn.textContent = `Chasser ${tgt} idées (${sc}/10)`;
       }
     }
 
-    function renderTabs(data) {
-      const ideas = data.ideas || [];
-      const counts = {
-        queued: ideas.filter(i => i.status === 'queued' || i.status === 'generating').length,
-        ready: ideas.filter(i => i.status === 'ready').length,
-        published: ideas.filter(i => i.status === 'published').length,
-        all: ideas.filter(i => i.status !== 'archived').length,
-      };
-      const labels = {
-        queued: `À générer (${counts.queued})`,
-        ready: `Prêts à poster (${counts.ready})`,
-        published: `Publiés (${counts.published})`,
-        all: `Tout voir (${counts.all})`,
-      };
-      document.querySelectorAll('.tab').forEach(el => el.textContent = labels[el.dataset.tab]);
+    function handleHeaderPrimary() {
+      const rt = (lastState && lastState.runtime) || {};
+      if (currentView === 'studio') {
+        const active = getActiveStudioIdea(lastState);
+        if (active && active.draft) {
+          if (rt.x_publish_configured) publishToX(active.idea_id);
+          else markStatus(active.idea_id, 'published');
+          return;
+        }
+      }
+      if (rt.hunt_running) {
+        cancelActiveWork();
+      } else {
+        startHunt(false);
+      }
     }
 
-    function renderCards(data) {
-      const container = document.getElementById('cardsContainer');
-      const generatingSet = new Set((data.runtime && data.runtime.generating_ids) || []);
-      const stage = document.getElementById('stageSelect').value || 'growth';
-      const canPublishX = !!(data.runtime && data.runtime.x_publish_configured);
+    function setView(view) {
+      currentView = view;
+      document.querySelectorAll('.nav-btn[data-view], .mob-tab[data-view]').forEach(el => {
+        el.classList.toggle('active', el.dataset.view === view);
+      });
+      if (lastState) {
+        updateHeaderCTA(lastState);
+        lastRenderSignature = computeStateSignature(lastState);
+        renderWorkspace(lastState);
+      }
+    }
 
-      let items = (data.ideas || []).filter(i => i.status !== 'archived');
-      if (currentTab === 'queued') items = items.filter(i => i.status === 'queued' || i.status === 'generating');
-      else if (currentTab === 'ready') items = items.filter(i => i.status === 'ready');
-      else if (currentTab === 'published') items = items.filter(i => i.status === 'published');
+    /* =========================================================================
+       Workspace Renderer (Inbox / Studio / Published)
+       ========================================================================= */
+    function renderWorkspace(data) {
+      const root = document.getElementById('workspaceRoot');
+      if (currentView === 'inbox') {
+        root.innerHTML = renderInboxView(data);
+      } else if (currentView === 'studio') {
+        root.innerHTML = renderStudioView(data);
+        requestAnimationFrame(() => {
+          root.querySelectorAll('.copy-textarea').forEach(autoGrowTextarea);
+        });
+      } else {
+        root.innerHTML = renderPublishedView(data);
+      }
+    }
+
+    function formatLabel(fmt) {
+      const norm = fmt === 'article' ? 'substack_article' : (fmt || 'thread');
+      if (norm === 'single_post') return '1 Post X';
+      if (norm === 'substack_article') return 'Article Substack';
+      return 'Thread X';
+    }
+
+    function renderWatchSummary(data) {
+      const cfg = data.config || {};
+      const srcs = getSelectedSources();
+      const stageMap = { growth: 'Croissance', x_subscriptions: 'X Subscriptions', substack_bundle: 'X + Substack' };
+      const stageLbl = stageMap[document.getElementById('stageSelect').value || cfg.monetization_stage || 'growth'] || 'Croissance';
+      const tgt = document.getElementById('targetSelect').value || cfg.target_ideas || 2;
+      const sc = document.getElementById('scoreSelect').value || cfg.min_quality_score || 10;
+      const days = document.getElementById('freshnessSelect').value || cfg.freshness_days || 3;
+      const autoTxt = appMode === 'github_pages'
+        ? 'Cron 3×/jour'
+        : (cfg.enabled ? `Auto-Hunt (${cfg.interval_minutes} min)` : 'Manuel');
+
+      return `
+        <div class="watch-strip">
+          <div class="watch-strip-items">
+            <span>Cible <strong>${esc(tgt)} idées ≥ ${esc(sc)}/10</strong></span>
+            <span>·</span>
+            <span>Fenêtre <strong>${esc(days)}j</strong></span>
+            <span>·</span>
+            <span><strong>${srcs.length}</strong> sources (${esc(srcs.join(', '))})</span>
+            <span>·</span>
+            <span><strong>${esc(stageLbl)}</strong> · ${esc(autoTxt)}</span>
+          </div>
+          <button class="btn btn-sm btn-ghost" onclick="openSettings()" style="color:var(--accent);">Modifier</button>
+        </div>
+      `;
+    }
+
+    function renderInboxView(data) {
+      const generatingSet = new Set((data.runtime && data.runtime.generating_ids) || []);
+      let items = (data.ideas || []).filter(
+        i => (i.status === 'queued' || i.status === 'generating') && !hiddenIdeaIds.has(i.idea_id)
+      );
+
+      if (inboxFormatFilter !== 'all') {
+        items = items.filter(i => {
+          const rf = i.topic.recommended_format === 'article' ? 'substack_article' : (i.topic.recommended_format || 'thread');
+          return rf === inboxFormatFilter;
+        });
+      }
+
+      const filterBar = `
+        <div class="inbox-toolbar">
+          <div class="segmented" role="tablist" aria-label="Filtrer par format">
+            <button class="seg-btn ${inboxFormatFilter === 'all' ? 'active' : ''}" onclick="setInboxFilter('all')">Tous</button>
+            <button class="seg-btn ${inboxFormatFilter === 'single_post' ? 'active' : ''}" onclick="setInboxFilter('single_post')">1 Post X</button>
+            <button class="seg-btn ${inboxFormatFilter === 'thread' ? 'active' : ''}" onclick="setInboxFilter('thread')">Thread X</button>
+            <button class="seg-btn ${inboxFormatFilter === 'substack_article' ? 'active' : ''}" onclick="setInboxFilter('substack_article')">Substack</button>
+          </div>
+          <span style="font-size:12px; color:var(--muted);">Raccourcis : <span class="kbd-hint">J</span>/<span class="kbd-hint">K</span> naviguer · <span class="kbd-hint">G</span> générer</span>
+        </div>
+      `;
 
       if (!items.length) {
-        container.innerHTML = `
+        return `
+          ${renderWatchSummary(data)}
+          ${filterBar}
           <div class="empty-state">
-            <h3>Aucune idée dans cet onglet</h3>
-            <p>Cliquez sur <strong>Chasser des idées (10/10)</strong> (ou <strong>Test Démo</strong>) pour remplir votre pipeline.</p>
+            <h3>Votre Inbox est vide</h3>
+            <p>Lancez une chasse aux idées pour collecter les sujets économie &amp; finance les plus forts des dernières 72h, notés par le Juge Qualité.</p>
+            <div style="display:flex; gap:8px; margin-top:6px;">
+              <button class="btn btn-primary" onclick="startHunt(false)">Chasser des idées</button>
+              <button class="btn" onclick="startHunt(true)">Test Démo</button>
+            </div>
           </div>
         `;
-        return;
       }
 
-      container.innerHTML = items.map(item => {
+      const cardsHtml = items.map((item, idx) => {
         const t = item.topic;
-        const isGenerating = item.status === 'generating' || generatingSet.has(item.idea_id);
-        const tickers = (t.tickers || []).map(sym => `<span class="badge sky">$${esc(sym)}</span>`).join('');
-        const sources = (t.source_urls || []).map((u, idx) =>
-          `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((t.source_names || [])[idx] || 'Source')}</a>`
+        const isGen = item.status === 'generating' || generatingSet.has(item.idea_id);
+        const isExp = expandedIdeaIds.has(item.idea_id);
+        const recFmt = t.recommended_format === 'article' ? 'substack_article' : (t.recommended_format || 'thread');
+        const scoreCls = item.quality_score >= 10 ? 'score-perfect' : 'score-high';
+        const tickers = (t.tickers || []).slice(0, 4).map(sym => `<span class="pill ticker">$${esc(sym)}</span>`).join('');
+        const sources = (t.source_urls || []).map((u, sIdx) =>
+          `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((t.source_names || [])[sIdx] || 'Source')}</a>`
         ).join(' · ');
-
-        const factsHtml = (t.key_facts || []).length
-          ? `<ul class="facts-list">${t.key_facts.slice(0, 3).map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
-          : '';
-
-        let generatedBlock = '';
-        if (item.draft) {
-          const d = item.draft;
-          const imgHtml = item.media_url
-            ? `<div class="chart-preview">
-                 <a href="${esc(item.media_url)}" target="_blank" title="Ouvrir le PNG Retina">
-                   <img src="${esc(item.media_url)}?t=${Date.now()}" alt="${esc(t.title)}" />
-                 </a>
-               </div>`
-            : '';
-
-          const fc = d.fact_check;
-          const cr = d.critic_review;
-          const commentsBadge = d.source_comments_used
-            ? `<div class="qa-card"><strong>Commentaires sources (${d.source_comments_used})</strong><br/>Nuances et contre-arguments de la communauté intégrés dans le thread.</div>`
-            : '';
-          const qaHtml = `
-            <div class="qa-strip">
-              ${fc ? `<div class="qa-card"><strong>Fact-Check (${esc(fc.status)})</strong><br/>${esc(fc.summary || 'Vérifié')}</div>` : ''}
-              ${cr ? `<div class="qa-card"><strong>Creator Critic (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong><br/>Humain ${cr.human_voice_score} · Visuel ${cr.scroll_stop_visual_score} · Engage ${cr.engagement_potential_score}</div>` : ''}
-              ${commentsBadge}
-            </div>
-          `;
-
-          const tweetsHtml = (d.tweets || []).map((tw, idx) => `
-            <div class="tweet-box">
-              <div class="tweet-head">
-                <span>Tweet ${idx + 1}/${d.tweets.length} · <strong style="color:${tw.length <= 280 ? '#34d399' : '#f87171'}">${tw.length}/280</strong></span>
-                <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(tw))})">Copier</button>
-              </div>
-              <div class="tweet-text">${esc(tw)}</div>
-            </div>
-          `).join('');
-
-          const paidHtml = (d.subscriber_only_bonus || d.substack_article_markdown)
-            ? `
-              ${d.subscriber_only_bonus ? `
-                <div class="tweet-box" style="border-left:3px solid var(--amber);">
-                  <div class="tweet-head">
-                    <span style="color:var(--amber); font-weight:700;">X Subscriber-Only Bonus</span>
-                    <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(d.subscriber_only_bonus))})">Copier</button>
-                  </div>
-                  <div class="tweet-text">${esc(d.subscriber_only_bonus)}</div>
-                </div>` : ''}
-              ${d.substack_article_markdown ? `
-                <div class="tweet-box" style="border-left:3px solid var(--sky);">
-                  <div class="tweet-head">
-                    <span style="color:var(--sky); font-weight:700;">Article Substack (Markdown + Paywall)</span>
-                    <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(d.substack_article_markdown))})">Copier</button>
-                  </div>
-                  <div class="tweet-text">${esc(d.substack_article_markdown)}</div>
-                </div>` : ''}
-            ` : '';
-
-          const fullThreadText = (d.tweets || []).join('\n\n---\n\n');
-          generatedBlock = `
-            ${imgHtml}
-            ${qaHtml}
-            ${tweetsHtml}
-            ${paidHtml}
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
-              <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(fullThreadText))})">Copier tout le thread</button>
-              ${item.media_url ? `<a class="btn btn-sm" href="${esc(item.media_url)}" download="${esc(d.draft_id)}.png">Télécharger PNG Retina</a>` : ''}
-            </div>
-          `;
-        }
-
-        const errHtml = item.error_message ? `<div class="error-banner">Erreur : ${esc(item.error_message)}</div>` : '';
-
-        const primaryAction = isGenerating
-          ? `<button class="btn btn-emerald" disabled><span class="spinner"></span> Génération (Texte + Chart.js + Vision)...</button>`
-          : item.draft
-            ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', false)">Régénérer (${esc(stage)})</button>`
-            : `<button class="btn btn-emerald" onclick="generateIdea('${esc(item.idea_id)}', false)">Générer Texte + Chart PNG</button>
-               ${(appMode === 'api' && !data.runtime.gemini_configured) ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', true)">Générer (Démo)</button>` : ''}`;
+        const facts = (t.key_facts || []).slice(0, 4).map(f => `<li>${esc(f)}</li>`).join('');
 
         return `
-          <article class="card">
-            <div class="card-top">
-              <div>
-                <div class="badges">
-                  <span class="badge perfect">Juge ${item.quality_score}/10</span>
-                  <span class="badge">${esc(t.recommended_format)}</span>
-                  <span class="badge">${esc(item.status)}</span>
-                  ${tickers}
-                </div>
-                <h2>${esc(t.title)}</h2>
+          <article class="idea-card ${isExp ? 'expanded' : ''} ${idx === inboxFocusIndex ? 'selected-row' : ''}" data-idea-id="${esc(item.idea_id)}">
+            <div class="idea-meta">
+              <div class="pill-row">
+                <span class="pill ${scoreCls} tabular">${item.quality_score}/10</span>
+                <span class="pill fmt">★ ${esc(formatLabel(recFmt))}</span>
+                ${tickers}
+                ${item.error_message ? `<span class="pill err">Erreur</span>` : ''}
               </div>
-              <span style="font-size:11px; color:var(--muted); white-space:nowrap;">${fmtTime(item.created_at)}</span>
+              <span style="font-size:11.5px; color:var(--muted);" class="tabular">${fmtTime(item.created_at)}</span>
             </div>
 
-            <p class="angle">${esc(t.angle)}</p>
-            <div class="judge-box">
-              <strong>Contrôle Qualité (${item.quality_score}/10)</strong> · Actualité ${item.timeliness_score} · Viral ${item.viral_potential_score} · Chart ${item.chart_potential_score}<br/>
-              ${esc(item.judge_rationale || t.why_it_works)}
+            <div style="cursor:pointer;" onclick="toggleExpandIdea('${esc(item.idea_id)}')">
+              <h2 class="idea-title">${esc(t.title)}</h2>
+              <p class="idea-angle" style="margin-top:4px;">${esc(t.angle)}</p>
             </div>
 
-            ${factsHtml}
-            <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">Sources : ${sources || 'N/A'}</div>
+            ${item.error_message ? `<div class="pill err" style="border-radius:8px; padding:7px 10px;">Erreur précédente : ${esc(item.error_message)}</div>` : ''}
 
-            ${generatedBlock}
-            ${errHtml}
+            <div class="idea-details">
+              <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:11.5px; color:var(--muted);">
+                <span>Fraîcheur <strong style="color:var(--ink);">${item.timeliness_score}/10</strong></span>
+                <span>Viralité <strong style="color:var(--ink);">${item.viral_potential_score}/10</strong></span>
+                <span>Graphique <strong style="color:var(--ink);">${item.chart_potential_score}/10</strong></span>
+              </div>
+              ${item.judge_rationale ? `<div><strong>Verdict du Juge :</strong> ${esc(item.judge_rationale)}</div>` : ''}
+              ${t.format_rationale ? `<div><strong>Pourquoi ${esc(formatLabel(recFmt))} :</strong> ${esc(t.format_rationale)}</div>` : ''}
+              ${facts ? `<ul class="facts-ul">${facts}</ul>` : ''}
+              ${sources ? `<div style="font-size:12px;">Sources : ${sources}</div>` : ''}
+            </div>
 
-            <div class="card-actions">
-              ${primaryAction}
-              ${item.draft && item.status !== 'published' ? `<button class="btn btn-sm btn-primary" onclick="markStatus('${esc(item.idea_id)}', 'published')">Marquer Publié</button>` : ''}
-              ${item.draft && canPublishX && item.status !== 'published' ? `<button class="btn btn-sm" onclick="publishToX('${esc(item.idea_id)}')">Publier sur X</button>` : ''}
-              <button class="btn btn-sm" style="margin-left:auto;" onclick="deleteIdea('${esc(item.idea_id)}')">Supprimer</button>
+            <div class="idea-actions">
+              <button class="btn btn-sm btn-ghost" onclick="toggleExpandIdea('${esc(item.idea_id)}')">
+                ${isExp ? 'Masquer détails' : 'Détails & faits'}
+              </button>
+              <div class="gen-controls">
+                <select id="fmt_${esc(item.idea_id)}" class="select-compact" aria-label="Format de contenu">
+                  <option value="single_post" ${recFmt === 'single_post' ? 'selected' : ''}>1 Post X${recFmt === 'single_post' ? ' ★' : ''}</option>
+                  <option value="thread" ${recFmt === 'thread' ? 'selected' : ''}>Thread X${recFmt === 'thread' ? ' ★' : ''}</option>
+                  <option value="substack_article" ${recFmt === 'substack_article' ? 'selected' : ''}>Article Substack${recFmt === 'substack_article' ? ' ★' : ''}</option>
+                </select>
+                <select id="style_${esc(item.idea_id)}" class="select-compact" aria-label="Style de graphique">
+                  <option value="auto" selected>Thème Auto</option>
+                  <option value="stone_paper">Stone Paper (Clair)</option>
+                  <option value="night_desk">Night Desk (Sombre)</option>
+                </select>
+                <button class="btn btn-primary btn-sm" ${isGen ? 'disabled' : ''} onclick="generateIdea('${esc(item.idea_id)}')">
+                  ${isGen ? '<span class="spinner"></span> Génération...' : 'Générer'}
+                </button>
+                <button class="btn btn-sm btn-ghost" onclick="deleteIdeaWithUndo('${esc(item.idea_id)}')" title="Supprimer cette idée" aria-label="Supprimer">
+                  ✕
+                </button>
+              </div>
             </div>
           </article>
         `;
       }).join('');
+
+      return `${renderWatchSummary(data)}${filterBar}<div class="idea-list">${cardsHtml}</div>`;
+    }
+
+    function getActiveStudioIdea(data) {
+      if (!data) return null;
+      const ready = (data.ideas || []).filter(i => i.status === 'ready' && i.draft && !hiddenIdeaIds.has(i.idea_id));
+      if (!ready.length) return null;
+      const found = ready.find(i => i.idea_id === selectedIdeaId);
+      if (found) return found;
+      selectedIdeaId = ready[0].idea_id;
+      return ready[0];
+    }
+
+    function getEffectiveDraftCopy(item) {
+      const d = item.draft;
+      const local = unsavedDraftEdits[item.idea_id];
+      return {
+        tweets: (local && Array.isArray(local.tweets)) ? local.tweets : (d.tweets || []),
+        substack: (local && local.substack_article_markdown !== undefined) ? local.substack_article_markdown : (d.substack_article_markdown || ''),
+        bonus: (local && local.subscriber_only_bonus !== undefined) ? local.subscriber_only_bonus : (d.subscriber_only_bonus || ''),
+        isDirty: !!local,
+      };
+    }
+
+    function renderStudioView(data) {
+      const ready = (data.ideas || []).filter(i => i.status === 'ready' && i.draft && !hiddenIdeaIds.has(i.idea_id));
+      if (!ready.length) {
+        return `
+          <div class="empty-state">
+            <h3>Aucun brouillon prêt dans le Studio</h3>
+            <p>Sélectionnez une idée dans l’<strong>Inbox</strong> et cliquez sur <strong>Générer</strong> pour rédiger le post, fact-checker les chiffres et créer son graphique Stone Paper / Night Desk.</p>
+            <button class="btn btn-primary" onclick="setView('inbox')" style="margin-top:6px;">Aller à l’Inbox</button>
+          </div>
+        `;
+      }
+
+      const item = getActiveStudioIdea(data);
+      const d = item.draft;
+      const copy = getEffectiveDraftCopy(item);
+      const generatingSet = new Set((data.runtime && data.runtime.generating_ids) || []);
+      const isRegen = generatingSet.has(item.idea_id);
+      const curTheme = (d.visual && d.visual.chart_spec && d.visual.chart_spec.theme) || 'stone_paper';
+      const isTall = d.visual && d.visual.chart_spec && d.visual.chart_spec.aspect_ratio === '4:5';
+      const stableImgUrl = item.media_url
+        ? (item.media_url.startsWith('data:') ? item.media_url : `${item.media_url}?v=${encodeURIComponent(d.draft_id)}_${d.revision_count || 0}`)
+        : null;
+
+      // Draft picker strip (only shown cleanly above split view)
+      const pickerHtml = `
+        <div class="studio-picker" role="tablist" aria-label="Brouillons prêts">
+          ${ready.map(r => `
+            <button class="draft-chip ${r.idea_id === item.idea_id ? 'active' : ''}" onclick="selectStudioIdea('${esc(r.idea_id)}')">
+              <span class="pill ${r.quality_score >= 10 ? 'score-perfect' : 'score-high'} tabular">${r.quality_score}/10</span>
+              <span class="draft-chip-title">${esc(r.topic.title)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      // Mobile segmented switcher
+      const mobileSegHtml = `
+        <div class="studio-mobile-tabs">
+          <div class="segmented" style="width:100%;">
+            <button class="seg-btn ${studioMobileTab === 'copy' ? 'active' : ''}" style="flex:1;" onclick="setStudioMobileTab('copy')">Texte</button>
+            <button class="seg-btn ${studioMobileTab === 'visual' ? 'active' : ''}" style="flex:1;" onclick="setStudioMobileTab('visual')">Graphique</button>
+            <button class="seg-btn ${studioMobileTab === 'qa' ? 'active' : ''}" style="flex:1;" onclick="setStudioMobileTab('qa')">QA</button>
+          </div>
+        </div>
+      `;
+
+      // Copy editor body
+      let editorBody = '';
+      if (studioCopyTab === 'tweets') {
+        editorBody = `
+          <div class="tweet-editor-list">
+            ${copy.tweets.map((tw, idx) => {
+              const len = tw.length;
+              const cls = len > 280 ? 'over' : (len > 260 ? 'warn' : 'ok');
+              return `
+                <div class="tweet-editor-card">
+                  <div class="tweet-editor-head">
+                    <span>Tweet ${idx + 1}/${copy.tweets.length} · <span id="cc_${idx}" class="char-count ${cls} tabular">${len}/280</span></span>
+                    <button class="btn btn-sm btn-ghost" onclick="copyTweetAt('${esc(item.idea_id)}', ${idx})">Copier</button>
+                  </div>
+                  <textarea
+                    class="copy-textarea"
+                    data-idea-id="${esc(item.idea_id)}"
+                    data-tweet-idx="${idx}"
+                    oninput="onTweetInput(this, '${esc(item.idea_id)}', ${idx})"
+                    aria-label="Tweet ${idx + 1}"
+                  >${esc(tw)}</textarea>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (studioCopyTab === 'substack') {
+        editorBody = copy.substack
+          ? `<div class="tweet-editor-card">
+               <div class="tweet-editor-head">
+                 <span>Article Substack (Markdown)</span>
+                 <button class="btn btn-sm btn-ghost" onclick="copySubstack('${esc(item.idea_id)}')">Copier Markdown</button>
+               </div>
+               <textarea class="copy-textarea long-editor" oninput="onLongCopyInput(this, '${esc(item.idea_id)}', 'substack_article_markdown')">${esc(copy.substack)}</textarea>
+             </div>`
+          : `<div class="empty-state" style="padding:28px 16px;">
+               <p>Aucun article Substack généré pour ce brouillon. Sélectionnez <strong>Article Substack</strong> et régénérez pour créer l’édition longue.</p>
+             </div>`;
+      } else {
+        editorBody = copy.bonus
+          ? `<div class="tweet-editor-card">
+               <div class="tweet-editor-head">
+                 <span>X Subscriber-Only Bonus</span>
+                 <button class="btn btn-sm btn-ghost" onclick="copyBonus('${esc(item.idea_id)}')">Copier</button>
+               </div>
+               <textarea class="copy-textarea long-editor" style="min-height:200px;" oninput="onLongCopyInput(this, '${esc(item.idea_id)}', 'subscriber_only_bonus')">${esc(copy.bonus)}</textarea>
+             </div>`
+          : `<div class="empty-state" style="padding:28px 16px;">
+               <p>Le bonus abonnés X est généré en Phase 2 (<em>X Subscriptions</em>) ou Phase 3 (<em>Substack Bundle</em>).</p>
+             </div>`;
+      }
+
+      // QA Pills & Expandable Detail
+      const fc = d.fact_check;
+      const cr = d.critic_review;
+      const fcOk = fc && fc.status === 'VERIFIED';
+      const crOk = cr && cr.verdict === 'APPROVE';
+
+      let qaDetailHtml = '';
+      if (openQaPanel === 'fact' && fc) {
+        qaDetailHtml = `
+          <strong>Fact-Checker (${esc(fc.status)})</strong> — ${esc(fc.summary || 'Chiffres vérifiés.')}
+          ${(fc.tickers_checked || []).length ? `<div style="margin-top:6px;">Tickers vérifiés via yfinance : <code>${esc(fc.tickers_checked.join(', '))}</code></div>` : ''}
+          ${(fc.corrections_applied || []).length ? `<div style="margin-top:6px; color:var(--amber);">Corrections : ${esc(fc.corrections_applied.join(' · '))}</div>` : ''}
+        `;
+      } else if (openQaPanel === 'critic' && cr) {
+        qaDetailHtml = `
+          <strong>Content Creator Critic (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong>
+          <div style="margin-top:4px;">Voix humaine <strong>${cr.human_voice_score}/10</strong> · Scroll-stop visuel <strong>${cr.scroll_stop_visual_score}/10</strong> · Engagement <strong>${cr.engagement_potential_score}/10</strong> · Clarté <strong>${cr.clarity_and_story_score}/10</strong></div>
+          ${cr.summary ? `<div style="margin-top:6px;">${esc(cr.summary)}</div>` : ''}
+          ${(cr.ai_tells_detected || []).length ? `<div style="margin-top:6px; color:var(--amber);">AI tells détectés : ${esc(cr.ai_tells_detected.join(' · '))}</div>` : ''}
+        `;
+      } else if (openQaPanel === 'comments') {
+        qaDetailHtml = `<strong>${d.source_comments_used || 0} commentaire(s) communautaire(s)</strong> extraits des discussions sources (HN / Reddit / Substack) et intégrés pour anticiper les objections des lecteurs.`;
+      }
+
+      const copyHiddenMob = studioMobileTab !== 'copy' ? 'studio-pane-hidden-mobile' : '';
+      const visualHiddenMob = studioMobileTab === 'copy' ? 'studio-pane-hidden-mobile' : '';
+
+      return `
+        ${pickerHtml}
+        ${mobileSegHtml}
+        <div class="studio-split">
+          <!-- Left 48% : Editable Copy -->
+          <section class="studio-card ${copyHiddenMob}">
+            <div class="studio-pane-head">
+              <div class="segmented" role="tablist">
+                <button class="seg-btn ${studioCopyTab === 'tweets' ? 'active' : ''}" onclick="setStudioCopyTab('tweets')">X (${copy.tweets.length})</button>
+                <button class="seg-btn ${studioCopyTab === 'substack' ? 'active' : ''}" onclick="setStudioCopyTab('substack')">Substack${copy.substack ? ' ●' : ''}</button>
+                <button class="seg-btn ${studioCopyTab === 'bonus' ? 'active' : ''}" onclick="setStudioCopyTab('bonus')">Bonus${copy.bonus ? ' ●' : ''}</button>
+              </div>
+              <span class="pill fmt">${esc(formatLabel(d.format_type))}</span>
+            </div>
+
+            <div>
+              <h2 class="idea-title">${esc(item.topic.title)}</h2>
+              <p style="font-size:12.5px; color:var(--muted); margin-top:2px;">Éditez directement le texte ci-dessous avant de copier ou publier.</p>
+            </div>
+
+            ${editorBody}
+
+            <div class="studio-footer-bar">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-sm btn-primary" onclick="copyAllTweets('${esc(item.idea_id)}')">Copier tout (C)</button>
+                <button id="saveDraftBtn" class="btn btn-sm" style="display:${copy.isDirty ? 'inline-flex' : 'none'};" onclick="saveEditedDraft('${esc(item.idea_id)}')">Enregistrer</button>
+                <span id="dirtyBadge" class="dirty-badge ${copy.isDirty ? 'visible' : ''}">● Modifié</span>
+              </div>
+              <button class="btn btn-sm btn-ghost" onclick="deleteIdeaWithUndo('${esc(item.idea_id)}')" style="color:var(--red);">Supprimer</button>
+            </div>
+          </section>
+
+          <!-- Right 52% : Retina Chart & QA -->
+          <section class="studio-card ${visualHiddenMob}">
+            <div class="${studioMobileTab === 'qa' ? 'studio-pane-hidden-mobile' : ''}" style="display:flex; flex-direction:column; gap:12px;">
+              ${stableImgUrl
+                ? `<div class="visual-stage ${isTall ? 'tall' : ''}" onclick="openLightbox('${esc(stableImgUrl)}', '${esc(d.draft_id)}.png')">
+                     <img src="${esc(stableImgUrl)}" alt="${esc(d.topic_title)}" />
+                     <span class="visual-stage-hint">Agrandir (Lightbox)</span>
+                   </div>`
+                : `<div class="visual-stage"><span style="color:var(--muted); font-size:13px;">Aucun graphique PNG rendu</span></div>`
+              }
+
+              <div class="visual-controls-row">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <select id="fmt_${esc(item.idea_id)}" class="select-compact" aria-label="Format">
+                    <option value="single_post" ${d.format_type === 'single_post' ? 'selected' : ''}>1 Post X</option>
+                    <option value="thread" ${d.format_type === 'thread' ? 'selected' : ''}>Thread X</option>
+                    <option value="substack_article" ${(d.format_type === 'substack_article' || d.format_type === 'article') ? 'selected' : ''}>Article Substack</option>
+                  </select>
+                  <select id="style_${esc(item.idea_id)}" class="select-compact" aria-label="Thème graphique">
+                    <option value="auto">Thème Auto</option>
+                    <option value="stone_paper" ${curTheme === 'stone_paper' ? 'selected' : ''}>Stone Paper</option>
+                    <option value="night_desk" ${curTheme === 'night_desk' ? 'selected' : ''}>Night Desk</option>
+                  </select>
+                  <button class="btn btn-sm" ${isRegen ? 'disabled' : ''} onclick="generateIdea('${esc(item.idea_id)}')">
+                    ${isRegen ? '<span class="spinner"></span> Régénération...' : 'Régénérer'}
+                  </button>
+                </div>
+                ${stableImgUrl ? `<a class="btn btn-sm" href="${esc(stableImgUrl)}" download="${esc(d.draft_id)}.png">Télécharger PNG</a>` : ''}
+              </div>
+            </div>
+
+            <!-- Compact QA Pills -->
+            <div style="padding-top:10px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+              <div class="qa-pills">
+                ${fc ? `<button class="qa-pill ${fcOk ? 'ok' : 'warn'} ${openQaPanel === 'fact' ? 'active' : ''}" onclick="toggleQaPanel('fact')">
+                  ${fcOk ? '✓' : '⚠'} Fact-Check · ${esc(fc.status)}
+                </button>` : ''}
+                ${cr ? `<button class="qa-pill ${crOk ? 'ok' : 'warn'} ${openQaPanel === 'critic' ? 'active' : ''} tabular" onclick="toggleQaPanel('critic')">
+                  ★ Critic ${cr.overall_score}/10
+                </button>` : ''}
+                <button class="qa-pill ${openQaPanel === 'comments' ? 'active' : ''} tabular" onclick="toggleQaPanel('comments')">
+                  💬 ${d.source_comments_used || 0} comm. sources
+                </button>
+              </div>
+              <div class="qa-detail-panel ${openQaPanel ? 'open' : ''}">${qaDetailHtml}</div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderPublishedView(data) {
+      const items = (data.ideas || []).filter(i => i.status === 'published' && !hiddenIdeaIds.has(i.idea_id));
+      if (!items.length) {
+        return `
+          <div class="empty-state">
+            <h3>Aucun post publié pour l’instant</h3>
+            <p>Une fois un thread copié ou publié depuis le <strong>Studio</strong>, cliquez sur <strong>Marquer publié</strong> pour garder un historique propre ici.</p>
+          </div>
+        `;
+      }
+
+      return `<div class="idea-list">${items.map(item => `
+        <article class="idea-card">
+          <div class="idea-meta">
+            <div class="pill-row">
+              <span class="pill score-perfect">✓ Publié</span>
+              <span class="pill tabular">${item.quality_score}/10</span>
+              ${item.draft ? `<span class="pill fmt">${esc(formatLabel(item.draft.format_type))}</span>` : ''}
+            </div>
+            <span style="font-size:11.5px; color:var(--muted);" class="tabular">${fmtTime(item.created_at)}</span>
+          </div>
+          <h2 class="idea-title">${esc(item.topic.title)}</h2>
+          <p class="idea-angle">${esc(item.topic.angle)}</p>
+          <div class="idea-actions">
+            <div style="font-size:12px; color:var(--muted);">
+              ${item.draft ? `${(item.draft.tweets || []).length} tweet(s)` : ''}
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm" onclick="markStatus('${esc(item.idea_id)}', 'ready')">Rouvrir dans le Studio</button>
+              <button class="btn btn-sm btn-ghost" onclick="deleteIdeaWithUndo('${esc(item.idea_id)}')" style="color:var(--red);">Supprimer</button>
+            </div>
+          </div>
+        </article>
+      `).join('')}</div>`;
     }
 
     function renderLogs(data) {
-      const el = document.getElementById('activityLog');
+      const list = document.getElementById('activityLogList');
       const logs = data.activity_log || [];
       if (!logs.length) {
-        el.innerHTML = '<div class="log-item">Aucune activité enregistrée.</div>';
+        list.innerHTML = '<div class="log-row">Aucune activité récente.</div>';
         return;
       }
-      el.innerHTML = logs.slice(0, 30).map(ev => `
-        <div class="log-item ${esc(ev.level)}">
+      list.innerHTML = logs.map(ev => `
+        <div class="log-row ${esc(ev.level || '')}">
           <span class="log-time">${fmtTime(ev.timestamp)}</span>
           ${esc(ev.message)}
         </div>
       `).join('');
     }
 
+    /* =========================================================================
+       Interactive Actions (Editing, Copy, Hunt, Generate, Status, Undo Delete)
+       ========================================================================= */
+    function setInboxFilter(fmt) {
+      inboxFormatFilter = fmt;
+      inboxFocusIndex = 0;
+      if (lastState) { lastRenderSignature = computeStateSignature(lastState); renderWorkspace(lastState); }
+    }
+
+    function toggleExpandIdea(ideaId) {
+      if (expandedIdeaIds.has(ideaId)) expandedIdeaIds.delete(ideaId);
+      else expandedIdeaIds.add(ideaId);
+      if (lastState) { lastRenderSignature = computeStateSignature(lastState); renderWorkspace(lastState); }
+    }
+
+    function selectStudioIdea(ideaId) {
+      selectedIdeaId = ideaId;
+      openQaPanel = null;
+      if (lastState) {
+        updateHeaderCTA(lastState);
+        lastRenderSignature = computeStateSignature(lastState);
+        renderWorkspace(lastState);
+      }
+    }
+
+    function setStudioCopyTab(tab) {
+      studioCopyTab = tab;
+      if (lastState) { lastRenderSignature = computeStateSignature(lastState); renderWorkspace(lastState); }
+    }
+
+    function setStudioMobileTab(tab) {
+      studioMobileTab = tab;
+      if (lastState) { lastRenderSignature = computeStateSignature(lastState); renderWorkspace(lastState); }
+    }
+
+    function toggleQaPanel(name) {
+      openQaPanel = (openQaPanel === name) ? null : name;
+      if (lastState) { lastRenderSignature = computeStateSignature(lastState); renderWorkspace(lastState); }
+    }
+
+    function onTweetInput(el, ideaId, idx) {
+      autoGrowTextarea(el);
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      if (!unsavedDraftEdits[ideaId]) {
+        unsavedDraftEdits[ideaId] = {
+          tweets: [...(item.draft.tweets || [])],
+          substack_article_markdown: item.draft.substack_article_markdown || '',
+          subscriber_only_bonus: item.draft.subscriber_only_bonus || '',
+        };
+      }
+      unsavedDraftEdits[ideaId].tweets[idx] = el.value;
+      persistLocalDraftEdits();
+
+      const len = el.value.length;
+      const cc = document.getElementById(`cc_${idx}`);
+      if (cc) {
+        cc.textContent = `${len}/280`;
+        cc.className = `char-count tabular ${len > 280 ? 'over' : (len > 260 ? 'warn' : 'ok')}`;
+      }
+      const saveBtn = document.getElementById('saveDraftBtn');
+      const dirty = document.getElementById('dirtyBadge');
+      if (saveBtn) saveBtn.style.display = 'inline-flex';
+      if (dirty) dirty.classList.add('visible');
+    }
+
+    function onLongCopyInput(el, ideaId, field) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      if (!unsavedDraftEdits[ideaId]) {
+        unsavedDraftEdits[ideaId] = {
+          tweets: [...(item.draft.tweets || [])],
+          substack_article_markdown: item.draft.substack_article_markdown || '',
+          subscriber_only_bonus: item.draft.subscriber_only_bonus || '',
+        };
+      }
+      unsavedDraftEdits[ideaId][field] = el.value;
+      persistLocalDraftEdits();
+      const saveBtn = document.getElementById('saveDraftBtn');
+      const dirty = document.getElementById('dirtyBadge');
+      if (saveBtn) saveBtn.style.display = 'inline-flex';
+      if (dirty) dirty.classList.add('visible');
+    }
+
+    async function saveEditedDraft(ideaId) {
+      const edits = unsavedDraftEdits[ideaId];
+      if (!edits) return;
+      if (appMode === 'api') {
+        const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/draft`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(edits),
+        });
+        if (!res.ok) {
+          showToast('Échec de la sauvegarde du brouillon.', { type: 'error' });
+          return;
+        }
+        delete unsavedDraftEdits[ideaId];
+        persistLocalDraftEdits();
+        showToast('Modifications enregistrées.');
+        fetchState(true);
+      } else {
+        persistLocalDraftEdits();
+        showToast('Modifications gardées localement dans ce navigateur (prêtes à copier).');
+      }
+    }
+
+    function copyTweetAt(ideaId, idx) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      const copy = getEffectiveDraftCopy(item);
+      copyText(copy.tweets[idx] || '', `Tweet ${idx + 1} copié`);
+    }
+
+    function copyAllTweets(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      const copy = getEffectiveDraftCopy(item);
+      copyText(copy.tweets.join('\n\n---\n\n'), `${copy.tweets.length} tweet(s) copiés`);
+    }
+
+    function copySubstack(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      copyText(getEffectiveDraftCopy(item).substack, 'Article Substack copié');
+    }
+
+    function copyBonus(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      copyText(getEffectiveDraftCopy(item).bonus, 'Bonus abonnés copié');
+    }
+
     async function saveConfig() {
-      const selectedSources = getSelectedSources();
-      localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(selectedSources));
+      const sources = getSelectedSources();
+      lsSet(SOURCES_STORAGE_KEY, JSON.stringify(sources));
       if (appMode !== 'api') {
-        if (lastState) syncControls(lastState);
+        if (lastState) {
+          updateHeaderCTA(lastState);
+          lastRenderSignature = computeStateSignature(lastState);
+          renderWorkspace(lastState);
+        }
         return;
       }
       const payload = {
@@ -1309,23 +2745,22 @@
         min_quality_score: Number(document.getElementById('scoreSelect').value),
         freshness_days: Number(document.getElementById('freshnessSelect').value),
         monetization_stage: document.getElementById('stageSelect').value,
-        preferred_sources: selectedSources,
+        preferred_sources: sources,
       };
       await fetch('/api/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      await fetchState();
+      fetchState(true);
     }
 
     async function startHunt(demoMode) {
-      const target = document.getElementById('targetSelect').value;
-      const minScore = document.getElementById('scoreSelect').value;
-      const freshness = document.getElementById('freshnessSelect').value;
-      const stage = document.getElementById('stageSelect').value;
-      const selectedSources = getSelectedSources();
-      localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(selectedSources));
+      const target = document.getElementById('targetSelect').value || '2';
+      const minScore = document.getElementById('scoreSelect').value || '10';
+      const freshness = document.getElementById('freshnessSelect').value || '3';
+      const stage = document.getElementById('stageSelect').value || 'growth';
+      const sources = getSelectedSources();
 
       if (appMode === 'github_pages') {
         await dispatchGitHubWorkflow({
@@ -1334,7 +2769,7 @@
           max_posts: String(target),
           min_score: String(minScore),
           freshness_days: String(freshness),
-          preferred_sources: selectedSources.join(','),
+          preferred_sources: sources.join(','),
           dry_run: String(!!demoMode),
         });
         return;
@@ -1347,46 +2782,59 @@
           target_ideas: Number(target),
           min_quality_score: Number(minScore),
           freshness_days: Number(freshness),
-          preferred_sources: selectedSources,
-          demo_mode: demoMode,
-          dry_run: demoMode,
+          preferred_sources: sources,
+          demo_mode: !!demoMode,
+          dry_run: !!demoMode,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || 'Impossible de lancer la chasse.');
+        showToast(err.detail || 'Une chasse est déjà en cours.', { type: 'error' });
+        return;
       }
-      setTab('queued');
-      await fetchState();
+      ghProgress.startedAtMs = Date.now();
+      showToast(demoMode ? 'Chasse Démo lancée.' : 'Chasse aux idées lancée.');
+      fetchState(true);
     }
 
-    async function stopHunt() {
-      if (appMode !== 'api') return;
-      await fetch('/api/hunt/stop', { method: 'POST' });
-      await fetchState();
-    }
+    async function generateIdea(ideaId) {
+      const stage = document.getElementById('stageSelect').value || 'growth';
+      const fmtEl = document.getElementById(`fmt_${ideaId}`);
+      const styleEl = document.getElementById(`style_${ideaId}`);
+      const contentFormat = fmtEl ? fmtEl.value : 'auto';
+      const visualStyle = styleEl ? styleEl.value : 'auto';
 
-    async function generateIdea(ideaId, dryRun) {
-      const stage = document.getElementById('stageSelect').value;
       if (appMode === 'github_pages') {
         await dispatchGitHubWorkflow({
           action: 'generate',
           idea_id: ideaId,
           monetization_stage: stage,
-          dry_run: String(!!dryRun),
+          content_format: contentFormat,
+          visual_style: visualStyle,
+          dry_run: 'false',
         });
         return;
       }
+
+      const isDry = !(lastState && lastState.runtime && lastState.runtime.gemini_configured);
       const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monetization_stage: stage, dry_run: dryRun }),
+        body: JSON.stringify({
+          monetization_stage: stage,
+          content_format: contentFormat === 'auto' ? null : contentFormat,
+          visual_style: visualStyle,
+          dry_run: isDry,
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || 'Impossible de lancer la génération.');
+        showToast(err.detail || 'Génération déjà en cours.', { type: 'error' });
+        return;
       }
-      await fetchState();
+      selectedIdeaId = ideaId;
+      showToast('Génération lancée (Texte + Graphique + Fact-Check + Vision)...');
+      fetchState(true);
     }
 
     async function markStatus(ideaId, status) {
@@ -1399,37 +2847,183 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
-      await fetchState();
-    }
-
-    async function deleteIdea(ideaId) {
-      if (appMode === 'github_pages') {
-        await dispatchGitHubWorkflow({ action: 'delete', idea_id: ideaId });
-        return;
-      }
-      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
-      await fetchState();
+      showToast(status === 'published' ? 'Marqué comme publié ✓' : 'Brouillon rouvert dans le Studio.');
+      if (status === 'ready') { selectedIdeaId = ideaId; setView('studio'); }
+      fetchState(true);
     }
 
     async function publishToX(ideaId) {
-      if (!confirm('Publier ce thread + PNG directement sur X maintenant ?')) return;
       const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-x`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.detail || 'Échec de publication X.');
+        showToast(data.detail || 'Échec de publication sur X.', { type: 'error' });
+        return;
       }
-      await fetchState();
+      showToast(`Publié sur X (${(data.tweet_ids || []).length} tweets) ✓`);
+      fetchState(true);
     }
 
-    function copyLiteral(btn, text) {
-      navigator.clipboard.writeText(text).then(() => {
-        const prev = btn.textContent;
-        btn.textContent = 'Copié !';
-        setTimeout(() => btn.textContent = prev, 1300);
+    function deleteIdeaWithUndo(ideaId) {
+      hiddenIdeaIds.add(ideaId);
+      if (selectedIdeaId === ideaId) selectedIdeaId = null;
+      if (lastState) {
+        syncShellMeta(lastState);
+        lastRenderSignature = computeStateSignature(lastState);
+        renderWorkspace(lastState);
+      }
+      const timer = setTimeout(async () => {
+        pendingDeleteTimers.delete(ideaId);
+        if (appMode === 'github_pages') {
+          await dispatchGitHubWorkflow({ action: 'delete', idea_id: ideaId });
+        } else {
+          await fetch(`/api/ideas/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
+          fetchState(true);
+        }
+      }, 5000);
+      pendingDeleteTimers.set(ideaId, timer);
+
+      showToast('Idée supprimée', {
+        undoFn: () => {
+          const t = pendingDeleteTimers.get(ideaId);
+          if (t) { clearTimeout(t); pendingDeleteTimers.delete(ideaId); }
+          hiddenIdeaIds.delete(ideaId);
+          if (lastState) {
+            syncShellMeta(lastState);
+            lastRenderSignature = computeStateSignature(lastState);
+            renderWorkspace(lastState);
+          }
+          showToast('Suppression annulée.');
+        },
       });
     }
 
-    fetchState();
+    /* =========================================================================
+       Modals, Drawer, Lightbox & Command Palette (⌘K)
+       ========================================================================= */
+    function openSettings() { document.getElementById('settingsDialog').showModal(); }
+    function openGhAuth() {
+      updateGhTokenUI();
+      document.getElementById('ghAuthDialog').showModal();
+    }
+    function openLightbox(src, filename) {
+      document.getElementById('lightboxImg').src = src;
+      const dl = document.getElementById('lightboxDownload');
+      dl.href = src;
+      dl.download = filename || 'chart.png';
+      document.getElementById('lightboxDialog').showModal();
+    }
+    function toggleDrawer(open) {
+      document.getElementById('activityDrawer').classList.toggle('open', open);
+      document.getElementById('drawerBackdrop').classList.toggle('open', open);
+    }
+
+    let cmdMatches = [];
+    function openCmdPalette() {
+      const dlg = document.getElementById('cmdDialog');
+      const inp = document.getElementById('cmdInput');
+      inp.value = '';
+      renderCmdItems();
+      dlg.showModal();
+      inp.focus();
+    }
+
+    function buildCommandList() {
+      const cmds = [
+        { label: 'Chasser de nouvelles idées', hint: 'Action', fn: () => startHunt(false) },
+        { label: 'Lancer un Test Démo (hors-ligne)', hint: 'Action', fn: () => startHunt(true) },
+        { label: 'Aller à Inbox', hint: 'Vue', fn: () => setView('inbox') },
+        { label: 'Aller au Studio de contenu', hint: 'Vue', fn: () => setView('studio') },
+        { label: 'Aller aux Publiés', hint: 'Vue', fn: () => setView('published') },
+        { label: 'Ouvrir les Réglages', hint: '⌘,', fn: () => openSettings() },
+        { label: 'Ouvrir le Journal d’activité', hint: '⌘L', fn: () => toggleDrawer(true) },
+        { label: 'Basculer le thème Clair / Sombre', hint: 'Apparence', fn: () => toggleTheme() },
+      ];
+      if (appMode === 'github_pages') {
+        cmds.push({ label: 'Configurer le Token GitHub Actions', hint: 'Auth', fn: () => openGhAuth() });
+      }
+      if (lastState && lastState.ideas) {
+        for (const idea of lastState.ideas.slice(0, 12)) {
+          if (hiddenIdeaIds.has(idea.idea_id) || idea.status === 'archived') continue;
+          cmds.push({
+            label: idea.topic.title,
+            hint: idea.status === 'ready' ? 'Studio' : 'Inbox',
+            fn: () => {
+              if (idea.status === 'ready') { selectedIdeaId = idea.idea_id; setView('studio'); }
+              else { expandedIdeaIds.add(idea.idea_id); setView('inbox'); }
+            },
+          });
+        }
+      }
+      return cmds;
+    }
+
+    function renderCmdItems() {
+      const q = (document.getElementById('cmdInput').value || '').trim().toLowerCase();
+      cmdMatches = buildCommandList().filter(c => !q || c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q));
+      const list = document.getElementById('cmdList');
+      if (!cmdMatches.length) {
+        list.innerHTML = '<div style="padding:14px; font-size:13px; color:var(--muted);">Aucun résultat</div>';
+        return;
+      }
+      list.innerHTML = cmdMatches.map((c, idx) => `
+        <button class="cmd-item ${idx === 0 ? 'active' : ''}" onclick="runCmd(${idx})">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(c.label)}</span>
+          <span class="kbd-hint">${esc(c.hint)}</span>
+        </button>
+      `).join('');
+    }
+
+    function runCmd(idx) {
+      const item = cmdMatches[idx];
+      document.getElementById('cmdDialog').close();
+      if (item) item.fn();
+    }
+
+    /* =========================================================================
+       Keyboard Shortcuts (⌘K, ⌘L, ⌘,, J/K/G in Inbox, C in Studio)
+       ========================================================================= */
+    document.addEventListener('keydown', (e) => {
+      const meta = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName);
+
+      if (meta && key === 'k') { e.preventDefault(); openCmdPalette(); return; }
+      if (meta && key === 'l') { e.preventDefault(); toggleDrawer(!document.getElementById('activityDrawer').classList.contains('open')); return; }
+      if (meta && key === ',') { e.preventDefault(); openSettings(); return; }
+
+      if (document.getElementById('cmdDialog').open && e.key === 'Enter' && cmdMatches.length) {
+        e.preventDefault();
+        runCmd(0);
+        return;
+      }
+
+      if (inInput) return;
+
+      if (currentView === 'inbox' && lastState) {
+        const queued = (lastState.ideas || []).filter(i => (i.status === 'queued' || i.status === 'generating') && !hiddenIdeaIds.has(i.idea_id));
+        if (!queued.length) return;
+        if (key === 'j') {
+          inboxFocusIndex = Math.min(queued.length - 1, inboxFocusIndex + 1);
+          renderWorkspace(lastState);
+        } else if (key === 'k') {
+          inboxFocusIndex = Math.max(0, inboxFocusIndex - 1);
+          renderWorkspace(lastState);
+        } else if (key === 'g' && queued[inboxFocusIndex]) {
+          generateIdea(queued[inboxFocusIndex].idea_id);
+        }
+      } else if (currentView === 'studio' && key === 'c' && lastState) {
+        const active = getActiveStudioIdea(lastState);
+        if (active) copyAllTweets(active.idea_id);
+      }
+    });
+
+    /* =========================================================================
+       Boot
+       ========================================================================= */
+    initTheme();
+    fetchState(true).then(() => {
+      if (appMode === 'github_pages' && getGhToken()) checkGhRuns();
+    });
   </script>
 </body>
 </html>

@@ -11,6 +11,7 @@ from src.processors.models import CuratedTopic, FactCheckReport, GeneratedDraft
 from src.scrapers.models import RawPost
 from src.utils.config import Settings, load_prompts_config
 from src.utils.logger import get_logger
+from src.utils.skill_loader import load_fact_checker_skill_guidelines
 
 logger = get_logger(__name__)
 
@@ -196,8 +197,13 @@ Return strictly valid JSON:
 }}
 """
 
+    system_prompt = prompts.get("fact_checker_system", "You are a rigorous financial fact-checker.")
+    fc_skills = load_fact_checker_skill_guidelines()
+    if fc_skills:
+        system_prompt = f"{system_prompt}\n\n{fc_skills}"
+
     payload = client.complete_json(
-        system_prompt=prompts.get("fact_checker_system", "You are a rigorous financial fact-checker."),
+        system_prompt=system_prompt,
         user_prompt=user_prompt,
         max_tokens=2048,
         temperature=0.1,

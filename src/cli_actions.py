@@ -45,6 +45,18 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         choices=["growth", "x_subscriptions", "substack_bundle"],
         default=None,
     )
+    parser.add_argument(
+        "--format",
+        choices=["auto", "single_post", "thread", "substack_article"],
+        default="auto",
+        help="Override generated format (single_post, thread, or substack_article).",
+    )
+    parser.add_argument(
+        "--visual-style",
+        choices=["auto", "stone_paper", "night_desk", "ft_paper", "economist", "bloomberg"],
+        default="auto",
+        help="Editorial chart theme (auto, stone_paper, night_desk).",
+    )
     parser.add_argument("--target-ideas", type=int, default=2)
     parser.add_argument("--min-score", type=int, default=10)
     parser.add_argument("--freshness-days", type=int, default=3)
@@ -104,11 +116,14 @@ def main(argv: Optional[List[str]] = None) -> None:
     if args.action == "generate":
         if not args.idea_id:
             raise ValueError("--idea-id is required for action=generate.")
+        fmt_override = None if args.format == "auto" else args.format
         draft = generate_content_for_idea(
             idea_id=args.idea_id,
             store=store,
             settings=settings,
             stage_override=stage_override,
+            format_override=fmt_override,  # type: ignore[arg-type]
+            visual_style=args.visual_style,
             dry_run=args.dry_run or args.demo_mode,
         )
         summary_path = os.getenv("GITHUB_STEP_SUMMARY")

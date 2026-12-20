@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-ContentFormat = Literal["single_post", "thread", "article"]
+ContentFormat = Literal["single_post", "thread", "substack_article", "article"]
+VisualStyle = Literal["auto", "stone_paper", "night_desk", "ft_paper", "economist", "bloomberg"]
 VisualType = Literal[
     "bar_chart",
     "horizontal_bar",
     "line_chart",
+    "area_chart",
     "doughnut",
     "comparison_card",
     "stat_spotlight",
@@ -26,6 +28,7 @@ class CuratedTopic(BaseModel):
     angle: str
     why_it_works: str
     recommended_format: ContentFormat = "thread"
+    format_rationale: str = ""
     novelty_score: int = Field(default=8, ge=1, le=10)
     visual_type: VisualType = "bar_chart"
     visual_idea: str
@@ -54,18 +57,31 @@ class KPIHighlight(BaseModel):
 
 
 class ChartDataSpec(BaseModel):
-    """Structured Chart.js specification rendered deterministically offline."""
+    """Structured Apache ECharts editorial specification rendered deterministically offline."""
 
-    chart_type: Literal["bar", "horizontal_bar", "line", "doughnut", "editorial_cards"] = "bar"
+    chart_type: Literal["bar", "horizontal_bar", "line", "area", "doughnut", "editorial_cards"] = "bar"
+    theme: Literal["stone_paper", "night_desk"] = "stone_paper"
+    aspect_ratio: Literal["16:9", "4:5"] = "16:9"
+    edition_stamp: str = ""
     headline: str
     subtitle: str
-    badge: str = "MARKET DATA"
+    badge: str = "GLOBAL MARKETS"
     labels: List[str] = Field(default_factory=list)
     datasets: List[ChartDataset] = Field(default_factory=list)
     unit_prefix: str = ""
     unit_suffix: str = ""
+    reference_value: Optional[float] = None
+    reference_label: str = ""
     kpis: List[KPIHighlight] = Field(default_factory=list)
     takeaway_note: str = ""
+
+    @field_validator("theme", mode="before")
+    @classmethod
+    def _normalize_legacy_theme(cls, value: Any) -> str:
+        raw = str(value or "stone_paper").strip().lower()
+        if raw in {"night_desk", "bloomberg", "dark"}:
+            return "night_desk"
+        return "stone_paper"
 
 
 class VisualAsset(BaseModel):

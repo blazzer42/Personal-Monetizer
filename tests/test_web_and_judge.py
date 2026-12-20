@@ -168,10 +168,19 @@ def test_workflow_studio_web_api_end_to_end(tmp_path: Path) -> None:
     assert ready_idea["draft"]["subscriber_only_bonus"] is not None
     assert ready_idea["media_url"] is not None
 
-    # 5. Verifies the Chart.js PNG is served cleanly by /media/...
+    # 5. Verifies the Chart.js/ECharts PNG is served cleanly by /media/...
     media_resp = client.get(ready_idea["media_url"])
     assert media_resp.status_code == 200
     assert media_resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # 5b. Inline draft editing via PATCH /api/ideas/{id}/draft persists changes
+    patch_resp = client.patch(
+        f"/api/ideas/{idea_id}/draft",
+        json={"tweets": ["Edited sharp hook with $SPY data.", "Second edited tweet."]},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["idea"]["draft"]["tweets"][0] == "Edited sharp hook with $SPY data."
+    assert patch_resp.json()["idea"]["draft"]["hook"] == "Edited sharp hook with $SPY data."
 
     # 6. Marks as published
     pub_resp = client.post(f"/api/ideas/{idea_id}/status", json={"status": "published"})

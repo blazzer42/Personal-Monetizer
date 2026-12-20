@@ -37,17 +37,39 @@
     }
   },
   "visual_defaults": {
-    "theme": "editorial_dark",
+    "theme": "stone_paper",
     "width": 1200,
     "height": 675,
     "device_scale_factor": 2,
-    "accent_primary": "#38BDF8",
-    "accent_secondary": "#34D399",
-    "accent_negative": "#F87171",
-    "background": "#0B1120",
-    "surface": "#111827",
-    "text_primary": "#F8FAFC",
-    "text_muted": "#94A3B8"
+    "accent_primary": "#0F5C5C",
+    "accent_secondary": "#C84B31",
+    "accent_negative": "#C84B31",
+    "background": "#F6F3EC",
+    "surface": "#ECE7DC",
+    "text_primary": "#14171A",
+    "text_muted": "#5C6268"
+  },
+  "sub_brands": {
+    "flagship_macro": {
+      "label": "Flagship Macro",
+      "stone_accent": "#0F5C5C",
+      "night_accent": "#2DD4BF"
+    },
+    "tech_ai": {
+      "label": "Tech & AI",
+      "stone_accent": "#2A4B9B",
+      "night_accent": "#60A5FA"
+    },
+    "europe_energy": {
+      "label": "Europe & Energy",
+      "stone_accent": "#B84327",
+      "night_accent": "#F07152"
+    },
+    "wealth_behavior": {
+      "label": "Wealth & Behavior",
+      "stone_accent": "#1F5E3B",
+      "night_accent": "#34D399"
+    }
   },
   "pipeline": {
     "lookback_days": 14,

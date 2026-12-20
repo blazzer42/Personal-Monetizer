@@ -27,9 +27,9 @@ from src.processors.critic import review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
 from src.processors.llm_client import GeminiClient
-from src.processors.models import CuratedTopic, GeneratedDraft
+from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft, VisualStyle
 from src.processors.topic_judge import judge_topics_early_stop
-from src.processors.visual_generator import generate_visual_asset
+from src.processors.visual_generator import dimensions_for_spec, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
 from src.publishers.webhook import notify_drafts
@@ -134,6 +134,8 @@ def _produce_verified_draft(
     llm_client: Optional[GeminiClient] = None,
     critic_client: Optional[GeminiClient] = None,
     draft_id_override: Optional[str] = None,
+    format_override: Optional[ContentFormat] = None,
+    visual_style: VisualStyle | str = "auto",
 ) -> GeneratedDraft:
     """Run Comments -> yfinance -> Write -> Chart -> Render -> Fact-Check -> Vision Critic."""
     # 1. Pre-fetch live yfinance data + real community comments from source posts
@@ -154,6 +156,7 @@ def _produce_verified_draft(
         llm_client=llm_client,
         market_snapshots=market_snapshots,
         community_comments=community_comments,
+        format_override=format_override,
         draft_id_override=draft_id_override,
         dry_run=effective_dry_run,
     )
@@ -163,6 +166,7 @@ def _produce_verified_draft(
         settings=settings,
         llm_client=llm_client,
         market_snapshots=market_snapshots,
+        visual_style=visual_style,
         dry_run=effective_dry_run,
     )
     png_path = day_dir / f"{draft.draft_id}.png"
@@ -170,7 +174,8 @@ def _produce_verified_draft(
     draft.visual = visual
 
     if not skip_render:
-        render_html_to_png(visual.full_html, png_path)
+        vw, vh = dimensions_for_spec(visual.chart_spec)
+        render_html_to_png(visual.full_html, png_path, width=vw, height=vh)
 
     # 2. Fact-check numbers against primary sources + live yfinance snapshots
     fact_report = fact_check_draft(
@@ -230,6 +235,7 @@ def _produce_verified_draft(
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 community_comments=community_comments,
+                format_override=format_override,
                 draft_id_override=draft_id_override,
                 revision_feedback=copy_feedback,
                 previous_draft=draft,
@@ -244,11 +250,13 @@ def _produce_verified_draft(
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 visual_feedback=visual_feedback + fact_report.corrections_applied,
+                visual_style=visual_style,
                 dry_run=False,
             )
             visual.png_path = str(png_path)
             if not skip_render:
-                render_html_to_png(visual.full_html, png_path)
+                vw, vh = dimensions_for_spec(visual.chart_spec)
+                render_html_to_png(visual.full_html, png_path, width=vw, height=vh)
 
         draft.visual = visual
         fact_report = fact_check_draft(

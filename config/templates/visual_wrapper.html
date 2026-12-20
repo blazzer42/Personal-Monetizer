@@ -15,28 +15,63 @@
       width: {{ width }}px;
       height: {{ height }}px;
       overflow: hidden;
-      background-color: {{ background }};
-      color: {{ text_primary }};
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: {{ theme.canvas_bg }};
+      color: {{ theme.ink }};
+      font-family: {{ theme.body_font }};
+      font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
 
-    .canvas-root {
+    .sheet {
       position: relative;
       width: {{ width }}px;
       height: {{ height }}px;
-      background:
-        radial-gradient(circle at 88% 10%, rgba(56, 189, 248, 0.14), transparent 36%),
-        radial-gradient(circle at 8% 92%, rgba(52, 211, 153, 0.09), transparent 34%),
-        {{ background }};
+      background-color: {{ theme.canvas_bg }};
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 36px 46px 28px 46px;
+      padding: 26px 52px 26px 52px;
     }
 
-    .canvas-content {
+    .masthead-bar {
+      position: relative;
+      width: 100%;
+      border-top: 1.5px solid {{ theme.rule_color }};
+      padding-top: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .masthead-block {
+      position: absolute;
+      top: -1.5px;
+      left: 0;
+      width: 48px;
+      height: 6px;
+      background-color: {{ theme.accent }};
+    }
+
+    .masthead-kicker {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: {{ theme.kicker_color }};
+    }
+
+    .masthead-stamp {
+      font-family: {{ theme.mono_font }};
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: {{ theme.muted }};
+    }
+
+    .sheet-content {
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -44,48 +79,56 @@
       overflow: hidden;
     }
 
-    .canvas-footer {
+    .sheet-footer {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 14px;
-      margin-top: 12px;
-      border-top: 1px solid rgba(148, 163, 184, 0.18);
-      font-size: 13px;
-      color: {{ text_muted }};
+      padding-top: 12px;
+      margin-top: 10px;
+      border-top: 1px solid {{ theme.rule_color }};
+      font-size: 12.5px;
+      color: {{ theme.muted }};
       letter-spacing: 0.01em;
     }
 
-    .brand-pill {
+    .brand-signature {
       display: inline-flex;
       align-items: center;
       gap: 8px;
       font-weight: 700;
-      color: {{ text_primary }};
-      letter-spacing: 0.02em;
+      color: {{ theme.ink }};
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      font-size: 11.5px;
     }
 
-    .brand-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: {{ accent_primary }};
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+    .brand-monogram {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      background-color: {{ theme.accent }};
+      border-radius: 1.5px;
+      flex-shrink: 0;
     }
   </style>
-  {% if chartjs_inline %}
-  <script>{{ chartjs_inline | safe }}</script>
+  {% if echarts_inline %}
+  <script>{{ echarts_inline | safe }}</script>
   {% endif %}
 </head>
 <body>
-  <div class="canvas-root">
-    <div class="canvas-content">
+  <div class="sheet">
+    <div class="masthead-bar">
+      <div class="masthead-block"></div>
+      <div class="masthead-kicker">{{ kicker }}</div>
+      <div class="masthead-stamp">{{ edition_stamp }}</div>
+    </div>
+    <div class="sheet-content">
       {{ body_html | safe }}
     </div>
-    <div class="canvas-footer">
+    <div class="sheet-footer">
       <div>Source: {{ source_attribution }}</div>
-      <div class="brand-pill">
-        <span class="brand-dot"></span>
+      <div class="brand-signature">
+        <span class="brand-monogram"></span>
         <span>{{ brand_name }} &middot; {{ brand_handle }}</span>
       </div>
     </div>

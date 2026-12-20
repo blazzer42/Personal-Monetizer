@@ -158,6 +158,34 @@ class PipelineStore:
                     return item
             return None
 
+    def update_idea_draft_copy(
+        self,
+        idea_id: str,
+        tweets: Optional[List[str]] = None,
+        substack_article_markdown: Optional[str] = None,
+        subscriber_only_bonus: Optional[str] = None,
+    ) -> Optional[IdeaItem]:
+        """Update editable copy fields of an idea's generated draft in-place."""
+        with self._lock:
+            state = self._load_unlocked()
+            for idx, item in enumerate(state.ideas):
+                if item.idea_id == idea_id:
+                    if item.draft is None:
+                        return None
+                    if tweets is not None:
+                        cleaned = [str(t) for t in tweets]
+                        item.draft.tweets = cleaned
+                        if cleaned:
+                            item.draft.hook = cleaned[0]
+                    if substack_article_markdown is not None:
+                        item.draft.substack_article_markdown = substack_article_markdown
+                    if subscriber_only_bonus is not None:
+                        item.draft.subscriber_only_bonus = subscriber_only_bonus
+                    state.ideas[idx] = item
+                    self._save_unlocked(state)
+                    return item
+            return None
+
     def delete_idea(self, idea_id: str) -> bool:
         """Permanently remove an idea card from the queue."""
         with self._lock:

@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from src.engine import generate_content_for_idea, hunt_ideas
 from src.main import _build_demo_posts
+from src.processors.models import ContentFormat, VisualStyle
 from src.publishers.x_publisher import publish_draft_to_x
 from src.utils.config import MonetizationStage, Settings, load_brand_config, load_settings
 from src.utils.logger import get_logger
@@ -50,6 +51,8 @@ class GenerateRequest(BaseModel):
     """Payload to trigger Stage 2 generation for one queued idea."""
 
     monetization_stage: Optional[MonetizationStage] = None
+    content_format: Optional[ContentFormat] = None
+    visual_style: VisualStyle = "auto"
     dry_run: bool = False
 
 
@@ -57,6 +60,14 @@ class StatusUpdateRequest(BaseModel):
     """Payload to mark an idea as published, archived, or queued."""
 
     status: str
+
+
+class DraftUpdateRequest(BaseModel):
+    """Payload to save inline user edits to tweets, Substack article, or subscriber bonus."""
+
+    tweets: Optional[List[str]] = None
+    substack_article_markdown: Optional[str] = None
+    subscriber_only_bonus: Optional[str] = None
 
 
 class ConfigUpdateRequest(BaseModel):
@@ -225,6 +236,8 @@ class JobManager:
                     store=self.store,
                     settings=settings,
                     stage_override=stage,
+                    format_override=req.content_format,
+                    visual_style=req.visual_style,
                     dry_run=req.dry_run,
                 )
             except Exception as exc:
@@ -396,6 +409,19 @@ def create_app(
         if not updated:
             raise HTTPException(status_code=404, detail="Idea not found.")
         store.add_activity(f"Marked '{updated.topic.title[:60]}' as {req.status}.")
+        return {"idea": updated.model_dump()}
+
+    @app.patch("/api/ideas/{idea_id}/draft")
+    def update_idea_draft(idea_id: str, req: DraftUpdateRequest) -> Dict[str, Any]:
+        updated = store.update_idea_draft_copy(
+            idea_id=idea_id,
+            tweets=req.tweets,
+            substack_article_markdown=req.substack_article_markdown,
+            subscriber_only_bonus=req.subscriber_only_bonus,
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Idea or generated draft not found.")
+        store.add_activity(f"Saved manual copy edits for '{updated.topic.title[:60]}'.")
         return {"idea": updated.model_dump()}
 
     @app.delete("/api/ideas/{idea_id}")
