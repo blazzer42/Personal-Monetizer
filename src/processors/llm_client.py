@@ -240,7 +240,6 @@ class GeminiClient:
             "system_instruction": system_prompt,
             "temperature": temperature,
             "max_output_tokens": effective_max_tokens,
-            "thinking_config": types.ThinkingConfig(thinking_budget=0),
         }
         if use_google_search:
             config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
@@ -249,20 +248,10 @@ class GeminiClient:
 
         last_err: Optional[Exception] = None
         for parse_attempt in range(2):
-            try:
-                response = self._generate_with_fallback(
-                    contents=user_prompt,
-                    config=types.GenerateContentConfig(**config_kwargs),
-                )
-            except Exception as exc:
-                if "thinking" in str(exc).lower() and "thinking_config" in config_kwargs:
-                    config_kwargs.pop("thinking_config", None)
-                    response = self._generate_with_fallback(
-                        contents=user_prompt,
-                        config=types.GenerateContentConfig(**config_kwargs),
-                    )
-                else:
-                    raise
+            response = self._generate_with_fallback(
+                contents=user_prompt,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
             raw_text = response.text or ""
             try:
                 return extract_json_payload(raw_text)
@@ -297,24 +286,13 @@ class GeminiClient:
             "temperature": temperature,
             "max_output_tokens": effective_max_tokens,
             "response_mime_type": "application/json",
-            "thinking_config": types.ThinkingConfig(thinking_budget=0),
         }
         last_err: Optional[Exception] = None
         for parse_attempt in range(2):
-            try:
-                response = self._generate_with_fallback(
-                    contents=contents,
-                    config=types.GenerateContentConfig(**vision_cfg),
-                )
-            except Exception as exc:
-                if "thinking" in str(exc).lower() and "thinking_config" in vision_cfg:
-                    vision_cfg.pop("thinking_config", None)
-                    response = self._generate_with_fallback(
-                        contents=contents,
-                        config=types.GenerateContentConfig(**vision_cfg),
-                    )
-                else:
-                    raise
+            response = self._generate_with_fallback(
+                contents=contents,
+                config=types.GenerateContentConfig(**vision_cfg),
+            )
             raw_text = response.text or ""
             try:
                 return extract_json_payload(raw_text)

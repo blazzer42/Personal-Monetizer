@@ -127,6 +127,7 @@ def judge_topics_early_stop(
     pillars = strategy.get("editorial_pillars", [])
 
     accepted: List[IdeaItem] = []
+    runner_ups: List[IdeaItem] = []
     seen_titles: set[str] = set()
     total_batches = min(max_batches, (len(posts) + batch_size - 1) // batch_size)
 
@@ -218,7 +219,7 @@ Fresh candidate batch:
             if not title or title.lower() in seen_titles:
                 continue
 
-            if q_score < min_quality_score:
+            if q_score < 7:
                 continue
 
             source_ids = [sid for sid in item.get("source_post_ids", []) if sid in posts_by_id]
@@ -234,7 +235,7 @@ Fresh candidate batch:
             ][:5]
 
             topic = CuratedTopic(
-                topic_id=f"topic_{len(accepted) + 1:02d}",
+                topic_id=f"topic_{len(accepted) + len(runner_ups) + 1:02d}",
                 title=title,
                 angle=str(item.get("angle", title)),
                 why_it_works=str(item.get("why_it_works", "")),
@@ -257,10 +258,15 @@ Fresh candidate batch:
                 viral_potential_score=int(item.get("viral_potential_score", q_score)),
                 chart_potential_score=int(item.get("chart_potential_score", q_score)),
                 rationale=str(item.get("judge_rationale", "")),
-                seq=len(accepted) + 1,
+                seq=len(accepted) + len(runner_ups) + 1,
             )
-            accepted.append(idea)
             seen_titles.add(title.lower())
+
+            if q_score < min_quality_score:
+                runner_ups.append(idea)
+                continue
+
+            accepted.append(idea)
             emit(
                 f"APPROVED ({q_score}/10): '{title}' "
                 f"[{len(accepted)}/{target_ideas} target reached]"
@@ -273,8 +279,19 @@ Fresh candidate batch:
                 )
                 return accepted
 
+    # Best-available safety net: never return empty when strong >=7/10 runner-ups exist
+    if len(accepted) < target_ideas and runner_ups:
+        runner_ups.sort(key=lambda x: x.quality_score, reverse=True)
+        needed = target_ideas - len(accepted)
+        promoted = runner_ups[:needed]
+        accepted.extend(promoted)
+        emit(
+            f"Promoted {len(promoted)} best-available runner-up(s) "
+            f"(scores: {[p.quality_score for p in promoted]}) so your queue stays active."
+        )
+
     emit(
         f"Idea hunt complete: selected {len(accepted)}/{target_ideas} ideas "
-        f"meeting >= {min_quality_score}/10 across {total_batches} batch(es)."
+        f"across {total_batches} batch(es)."
     )
     return accepted

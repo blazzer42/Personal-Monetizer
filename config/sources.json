@@ -16,9 +16,9 @@
       "category": "investing_psychology"
     },
     {
-      "name": "Kyla's Newsletter",
-      "url": "https://kyla.substack.com/feed",
-      "category": "macro_culture"
+      "name": "MarketWatch Top Stories",
+      "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+      "category": "stock_market"
     },
     {
       "name": "Apricitas Economics",
@@ -49,11 +49,6 @@
       "name": "Calculated Risk",
       "url": "https://www.calculatedriskblog.com/feeds/posts/default?alt=rss",
       "category": "macro_data"
-    },
-    {
-      "name": "Yahoo Finance Markets",
-      "url": "https://finance.yahoo.com/news/rssindex",
-      "category": "stock_market"
     },
     {
       "name": "CNBC Markets",
@@ -132,10 +127,14 @@
     }
   ],
   "hackernews_queries": [
-    "stock market OR S&P 500 OR valuation",
-    "Federal Reserve OR inflation OR treasury yields",
-    "Nvidia OR earnings OR semiconductor capex",
-    "ETF OR investing OR hedge fund OR buybacks"
+    "stocks",
+    "market",
+    "economy",
+    "Nvidia",
+    "inflation",
+    "earnings",
+    "investing",
+    "Fed"
   ],
   "last30days_queries": [
     {

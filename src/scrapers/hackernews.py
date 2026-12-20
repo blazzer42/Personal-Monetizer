@@ -16,12 +16,16 @@ from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search"
+HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search_by_date"
 DEFAULT_HN_QUERIES = [
-    "stock market OR S&P 500 OR valuation",
-    "Federal Reserve OR inflation OR treasury yields",
-    "Nvidia OR earnings OR semiconductor capex",
-    "ETF OR investing OR hedge fund OR buybacks",
+    "stocks",
+    "market",
+    "economy",
+    "Nvidia",
+    "inflation",
+    "earnings",
+    "investing",
+    "Fed",
 ]
 
 
@@ -33,13 +37,13 @@ def load_hn_queries() -> List[str]:
     return DEFAULT_HN_QUERIES
 
 
-def _query_algolia_hn(query: str, cutoff_epoch: int, min_points: int = 15) -> List[RawPost]:
+def _query_algolia_hn(query: str, cutoff_epoch: int, min_points: int = 10) -> List[RawPost]:
     posts: List[RawPost] = []
     params = {
         "query": query,
         "tags": "story",
         "numericFilters": f"created_at_i>{cutoff_epoch},points>{min_points}",
-        "hitsPerPage": "8",
+        "hitsPerPage": "6",
     }
     try:
         resp = requests.get(HN_ALGOLIA_URL, params=params, timeout=6)
@@ -83,13 +87,13 @@ def _query_algolia_hn(query: str, cutoff_epoch: int, min_points: int = 15) -> Li
     return posts
 
 
-def scrape_hackernews(lookback_days: int = 3, min_points: int = 15) -> List[RawPost]:
+def scrape_hackernews(lookback_days: int = 3, min_points: int = 10) -> List[RawPost]:
     """Scrape fresh high-engagement finance/markets Hacker News stories in parallel (< 0.5s)."""
     queries = load_hn_queries()
     cutoff_epoch = int(time.time()) - max(1, lookback_days) * 86400
 
     all_hits: List[RawPost] = []
-    with ThreadPoolExecutor(max_workers=min(4, len(queries))) as pool:
+    with ThreadPoolExecutor(max_workers=min(6, len(queries))) as pool:
         futures = [pool.submit(_query_algolia_hn, q, cutoff_epoch, min_points) for q in queries]
         for fut in as_completed(futures):
             all_hits.extend(fut.result())
