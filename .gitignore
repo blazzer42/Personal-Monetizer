@@ -32,6 +32,8 @@ wheels/
 /pw-browsers/
 
 # Generated runtime data (keep folder structure via .gitkeep)
+_site/
+_pages_prev/
 data/history.json
 data/pipeline_store.json
 data/pipeline_store.tmp

@@ -8,6 +8,9 @@ Provides:
 
 from __future__ import annotations
 
+import base64
+import os
+import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -15,8 +18,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from src.engine import generate_content_for_idea, hunt_ideas
@@ -268,6 +271,31 @@ def create_app(
     app.state.store = store
     app.state.manager = manager
 
+    studio_user = os.getenv("STUDIO_USERNAME", "admin").strip()
+    studio_pass = os.getenv("STUDIO_PASSWORD", "").strip()
+    if studio_pass:
+
+        @app.middleware("http")
+        async def basic_auth_guard(request: Request, call_next):
+            auth = request.headers.get("Authorization", "")
+            authorized = False
+            if auth.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(auth[6:]).decode("utf-8")
+                    req_user, req_pass = decoded.split(":", 1)
+                    authorized = secrets.compare_digest(req_user, studio_user) and secrets.compare_digest(
+                        req_pass, studio_pass
+                    )
+                except Exception:
+                    authorized = False
+            if not authorized:
+                return Response(
+                    content="Authentication required",
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="Personal Monetizer Studio"'},
+                )
+            return await call_next(request)
+
     @app.get("/", response_class=HTMLResponse)
     def serve_dashboard() -> HTMLResponse:
         index_file = STATIC_DIR / "index.html"
@@ -376,11 +404,13 @@ app = create_app()
 
 
 def main() -> None:
-    """Launch the local Workflow Studio web server."""
+    """Launch the Workflow Studio web server (local or VPS)."""
     import uvicorn
 
-    logger.info("Launching Personal Monetizer Workflow Studio at http://127.0.0.1:8000")
-    uvicorn.run("src.web.app:app", host="127.0.0.1", port=8000, reload=False)
+    host = os.getenv("STUDIO_HOST", "127.0.0.1")
+    port = int(os.getenv("STUDIO_PORT", "8000"))
+    logger.info("Launching Personal Monetizer Workflow Studio at http://%s:%d", host, port)
+    uvicorn.run("src.web.app:app", host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

@@ -82,11 +82,23 @@ python src/main.py --stage substack_bundle
 
 ---
 
-## GitHub Actions Automation
+## GitHub Pages + GitHub Actions (Free Cloud Mode)
 
-`.github/workflows/pipeline.yml` runs Monday–Friday at **11:30 UTC** (before US market open) on **Python 3.12**:
-- Add `GEMINI_API_KEY` (required) and `WEBHOOK_URL` (recommended Discord webhook) in **Settings → Secrets and variables → Actions**.
-- Every run caches `data/history.json`, publishes a Markdown summary with Fact-Check & Critic scores, and uploads `data/drafts/` (PNGs + `index.html`) as a downloadable artifact.
+`.github/workflows/pipeline.yml` runs **3×/day** (Mon–Fri at `11:00`, `15:00`, and `19:00 UTC`) on **Python 3.12**, persists state & PNG charts on the `gh-pages` branch, and publishes the **Workflow Studio** web UI automatically:
+1. Add `GEMINI_API_KEY` (and optional `WEBHOOK_URL`) in **Settings → Secrets and variables → Actions**.
+2. Run **Actions → Financial Content Pipeline → Run workflow** once (`action=hunt` or `deploy_only`) to create the `gh-pages` branch.
+3. Go to **Settings → Pages → Build and deployment → Branch**: select **`gh-pages`** / **`(root)`** → **Save**.
+4. Open `https://<your-username>.github.io/Personal-Monetizer/` and paste a **GitHub Fine-Grained Token** (*Actions: Read and write* on this repo only) in the top bar to trigger **Hunt** / **Generate** buttons directly from the web page while keeping `GEMINI_API_KEY` safe in GitHub Secrets.
+
+## Shared VPS Deployment (Docker Compose)
+
+To share the live instant Workflow Studio with a teammate/co-founder on a VPS (with password protection and 24/7 Auto-Hunt):
+```bash
+cp .env.example .env
+# Fill GEMINI_API_KEY, STUDIO_USERNAME, and a strong STUDIO_PASSWORD in .env
+docker compose up -d --build
+```
+The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and persists all ideas, history, and Chart.js PNGs in `./data`.
 
 ## Running Tests
 

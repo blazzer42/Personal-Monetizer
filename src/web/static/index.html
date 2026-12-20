@@ -38,7 +38,7 @@
       top: 0;
       z-index: 20;
       backdrop-filter: blur(14px);
-      background: rgba(8, 13, 26, 0.86);
+      background: rgba(8, 13, 26, 0.88);
       border-bottom: 1px solid var(--border);
       padding: 14px 28px;
       display: flex;
@@ -48,450 +48,172 @@
       flex-wrap: wrap;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
+    .brand { display: flex; align-items: center; gap: 12px; }
     .brand-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
+      width: 11px; height: 11px; border-radius: 50%;
       background: var(--sky);
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
     }
+    .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
 
-    .brand h1 {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-
-    .brand-sub {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
     .status-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--muted);
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
     }
-
     .status-chip.ok { color: var(--emerald); border-color: rgba(52, 211, 153, 0.32); }
     .status-chip.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
     .status-chip.live { color: var(--sky); border-color: var(--border-strong); }
 
     .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 9px 16px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease; text-decoration: none;
     }
-
-    .btn:hover:not(:disabled) {
-      border-color: var(--border-strong);
-      transform: translateY(-1px);
-    }
-
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #38bdf8, #22d3ee);
-      color: #06101f;
-      border: none;
-    }
-
-    .btn-emerald {
-      background: linear-gradient(135deg, #34d399, #10b981);
-      color: #04150f;
-      border: none;
-    }
-
-    .btn-danger {
-      background: rgba(248, 113, 113, 0.16);
-      color: var(--coral);
-      border-color: rgba(248, 113, 113, 0.4);
-    }
-
-    .btn-sm {
-      padding: 6px 11px;
-      font-size: 12px;
-      border-radius: 8px;
-    }
+    .btn:hover:not(:disabled) { border-color: var(--border-strong); transform: translateY(-1px); text-decoration: none; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #38bdf8, #22d3ee); color: #06101f; border: none; }
+    .btn-emerald { background: linear-gradient(135deg, #34d399, #10b981); color: #04150f; border: none; }
+    .btn-danger { background: rgba(248, 113, 113, 0.16); color: var(--coral); border-color: rgba(248, 113, 113, 0.4); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
 
     .layout {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 22px 24px 60px;
-      display: grid;
-      grid-template-columns: 1fr 340px;
-      gap: 22px;
+      max-width: 1380px; margin: 0 auto; padding: 22px 24px 60px;
+      display: grid; grid-template-columns: 1fr 340px; gap: 22px;
     }
+    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
 
-    @media (max-width: 1080px) {
-      .layout { grid-template-columns: 1fr; }
-    }
-
-    .control-bar {
+    .gh-banner {
       grid-column: 1 / -1;
-      background: var(--surface);
-      border: 1px solid var(--border);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(16, 24, 43, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.34);
       border-radius: var(--radius);
-      padding: 16px 20px;
-      display: flex;
-      flex-wrap: wrap;
+      padding: 14px 18px;
+      display: none;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-    }
-
-    .control-group {
-      display: flex;
-      align-items: center;
       gap: 14px;
       flex-wrap: wrap;
     }
 
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+    .gh-token-form {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     }
 
-    .field label {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      font-weight: 700;
+    .gh-input {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 13px; min-width: 260px;
     }
+
+    .control-bar {
+      grid-column: 1 / -1;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    }
+
+    .control-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
 
     select {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 13px;
-      font-weight: 600;
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 600;
     }
 
     .toggle-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 14px;
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.24);
+      display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.24);
       border-radius: 10px;
     }
 
-    .switch {
-      position: relative;
-      display: inline-block;
-      width: 42px;
-      height: 24px;
-    }
-
+    .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
     .switch input { opacity: 0; width: 0; height: 0; }
-
-    .slider {
-      position: absolute;
-      cursor: pointer;
-      inset: 0;
-      background: #334155;
-      border-radius: 999px;
-      transition: 0.2s;
-    }
-
-    .slider:before {
-      content: "";
-      position: absolute;
-      height: 18px;
-      width: 18px;
-      left: 3px;
-      bottom: 3px;
-      background: #fff;
-      border-radius: 50%;
-      transition: 0.2s;
-    }
-
+    .slider { position: absolute; cursor: pointer; inset: 0; background: #334155; border-radius: 999px; transition: 0.2s; }
+    .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
     input:checked + .slider { background: var(--emerald); }
     input:checked + .slider:before { transform: translateX(18px); }
 
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-      flex-wrap: wrap;
-    }
-
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .tab {
-      background: var(--surface);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 8px 14px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
+    .tab.active { background: rgba(56, 189, 248, 0.16); color: var(--sky); border-color: var(--border-strong); }
 
-    .tab.active {
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--sky);
-      border-color: var(--border-strong);
-    }
-
-    .cards {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
+    .cards { display: flex; flex-direction: column; gap: 18px; }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      transition: border-color 0.2s;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; transition: border-color 0.2s;
     }
-
     .card:hover { border-color: rgba(148, 163, 184, 0.32); }
 
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      margin-bottom: 10px;
-    }
-
-    .badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .badge {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      color: var(--muted);
-      border: 1px solid var(--border);
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+      padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
     }
-
     .badge.perfect { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
     .badge.sky { background: rgba(56, 189, 248, 0.15); color: var(--sky); border-color: rgba(56, 189, 248, 0.3); }
     .badge.amber { background: rgba(251, 191, 36, 0.16); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
-    .badge.coral { background: rgba(248, 113, 113, 0.15); color: var(--coral); border-color: rgba(248, 113, 113, 0.35); }
 
-    .card h2 {
-      font-size: 19px;
-      font-weight: 800;
-      letter-spacing: -0.015em;
-      margin-bottom: 6px;
-    }
-
-    .angle {
-      color: #cbd5e1;
-      font-size: 14px;
-      margin-bottom: 10px;
-    }
+    .card h2 { font-size: 19px; font-weight: 800; letter-spacing: -0.015em; margin-bottom: 6px; }
+    .angle { color: #cbd5e1; font-size: 14px; margin-bottom: 10px; }
 
     .judge-box {
-      background: rgba(52, 211, 153, 0.07);
-      border: 1px solid rgba(52, 211, 153, 0.2);
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 13px;
-      color: #d1fae5;
-      margin-bottom: 14px;
+      background: rgba(52, 211, 153, 0.07); border: 1px solid rgba(52, 211, 153, 0.2);
+      border-radius: 10px; padding: 10px 14px; font-size: 13px; color: #d1fae5; margin-bottom: 14px;
     }
-
-    .facts-list {
-      margin: 0 0 14px 18px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
+    .facts-list { margin: 0 0 14px 18px; color: var(--muted); font-size: 13px; }
     .facts-list li { margin-bottom: 4px; }
 
     .card-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
     }
 
-    .chart-preview {
-      margin: 14px 0;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: #050914;
-    }
+    .chart-preview { margin: 14px 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #050914; }
+    .chart-preview img { width: 100%; display: block; cursor: zoom-in; }
 
-    .chart-preview img {
-      width: 100%;
-      display: block;
-      cursor: zoom-in;
-    }
+    .qa-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+    .qa-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; }
 
-    .qa-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      margin: 12px 0;
-    }
+    .tweet-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+    .tweet-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .tweet-text { white-space: pre-wrap; font-family: inherit; font-size: 14px; color: #f1f5f9; line-height: 1.5; }
 
-    .qa-card {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12px;
-      color: #cbd5e1;
-    }
-
-    .tweet-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
-    }
-
-    .tweet-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    .tweet-text {
-      white-space: pre-wrap;
-      font-family: inherit;
-      font-size: 14px;
-      color: #f1f5f9;
-      line-height: 1.5;
-    }
-
-    .sidebar {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-    }
-
+    .sidebar { display: flex; flex-direction: column; gap: 16px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
     .panel h3 {
-      font-size: 14px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
     }
 
-    .log-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 520px;
-      overflow-y: auto;
-    }
-
-    .log-item {
-      font-size: 12px;
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: var(--bg);
-      border-left: 3px solid var(--sky);
-      color: #cbd5e1;
-    }
-
+    .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; }
+    .log-item { font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border-left: 3px solid var(--sky); color: #cbd5e1; }
     .log-item.warning { border-left-color: var(--amber); }
     .log-item.error { border-left-color: var(--coral); color: #fecaca; }
     .log-time { color: var(--muted); font-size: 11px; display: block; margin-bottom: 2px; }
 
-    .empty-state {
-      text-align: center;
-      padding: 46px 24px;
-      background: var(--surface);
-      border: 1px dashed var(--border);
-      border-radius: var(--radius);
-      color: var(--muted);
-    }
-
+    .empty-state { text-align: center; padding: 46px 24px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
     .empty-state h3 { color: var(--text); margin-bottom: 8px; }
 
     .spinner {
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(255, 255, 255, 0.25);
-      border-top-color: currentColor;
-      border-radius: 50%;
-      animation: spin 0.75s linear infinite;
-      display: inline-block;
+      width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: currentColor; border-radius: 50%;
+      animation: spin 0.75s linear infinite; display: inline-block;
     }
-
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .error-banner {
-      background: rgba(248, 113, 113, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #fecaca;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      margin-top: 10px;
+      background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fecaca; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px;
     }
 
     a { color: var(--sky); text-decoration: none; }
@@ -504,11 +226,12 @@
       <div class="brand-dot"></div>
       <div>
         <h1 id="brandTitle">Personal Monetizer · Workflow Studio</h1>
-        <div class="brand-sub">Veille 10/10 avec arrêt anticipé · Génération à la demande · Chart.js + Gemini Vision</div>
+        <div id="brandSub" class="brand-sub">Veille 10/10 avec arrêt anticipé · Génération à la demande · Chart.js + Gemini Vision</div>
       </div>
     </div>
 
     <div class="top-actions">
+      <span id="modeChip" class="status-chip">Détection...</span>
       <span id="geminiStatus" class="status-chip">Gemini: chargement...</span>
       <button id="huntBtn" class="btn btn-primary" onclick="startHunt(false)">
         Chasser des idées (10/10)
@@ -523,20 +246,43 @@
   </header>
 
   <main class="layout">
+    <!-- Banner visible uniquement sur GitHub Pages -->
+    <section id="ghBanner" class="gh-banner">
+      <div>
+        <div style="font-size:14px; font-weight:800; color:#f8fafc;">Mode GitHub Pages + GitHub Secrets</div>
+        <div id="ghRunStatus" style="font-size:12px; color:#cbd5e1;">
+          Vos clés Gemini restent dans GitHub Secrets. Connectez un GitHub Fine-Grained Token (Actions: Read &amp; Write sur ce repo) pour déclencher les boutons depuis ce navigateur.
+        </div>
+      </div>
+      <div class="gh-token-form">
+        <input id="ghTokenInput" class="gh-input" type="password" placeholder="github_pat_... (stocké en localStorage)" />
+        <button class="btn btn-sm btn-primary" onclick="saveGhToken()">Connecter</button>
+        <button id="ghDisconnectBtn" class="btn btn-sm" style="display:none;" onclick="clearGhToken()">Déconnecter</button>
+        <button class="btn btn-sm" onclick="fetchState()">Rafraîchir</button>
+      </div>
+    </section>
+
     <section class="control-bar">
       <div class="control-group">
-        <div class="toggle-wrap">
+        <div id="autoHuntWrap" class="toggle-wrap">
           <label class="switch">
             <input type="checkbox" id="autoHuntToggle" onchange="saveConfig()" />
             <span class="slider"></span>
           </label>
           <div>
-            <div style="font-size:13px; font-weight:800;">Auto-Hunt (PC ouvert)</div>
+            <div style="font-size:13px; font-weight:800;">Auto-Hunt (PC / VPS)</div>
             <div id="autoHuntMeta" style="font-size:11px; color:var(--muted);">Désactivé</div>
           </div>
         </div>
 
-        <div class="field">
+        <div id="ghCronBadge" class="toggle-wrap" style="display:none;">
+          <div>
+            <div style="font-size:13px; font-weight:800; color:var(--emerald);">Cron GitHub Actions actif</div>
+            <div style="font-size:11px; color:var(--muted);">Chasse auto 3×/jour (11h, 15h, 19h UTC)</div>
+          </div>
+        </div>
+
+        <div id="intervalField" class="field">
           <label for="intervalSelect">Fréquence Auto</label>
           <select id="intervalSelect" onchange="saveConfig()">
             <option value="60">Toutes les 1h</option>
@@ -593,7 +339,6 @@
         <button class="tab" data-tab="published" onclick="setTab('published')">Publiés (0)</button>
         <button class="tab" data-tab="all" onclick="setTab('all')">Tout voir (0)</button>
       </div>
-
       <div id="cardsContainer" class="cards"></div>
     </section>
 
@@ -604,26 +349,28 @@
           <span id="liveIndicator" style="font-size:11px; color:var(--emerald);">Prêt</span>
         </h3>
         <div id="activityLog" class="log-list">
-          <div class="log-item">En attente d'une chasse aux idées...</div>
+          <div class="log-item">Chargement de l'état du pipeline...</div>
         </div>
       </div>
 
       <div class="panel">
         <h3>Rappel Workflow</h3>
         <ol style="font-size:12px; color:var(--muted); padding-left:16px; display:flex; flex-direction:column; gap:6px;">
-          <li>Cliquez sur <strong>Chasser des idées (10/10)</strong> ou activez <strong>Auto-Hunt</strong>.</li>
-          <li>L'agent collecte en parallèle et <strong>s'arrête dès que 2 idées parfaites 10/10</strong> sont validées.</li>
-          <li>Cliquez sur <strong>Générer Texte + Chart PNG</strong> sur l'idée de votre choix : <code>yfinance</code> + rédaction humaine + Chart.js + Fact-Check + Gemini Vision.</li>
-          <li>Copiez le thread + téléchargez le PNG Retina pour poster sur X.</li>
+          <li><strong>Chasser des idées (10/10)</strong> collecte en parallèle et <strong>s'arrête dès que 2 idées parfaites 10/10</strong> sont validées.</li>
+          <li>Cliquez sur <strong>Générer Texte + Chart PNG</strong> sur l'idée choisie : <code>yfinance</code> + rédaction humaine + Chart.js + Fact-Check + Gemini Vision.</li>
+          <li>Copiez le thread et téléchargez le PNG Retina pour publier sur X.</li>
         </ol>
       </div>
     </aside>
   </main>
 
   <script>
+    const TOKEN_STORAGE_KEY = 'pm_github_pat';
+    let appMode = 'detecting'; // 'api' | 'github_pages'
     let currentTab = 'queued';
     let lastState = null;
     let pollTimer = null;
+    let ghActiveRun = null;
 
     function esc(str) {
       return String(str ?? '')
@@ -642,29 +389,212 @@
       } catch { return iso; }
     }
 
+    function getGhToken() { return (localStorage.getItem(TOKEN_STORAGE_KEY) || '').trim(); }
+
+    function saveGhToken() {
+      const val = document.getElementById('ghTokenInput').value.trim();
+      if (!val) return;
+      localStorage.setItem(TOKEN_STORAGE_KEY, val);
+      document.getElementById('ghTokenInput').value = '';
+      updateGhTokenUI();
+      checkGhRuns();
+    }
+
+    function clearGhToken() {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      ghActiveRun = null;
+      updateGhTokenUI();
+    }
+
+    function updateGhTokenUI() {
+      const token = getGhToken();
+      const input = document.getElementById('ghTokenInput');
+      const disc = document.getElementById('ghDisconnectBtn');
+      const status = document.getElementById('ghRunStatus');
+      if (token) {
+        input.placeholder = 'Token connecté (remplacer...)';
+        disc.style.display = 'inline-flex';
+        if (!ghActiveRun) {
+          status.innerHTML = '<strong style="color:#34d399;">Connecté à GitHub Actions.</strong> Vos clics déclenchent le workflow sécurisé avec vos GitHub Secrets (~45s).';
+        }
+      } else {
+        input.placeholder = 'github_pat_... (stocké en localStorage)';
+        disc.style.display = 'none';
+        status.textContent = 'Vos clés Gemini restent dans GitHub Secrets. Collez un GitHub Fine-Grained Token (Actions: Read & Write sur ce repo) pour activer les boutons.';
+      }
+    }
+
+    function getRepoInfo() {
+      const rt = (lastState && lastState.runtime) || {};
+      const slug = rt.repo_slug || inferRepoFromLocation();
+      const workflow = rt.workflow_file || 'pipeline.yml';
+      return { slug, workflow };
+    }
+
+    function inferRepoFromLocation() {
+      const host = window.location.hostname || '';
+      const pathParts = window.location.pathname.split('/').filter(Boolean);
+      if (host.endsWith('.github.io') && pathParts.length >= 1) {
+        return `${host.replace('.github.io', '')}/${pathParts[0]}`;
+      }
+      return 'blazzer42/Personal-Monetizer';
+    }
+
+    async function dispatchGitHubWorkflow(inputs) {
+      const token = getGhToken();
+      if (!token) {
+        alert('Collez d’abord votre GitHub Fine-Grained Token (Actions: Read & Write) dans la barre bleue en haut pour déclencher GitHub Actions.');
+        document.getElementById('ghTokenInput').focus();
+        return false;
+      }
+      const { slug, workflow } = getRepoInfo();
+      const url = `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/dispatches`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main', inputs }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        alert(`Échec du déclenchement GitHub Actions (${res.status}): ${txt.slice(0, 220)}`);
+        return false;
+      }
+
+      ghActiveRun = { status: 'queued', html_url: `https://github.com/${slug}/actions` };
+      renderGhRunBanner();
+      setTimeout(checkGhRuns, 3000);
+      return true;
+    }
+
+    async function checkGhRuns() {
+      if (appMode !== 'github_pages') return;
+      const token = getGhToken();
+      if (!token) return;
+      const { slug, workflow } = getRepoInfo();
+      try {
+        const res = await fetch(
+          `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=1`,
+          {
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'Authorization': `Bearer ${token}`,
+            },
+          }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const latest = (data.workflow_runs || [])[0];
+        if (!latest) return;
+
+        const wasRunning = ghActiveRun && ghActiveRun.status !== 'completed';
+        if (latest.status === 'queued' || latest.status === 'in_progress') {
+          ghActiveRun = latest;
+          renderGhRunBanner();
+          setTimeout(checkGhRuns, 6000);
+        } else {
+          ghActiveRun = null;
+          updateGhTokenUI();
+          if (wasRunning) {
+            // Give GitHub Pages CDN a brief moment to publish gh-pages update
+            setTimeout(fetchState, 6000);
+            setTimeout(fetchState, 16000);
+          }
+        }
+      } catch {}
+    }
+
+    function renderGhRunBanner() {
+      const status = document.getElementById('ghRunStatus');
+      const liveInd = document.getElementById('liveIndicator');
+      if (ghActiveRun) {
+        status.innerHTML = `<span class="spinner" style="vertical-align:middle; margin-right:6px;"></span>
+          <strong>Workflow GitHub Actions : ${esc(ghActiveRun.status)}</strong> — mise à jour auto dès la fin (~45s).
+          <a href="${esc(ghActiveRun.html_url)}" target="_blank" rel="noopener">Voir les logs</a>`;
+        liveInd.textContent = 'Actions actif';
+        liveInd.style.color = '#38bdf8';
+      }
+    }
+
     function setTab(tab) {
       currentTab = tab;
-      document.querySelectorAll('.tab').forEach(el => {
-        el.classList.toggle('active', el.dataset.tab === tab);
-      });
+      document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
       if (lastState) renderCards(lastState);
     }
 
     async function fetchState() {
       try {
-        const res = await fetch('/api/state');
-        if (!res.ok) return;
-        const data = await res.json();
+        let data = null;
+        if (appMode === 'detecting' || appMode === 'api') {
+          try {
+            const res = await fetch('/api/state', { cache: 'no-store' });
+            if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+              data = await res.json();
+              appMode = 'api';
+            }
+          } catch {}
+        }
+
+        if (!data) {
+          appMode = 'github_pages';
+          const res = await fetch(`./state.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            data = await res.json();
+          } else {
+            data = {
+              config: { enabled: false, interval_minutes: 180, target_ideas: 2, min_quality_score: 10, freshness_days: 3, monetization_stage: 'growth' },
+              ideas: [],
+              activity_log: [{ timestamp: new Date().toISOString(), level: 'info', message: 'Site GitHub Pages prêt. Lancez une chasse aux idées !' }],
+              runtime: { mode: 'github_pages', repo_slug: inferRepoFromLocation(), workflow_file: 'pipeline.yml', hunt_running: false, generating_ids: [], gemini_configured: true, gemini_model: 'auto' }
+            };
+          }
+        }
+
         lastState = data;
+        applyModeLayout();
         syncControls(data);
         renderTabs(data);
         renderCards(data);
         renderLogs(data);
 
-        const busy = data.runtime.hunt_running || (data.runtime.generating_ids || []).length > 0;
-        scheduleNextPoll(busy ? 1500 : 7000);
-      } catch (err) {
-        scheduleNextPoll(5000);
+        if (appMode === 'api') {
+          const busy = data.runtime.hunt_running || (data.runtime.generating_ids || []).length > 0;
+          scheduleNextPoll(busy ? 1500 : 7000);
+        } else {
+          updateGhTokenUI();
+          if (ghActiveRun) renderGhRunBanner();
+          scheduleNextPoll(20000);
+        }
+      } catch {
+        scheduleNextPoll(8000);
+      }
+    }
+
+    function applyModeLayout() {
+      const modeChip = document.getElementById('modeChip');
+      const ghBanner = document.getElementById('ghBanner');
+      const autoWrap = document.getElementById('autoHuntWrap');
+      const ghCron = document.getElementById('ghCronBadge');
+      const intField = document.getElementById('intervalField');
+
+      if (appMode === 'github_pages') {
+        modeChip.className = 'status-chip live';
+        modeChip.textContent = 'GitHub Pages · Actions';
+        ghBanner.style.display = 'flex';
+        autoWrap.style.display = 'none';
+        intField.style.display = 'none';
+        ghCron.style.display = 'flex';
+      } else {
+        modeChip.className = 'status-chip ok';
+        modeChip.textContent = 'Serveur Direct (Local / VPS)';
+        ghBanner.style.display = 'none';
+        autoWrap.style.display = 'flex';
+        intField.style.display = 'flex';
+        ghCron.style.display = 'none';
       }
     }
 
@@ -674,15 +604,17 @@
     }
 
     function syncControls(data) {
-      const cfg = data.config;
-      const rt = data.runtime;
+      const cfg = data.config || {};
+      const rt = data.runtime || {};
 
-      document.getElementById('autoHuntToggle').checked = !!cfg.enabled;
-      document.getElementById('intervalSelect').value = String(cfg.interval_minutes);
-      document.getElementById('targetSelect').value = String(cfg.target_ideas);
-      document.getElementById('scoreSelect').value = String(cfg.min_quality_score);
-      document.getElementById('freshnessSelect').value = String(cfg.freshness_days);
-      document.getElementById('stageSelect').value = cfg.monetization_stage;
+      if (appMode === 'api') {
+        document.getElementById('autoHuntToggle').checked = !!cfg.enabled;
+        document.getElementById('intervalSelect').value = String(cfg.interval_minutes || 180);
+        document.getElementById('targetSelect').value = String(cfg.target_ideas || 2);
+        document.getElementById('scoreSelect').value = String(cfg.min_quality_score || 10);
+        document.getElementById('freshnessSelect').value = String(cfg.freshness_days || 3);
+        document.getElementById('stageSelect').value = cfg.monetization_stage || 'growth';
+      }
 
       const meta = document.getElementById('autoHuntMeta');
       if (cfg.enabled) {
@@ -698,12 +630,15 @@
       }
 
       const geminiChip = document.getElementById('geminiStatus');
-      if (rt.gemini_configured) {
+      if (appMode === 'github_pages') {
+        geminiChip.className = 'status-chip ok';
+        geminiChip.textContent = `Gemini (${rt.gemini_model || 'auto'}) via GitHub Secrets`;
+      } else if (rt.gemini_configured) {
         geminiChip.className = 'status-chip ok';
         geminiChip.textContent = `Gemini (${rt.gemini_model}) connecté`;
       } else {
         geminiChip.className = 'status-chip warn';
-        geminiChip.textContent = 'GEMINI_API_KEY manquant (.env) — mode Démo disponible';
+        geminiChip.textContent = 'GEMINI_API_KEY manquant (.env) — mode Démo dispo';
       }
 
       const huntBtn = document.getElementById('huntBtn');
@@ -718,10 +653,14 @@
         liveInd.style.color = '#38bdf8';
       } else {
         huntBtn.disabled = false;
-        huntBtn.textContent = `Chasser ${cfg.target_ideas} idées (${cfg.min_quality_score}/10)`;
+        const tgt = document.getElementById('targetSelect').value;
+        const sc = document.getElementById('scoreSelect').value;
+        huntBtn.textContent = `Chasser ${tgt} idées (${sc}/10)`;
         stopBtn.style.display = 'none';
-        liveInd.textContent = (rt.generating_ids || []).length ? 'Génération active' : 'Prêt';
-        liveInd.style.color = (rt.generating_ids || []).length ? '#fbbf24' : '#34d399';
+        if (!ghActiveRun) {
+          liveInd.textContent = (rt.generating_ids || []).length ? 'Génération active' : 'Prêt';
+          liveInd.style.color = (rt.generating_ids || []).length ? '#fbbf24' : '#34d399';
+        }
       }
     }
 
@@ -739,31 +678,25 @@
         published: `Publiés (${counts.published})`,
         all: `Tout voir (${counts.all})`,
       };
-      document.querySelectorAll('.tab').forEach(el => {
-        el.textContent = labels[el.dataset.tab];
-      });
+      document.querySelectorAll('.tab').forEach(el => el.textContent = labels[el.dataset.tab]);
     }
 
     function renderCards(data) {
       const container = document.getElementById('cardsContainer');
-      const generatingSet = new Set(data.runtime.generating_ids || []);
-      const stage = data.config.monetization_stage;
-      const canPublishX = data.runtime.x_publish_configured;
+      const generatingSet = new Set((data.runtime && data.runtime.generating_ids) || []);
+      const stage = document.getElementById('stageSelect').value || 'growth';
+      const canPublishX = !!(data.runtime && data.runtime.x_publish_configured);
 
       let items = (data.ideas || []).filter(i => i.status !== 'archived');
-      if (currentTab === 'queued') {
-        items = items.filter(i => i.status === 'queued' || i.status === 'generating');
-      } else if (currentTab === 'ready') {
-        items = items.filter(i => i.status === 'ready');
-      } else if (currentTab === 'published') {
-        items = items.filter(i => i.status === 'published');
-      }
+      if (currentTab === 'queued') items = items.filter(i => i.status === 'queued' || i.status === 'generating');
+      else if (currentTab === 'ready') items = items.filter(i => i.status === 'ready');
+      else if (currentTab === 'published') items = items.filter(i => i.status === 'published');
 
       if (!items.length) {
         container.innerHTML = `
           <div class="empty-state">
             <h3>Aucune idée dans cet onglet</h3>
-            <p>Cliquez sur <strong>Chasser des idées (10/10)</strong> (ou <strong>Test Démo</strong>) pour remplir votre pipeline en quelques secondes.</p>
+            <p>Cliquez sur <strong>Chasser des idées (10/10)</strong> (ou <strong>Test Démo</strong>) pour remplir votre pipeline.</p>
           </div>
         `;
         return;
@@ -844,16 +777,14 @@
           `;
         }
 
-        const errHtml = item.error_message
-          ? `<div class="error-banner">Erreur : ${esc(item.error_message)}</div>`
-          : '';
+        const errHtml = item.error_message ? `<div class="error-banner">Erreur : ${esc(item.error_message)}</div>` : '';
 
         const primaryAction = isGenerating
           ? `<button class="btn btn-emerald" disabled><span class="spinner"></span> Génération (Texte + Chart.js + Vision)...</button>`
           : item.draft
             ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', false)">Régénérer (${esc(stage)})</button>`
             : `<button class="btn btn-emerald" onclick="generateIdea('${esc(item.idea_id)}', false)">Générer Texte + Chart PNG</button>
-               ${!data.runtime.gemini_configured ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', true)">Générer (Démo)</button>` : ''}`;
+               ${(appMode === 'api' && !data.runtime.gemini_configured) ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', true)">Générer (Démo)</button>` : ''}`;
 
         return `
           <article class="card">
@@ -877,9 +808,7 @@
             </div>
 
             ${factsHtml}
-            <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
-              Sources : ${sources || 'N/A'}
-            </div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">Sources : ${sources || 'N/A'}</div>
 
             ${generatedBlock}
             ${errHtml}
@@ -911,6 +840,10 @@
     }
 
     async function saveConfig() {
+      if (appMode !== 'api') {
+        if (lastState) syncControls(lastState);
+        return;
+      }
       const payload = {
         enabled: document.getElementById('autoHuntToggle').checked,
         interval_minutes: Number(document.getElementById('intervalSelect').value),
@@ -928,17 +861,33 @@
     }
 
     async function startHunt(demoMode) {
-      const payload = {
-        target_ideas: Number(document.getElementById('targetSelect').value),
-        min_quality_score: Number(document.getElementById('scoreSelect').value),
-        freshness_days: Number(document.getElementById('freshnessSelect').value),
-        demo_mode: demoMode,
-        dry_run: demoMode,
-      };
+      const target = document.getElementById('targetSelect').value;
+      const minScore = document.getElementById('scoreSelect').value;
+      const freshness = document.getElementById('freshnessSelect').value;
+      const stage = document.getElementById('stageSelect').value;
+
+      if (appMode === 'github_pages') {
+        await dispatchGitHubWorkflow({
+          action: 'hunt',
+          monetization_stage: stage,
+          max_posts: String(target),
+          min_score: String(minScore),
+          freshness_days: String(freshness),
+          dry_run: String(!!demoMode),
+        });
+        return;
+      }
+
       const res = await fetch('/api/hunt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          target_ideas: Number(target),
+          min_quality_score: Number(minScore),
+          freshness_days: Number(freshness),
+          demo_mode: demoMode,
+          dry_run: demoMode,
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -949,12 +898,22 @@
     }
 
     async function stopHunt() {
+      if (appMode !== 'api') return;
       await fetch('/api/hunt/stop', { method: 'POST' });
       await fetchState();
     }
 
     async function generateIdea(ideaId, dryRun) {
       const stage = document.getElementById('stageSelect').value;
+      if (appMode === 'github_pages') {
+        await dispatchGitHubWorkflow({
+          action: 'generate',
+          idea_id: ideaId,
+          monetization_stage: stage,
+          dry_run: String(!!dryRun),
+        });
+        return;
+      }
       const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -968,6 +927,10 @@
     }
 
     async function markStatus(ideaId, status) {
+      if (appMode === 'github_pages') {
+        await dispatchGitHubWorkflow({ action: 'status', idea_id: ideaId, target_status: status });
+        return;
+      }
       await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -977,6 +940,10 @@
     }
 
     async function deleteIdea(ideaId) {
+      if (appMode === 'github_pages') {
+        await dispatchGitHubWorkflow({ action: 'delete', idea_id: ideaId });
+        return;
+      }
       await fetch(`/api/ideas/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
       await fetchState();
     }

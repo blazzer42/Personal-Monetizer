@@ -6,8 +6,29 @@ on:
     - cron: '0 11,15,19 * * 1-5'
   workflow_dispatch:
     inputs:
+      action:
+        description: "Workflow Studio action"
+        required: false
+        default: "hunt"
+        type: choice
+        options:
+          - hunt
+          - generate
+          - status
+          - delete
+          - deploy_only
+      idea_id:
+        description: "Target idea_id (for generate, status, or delete)"
+        required: false
+        default: ""
+        type: string
+      target_status:
+        description: "New status (for action=status: queued, ready, published, archived)"
+        required: false
+        default: "published"
+        type: string
       monetization_stage:
-        description: "Monetization stage override"
+        description: "Monetization stage"
         required: false
         default: "growth"
         type: choice
@@ -31,10 +52,17 @@ on:
         default: "3"
         type: string
       dry_run:
-        description: "Run without calling Gemini API (smoke test)"
+        description: "Run in demo/dry-run mode without calling Gemini API"
         required: false
         default: false
         type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: personal-monetizer-pages
+  cancel-in-progress: false
 
 jobs:
   run-pipeline:
@@ -49,27 +77,37 @@ jobs:
           python-version: '3.12'
           cache: 'pip'
 
-      - name: Restore deduplication history cache
-        uses: actions/cache@v4
-        with:
-          path: data/history.json
-          key: history-${{ github.run_id }}
-          restore-keys: |
-            history-
+      - name: Restore durable state & media from gh-pages branch
+        run: |
+          mkdir -p data/drafts
+          if git fetch origin gh-pages --depth=1 2>/dev/null; then
+            git worktree add _pages_prev origin/gh-pages
+            [ -f _pages_prev/pipeline_store.json ] && cp _pages_prev/pipeline_store.json data/pipeline_store.json
+            [ -f _pages_prev/history.json ] && cp _pages_prev/history.json data/history.json
+            if [ -d _pages_prev/media ]; then
+              cp -R _pages_prev/media/. data/drafts/
+            fi
+            git worktree remove --force _pages_prev
+          else
+            echo "No existing gh-pages branch yet — initializing fresh store."
+          fi
 
-      - name: Install dependencies and Playwright Chromium
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Install Playwright Chromium (only when generating charts)
+        if: ${{ github.event.inputs.action == 'generate' }}
+        run: |
           playwright install --with-deps chromium
 
-      - name: Run content pipeline
+      - name: Run Workflow Studio action
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'auto' }}
           GEMINI_CRITIC_MODEL: ${{ secrets.GEMINI_CRITIC_MODEL || 'auto' }}
           MONETIZATION_STAGE: ${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}
-          DAILY_TOPICS_TO_SELECT: ${{ github.event.inputs.max_posts || '2' }}
           ENABLE_LIVE_FACT_CHECK: ${{ secrets.ENABLE_LIVE_FACT_CHECK || 'true' }}
           MIN_CRITIC_SCORE: ${{ secrets.MIN_CRITIC_SCORE || '7.5' }}
           MAX_REVISION_ROUNDS: ${{ secrets.MAX_REVISION_ROUNDS || '1' }}
@@ -87,13 +125,44 @@ jobs:
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: |
+          ACTION="${{ github.event.inputs.action || 'hunt' }}"
+          IDEA_ID="${{ github.event.inputs.idea_id }}"
+          TARGET_STATUS="${{ github.event.inputs.target_status || 'published' }}"
+          STAGE="${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}"
+          TARGET_IDEAS="${{ github.event.inputs.max_posts || '2' }}"
           MIN_SCORE="${{ github.event.inputs.min_score || '10' }}"
           FRESHNESS="${{ github.event.inputs.freshness_days || '3' }}"
+          EXTRA_FLAGS=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python src/main.py --dry-run --min-score "$MIN_SCORE" --freshness-days "$FRESHNESS"
-          else
-            python src/main.py --min-score "$MIN_SCORE" --freshness-days "$FRESHNESS"
+            EXTRA_FLAGS="--demo-mode --dry-run"
           fi
+
+          python src/cli_actions.py \
+            --action "$ACTION" \
+            --idea-id "$IDEA_ID" \
+            --status "$TARGET_STATUS" \
+            --stage "$STAGE" \
+            --target-ideas "$TARGET_IDEAS" \
+            --min-score "$MIN_SCORE" \
+            --freshness-days "$FRESHNESS" \
+            $EXTRA_FLAGS
+
+      - name: Build GitHub Pages bundle
+        run: |
+          python scripts/build_pages.py \
+            --output-dir _site \
+            --repo "${{ github.repository }}" \
+            --workflow "pipeline.yml"
+
+      - name: Publish Workflow Studio to gh-pages branch
+        run: |
+          cd _site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: update Workflow Studio (${{ github.event.inputs.action || 'hunt' }} #${{ github.run_number }})"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages:gh-pages
 
       - name: Upload daily drafts & PNG charts artifact
         if: always()

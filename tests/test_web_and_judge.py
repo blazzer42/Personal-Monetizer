@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
 
+from scripts.build_pages import build_pages_site
 from src.processors.topic_judge import judge_topics_early_stop
 from src.scrapers.models import RawPost
 from src.utils.config import Settings
@@ -173,3 +177,40 @@ def test_workflow_studio_web_api_end_to_end(tmp_path: Path) -> None:
     pub_resp = client.post(f"/api/ideas/{idea_id}/status", json={"status": "published"})
     assert pub_resp.status_code == 200
     assert pub_resp.json()["idea"]["status"] == "published"
+
+    # 7. Builds static GitHub Pages bundle and verifies state.json + PNG media export
+    site_dir = build_pages_site(
+        output_dir=tmp_path / "_site",
+        store_path=tmp_path / "pipeline_store.json",
+        history_path=tmp_path / "history.json",
+        drafts_dir=tmp_path / "drafts",
+        repo_slug="blazzer42/Personal-Monetizer",
+    )
+    assert (site_dir / "index.html").is_file()
+    assert (site_dir / ".nojekyll").is_file()
+    site_state = json.loads((site_dir / "state.json").read_text(encoding="utf-8"))
+    assert site_state["runtime"]["mode"] == "github_pages"
+    exported_idea = next(i for i in site_state["ideas"] if i["idea_id"] == idea_id)
+    assert exported_idea["media_url"].startswith("./media/")
+    exported_png = site_dir / exported_idea["media_url"].lstrip("./")
+    assert exported_png.is_file()
+
+
+def test_vps_basic_auth_protects_studio_when_password_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STUDIO_USERNAME", "brothers")
+    monkeypatch.setenv("STUDIO_PASSWORD", "super-secret-pass")
+
+    app = create_app(
+        store_path=tmp_path / "store.json",
+        settings=Settings(drafts_dir=tmp_path / "drafts", history_file=tmp_path / "history.json"),
+        enable_scheduler=False,
+    )
+    client = TestClient(app)
+
+    assert client.get("/api/state").status_code == 401
+    token = base64.b64encode(b"brothers:super-secret-pass").decode("utf-8")
+    ok = client.get("/api/state", headers={"Authorization": f"Basic {token}"})
+    assert ok.status_code == 200

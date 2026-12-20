@@ -1,0 +1,14 @@
+services:
+  studio:
+    build: .
+    container_name: personal-monetizer-studio
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - STUDIO_HOST=0.0.0.0
+      - STUDIO_PORT=8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
