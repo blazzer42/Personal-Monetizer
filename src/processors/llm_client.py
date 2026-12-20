@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -165,37 +166,55 @@ class GeminiClient:
         return chosen
 
     def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
-        """Invoke Gemini and automatically fall back if a model returns 404 NOT_FOUND."""
+        """Invoke Gemini with retry and automatic fallback on 404/429/500/503 errors."""
         fallback_pool = (
             self._auto_candidates
             if self._auto_candidates is not None
             else list(self.FALLBACK_MODELS)
         )
-        candidates = list(dict.fromkeys([self.model] + fallback_pool))
+        candidates = list(dict.fromkeys([self.model] + fallback_pool))[:8]
         last_exc: Optional[Exception] = None
 
         for idx, candidate_model in enumerate(candidates):
-            try:
-                response = self.client.models.generate_content(
-                    model=candidate_model,
-                    contents=contents,
-                    config=config,
-                )
-                if candidate_model != self.model:
-                    logger.info("Switched active Gemini model to '%s'.", candidate_model)
-                    self.model = candidate_model
-                return response
-            except Exception as exc:
-                err_str = str(exc)
-                if ("404" in err_str or "NOT_FOUND" in err_str) and idx < len(candidates) - 1:
-                    logger.warning(
-                        "Gemini model '%s' unavailable (404); trying next candidate '%s'.",
-                        candidate_model,
-                        candidates[idx + 1],
+            for attempt in range(2):
+                try:
+                    response = self.client.models.generate_content(
+                        model=candidate_model,
+                        contents=contents,
+                        config=config,
                     )
-                    last_exc = exc
-                    continue
-                raise
+                    if candidate_model != self.model:
+                        logger.info("Switched active Gemini model to '%s'.", candidate_model)
+                        self.model = candidate_model
+                    return response
+                except Exception as exc:
+                    err_str = str(exc)
+                    is_not_found = "404" in err_str or "NOT_FOUND" in err_str
+                    is_transient = any(
+                        tok in err_str
+                        for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL")
+                    )
+
+                    if is_transient and attempt == 0:
+                        logger.warning(
+                            "Gemini model '%s' returned transient error (%s); retrying in 2s...",
+                            candidate_model,
+                            err_str[:120],
+                        )
+                        time.sleep(2.0)
+                        last_exc = exc
+                        continue
+
+                    if (is_not_found or is_transient) and idx < len(candidates) - 1:
+                        logger.warning(
+                            "Gemini model '%s' unavailable (%s); falling back to '%s'.",
+                            candidate_model,
+                            err_str[:120],
+                            candidates[idx + 1],
+                        )
+                        last_exc = exc
+                        break
+                    raise
         raise last_exc or RuntimeError("All candidate Gemini models failed.")
 
     def complete_json(

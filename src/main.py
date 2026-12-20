@@ -26,6 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.processors.critic import review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
+from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, GeneratedDraft
 from src.processors.visual_generator import generate_visual_asset
 from src.processors.writer import generate_draft
@@ -128,6 +129,8 @@ def _produce_verified_draft(
     settings: Settings,
     effective_dry_run: bool,
     skip_render: bool,
+    llm_client: Optional[GeminiClient] = None,
+    critic_client: Optional[GeminiClient] = None,
 ) -> GeneratedDraft:
     """Run Write -> Chart -> Render -> Fact-Check -> Vision Critic (+ auto-revision loop)."""
     # 1. Pre-fetch live yfinance data for referenced tickers so both copy & chart use verified numbers
@@ -139,6 +142,7 @@ def _produce_verified_draft(
         topic=topic,
         source_posts=source_posts,
         settings=settings,
+        llm_client=llm_client,
         market_snapshots=market_snapshots,
         dry_run=effective_dry_run,
     )
@@ -146,6 +150,7 @@ def _produce_verified_draft(
         draft=draft,
         topic=topic,
         settings=settings,
+        llm_client=llm_client,
         market_snapshots=market_snapshots,
         dry_run=effective_dry_run,
     )
@@ -162,6 +167,7 @@ def _produce_verified_draft(
         topic=topic,
         source_posts=source_posts,
         settings=settings,
+        llm_client=llm_client,
         market_snapshots=market_snapshots,
         dry_run=effective_dry_run,
     )
@@ -172,6 +178,7 @@ def _produce_verified_draft(
         draft=draft,
         png_path=png_path if not skip_render else None,
         settings=settings,
+        llm_client=critic_client or llm_client,
         dry_run=effective_dry_run,
     )
     draft.critic_review = critic_review
@@ -209,6 +216,7 @@ def _produce_verified_draft(
                 topic=topic,
                 source_posts=source_posts,
                 settings=settings,
+                llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 revision_feedback=copy_feedback,
                 previous_draft=draft,
@@ -220,6 +228,7 @@ def _produce_verified_draft(
                 draft=draft,
                 topic=topic,
                 settings=settings,
+                llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 visual_feedback=visual_feedback + fact_report.corrections_applied,
                 dry_run=False,
@@ -234,6 +243,7 @@ def _produce_verified_draft(
             topic=topic,
             source_posts=source_posts,
             settings=settings,
+            llm_client=llm_client,
             market_snapshots=market_snapshots,
             dry_run=False,
         )
@@ -243,6 +253,7 @@ def _produce_verified_draft(
             draft=draft,
             png_path=png_path if not skip_render else None,
             settings=settings,
+            llm_client=critic_client or llm_client,
             dry_run=False,
         )
         draft.critic_review = critic_review
@@ -279,10 +290,27 @@ def run_pipeline(
         logger.info("No new posts found since last run. Pipeline exiting cleanly.")
         return []
 
+    shared_llm: Optional[GeminiClient] = None
+    shared_critic: Optional[GeminiClient] = None
+    if not effective_dry_run:
+        shared_llm = GeminiClient(
+            api_key=settings.gemini_api_key or "",
+            model=settings.gemini_model,
+        )
+        shared_critic = (
+            shared_llm
+            if settings.gemini_critic_model == settings.gemini_model
+            else GeminiClient(
+                api_key=settings.gemini_api_key or "",
+                model=settings.gemini_critic_model,
+            )
+        )
+
     topics: List[CuratedTopic] = curate_topics(
         posts=new_posts,
         settings=settings,
         max_topics=max_posts or settings.daily_topics_to_select,
+        llm_client=shared_llm,
         dry_run=effective_dry_run,
     )
     if not topics:
@@ -302,6 +330,8 @@ def run_pipeline(
             settings=settings,
             effective_dry_run=effective_dry_run,
             skip_render=skip_render,
+            llm_client=shared_llm,
+            critic_client=shared_critic,
         )
         drafts.append(draft)
 

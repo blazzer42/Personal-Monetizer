@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from src.processors.critic import detect_ai_tells, review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft
-from src.processors.llm_client import extract_json_payload, rank_auto_gemini_models
+from src.processors.llm_client import GeminiClient, extract_json_payload, rank_auto_gemini_models
 from src.processors.visual_generator import generate_visual_asset
 from src.processors.writer import generate_draft
 from src.scrapers.models import RawPost
@@ -76,6 +76,37 @@ def test_rank_auto_gemini_models_prefers_newest_stable_flash_lite() -> None:
     assert ranked[0] == "gemini-3.5-flash-lite"
     assert ranked[1] == "gemini-3.5-flash"
     assert all("embedding" not in m and "veo" not in m and "tts" not in m for m in ranked)
+
+
+@patch("src.processors.llm_client.time.sleep")
+@patch("src.processors.llm_client.genai.Client")
+def test_gemini_client_falls_back_on_503_high_demand(
+    mock_genai_client: MagicMock,
+    _mock_sleep: MagicMock,
+) -> None:
+    mock_sdk = MagicMock()
+    mock_genai_client.return_value = mock_sdk
+    mock_sdk.models.list.return_value = [
+        MagicMock(name="m1", supported_actions=["generateContent"]),
+    ]
+    mock_sdk.models.list.return_value[0].name = "models/gemini-3.8-flash"
+    m2 = MagicMock(supported_actions=["generateContent"])
+    m2.name = "models/gemini-3.5-flash-lite"
+    mock_sdk.models.list.return_value.append(m2)
+
+    ok_resp = MagicMock(text='{"status": "ok"}')
+    mock_sdk.models.generate_content.side_effect = [
+        RuntimeError("503 UNAVAILABLE: high demand"),
+        RuntimeError("503 UNAVAILABLE: high demand"),
+        ok_resp,
+    ]
+
+    client = GeminiClient(api_key="fake-key", model="auto")
+    assert client.model == "gemini-3.8-flash"
+    result = client.complete_json("sys", "usr")
+    assert result == {"status": "ok"}
+    # Sticky switch to healthy fallback model
+    assert client.model == "gemini-3.5-flash-lite"
 
 
 def test_extract_json_payload_handles_fences_and_prose() -> None:
