@@ -10,7 +10,7 @@ import pytest
 from src.processors.critic import detect_ai_tells, review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft
-from src.processors.llm_client import extract_json_payload
+from src.processors.llm_client import extract_json_payload, rank_auto_gemini_models
 from src.processors.visual_generator import generate_visual_asset
 from src.processors.writer import generate_draft
 from src.scrapers.models import RawPost
@@ -59,6 +59,23 @@ def test_github_skills_installed_and_loaded() -> None:
 
     design = load_design_skill_guidelines()
     assert "UI/UX Pro Max" in design
+
+
+def test_rank_auto_gemini_models_prefers_newest_stable_flash_lite() -> None:
+    models = [
+        "models/text-embedding-004",
+        "models/veo-3.0-generate",
+        "models/gemini-2.5-pro",
+        "models/gemini-2.5-flash",
+        "models/gemini-3.5-flash-preview",
+        "models/gemini-3.5-flash",
+        "models/gemini-3.5-flash-lite",
+        "models/gemini-3.5-flash-tts",
+    ]
+    ranked = rank_auto_gemini_models(models)
+    assert ranked[0] == "gemini-3.5-flash-lite"
+    assert ranked[1] == "gemini-3.5-flash"
+    assert all("embedding" not in m and "veo" not in m and "tts" not in m for m in ranked)
 
 
 def test_extract_json_payload_handles_fences_and_prose() -> None:

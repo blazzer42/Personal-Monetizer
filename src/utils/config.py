@@ -49,10 +49,10 @@ class VisualDefaults(BaseModel):
 class Settings(BaseModel):
     """Runtime settings populated strictly from environment variables."""
 
-    # Google Gemini API (zero Anthropic/Claude token usage)
+    # Google Gemini API (zero Anthropic/Claude token usage; "auto" selects best available Flash model)
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_critic_model: str = "gemini-3.5-flash-lite"
+    gemini_model: str = "auto"
+    gemini_critic_model: str = "auto"
 
     # Strategy & quality gates
     monetization_stage: MonetizationStage = "growth"
@@ -110,7 +110,7 @@ def load_settings(stage_override: Optional[MonetizationStage] = None) -> Setting
         os.getenv("DAILY_TOPICS_TO_SELECT", str(pipeline_cfg.get("daily_topics_to_select", 2)))
     )
     gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None
-    default_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    default_model = os.getenv("GEMINI_MODEL", "auto")
 
     return Settings(
         gemini_api_key=gemini_key,

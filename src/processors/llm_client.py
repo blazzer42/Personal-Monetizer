@@ -1,11 +1,11 @@
-"""Google Gemini API wrapper supporting structured JSON, search grounding, and Vision."""
+"""Google Gemini API wrapper supporting auto model discovery, JSON output, and Vision."""
 
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from google import genai
 from google.genai import types
@@ -13,6 +13,23 @@ from google.genai import types
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+_EXCLUDED_MODEL_TOKENS = (
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "audio",
+    "live",
+    "robotics",
+    "computer-use",
+    "deep-research",
+    "gemma",
+    "aqa",
+    "bisociate",
+    "learnlm",
+)
+_VERSION_RE = re.compile(r"gemini-(\d+)(?:\.(\d+))?")
 
 
 def extract_json_payload(raw_text: str) -> Dict[str, Any]:
@@ -56,27 +73,130 @@ def extract_json_payload(raw_text: str) -> Dict[str, Any]:
     raise ValueError("Gemini response did not contain a valid JSON object.")
 
 
+def rank_auto_gemini_models(model_names: List[str]) -> List[str]:
+    """Rank available Gemini model names, preferring newest low-cost Flash models.
+
+    Filters out non-general models (embeddings, Veo, Imagen, TTS, audio-only, etc.)
+    and prefers stable Flash-Lite / Flash variants so token usage stays minimal.
+    """
+    scored: List[Tuple[Tuple[int, int, int, int, int], str]] = []
+    for raw_name in model_names:
+        name = raw_name.removeprefix("models/").strip()
+        lower = name.lower()
+        if not lower.startswith("gemini-"):
+            continue
+        if any(tok in lower for tok in _EXCLUDED_MODEL_TOKENS):
+            continue
+
+        ver_match = _VERSION_RE.search(lower)
+        major = int(ver_match.group(1)) if ver_match else 0
+        minor = int(ver_match.group(2)) if (ver_match and ver_match.group(2)) else 0
+
+        is_flash = 1 if "flash" in lower else 0
+        is_lite = 1 if "flash-lite" in lower else 0
+        is_stable = 0 if any(tag in lower for tag in ("preview", "exp", "alpha", "beta")) else 1
+
+        # Prefer: flash models > highest version > stable > flash-lite (lowest token cost)
+        score = (is_flash, major, minor, is_stable, is_lite)
+        scored.append((score, name))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return list(dict.fromkeys(name for _, name in scored))
+
+
 class GeminiClient:
     """Thin wrapper around the official ``google-genai`` SDK for text + multimodal Vision."""
 
     FALLBACK_MODELS = (
         "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
         "gemini-3-flash-preview",
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
     )
 
-    def __init__(self, api_key: str, model: str = "gemini-3.5-flash-lite") -> None:
+    def __init__(self, api_key: str, model: str = "auto") -> None:
         """Initialize the Gemini client.
 
         Args:
             api_key: Google Gemini API key loaded from environment variables.
-            model: Gemini model identifier (e.g. ``gemini-2.5-flash``).
+            model: Gemini model identifier, or ``"auto"`` to automatically pick the
+                best available Flash model on this API key.
         """
         if not api_key:
             raise ValueError("GEMINI_API_KEY is required to initialize GeminiClient.")
         self.client = genai.Client(api_key=api_key)
-        self.model = model
+        self._auto_candidates: Optional[List[str]] = None
+        self.model = self._resolve_initial_model(model)
+
+    def _discover_available_models(self) -> List[str]:
+        """Query ``client.models.list()`` once and rank usable Flash models."""
+        if self._auto_candidates is not None:
+            return self._auto_candidates
+
+        discovered: List[str] = []
+        try:
+            for item in self.client.models.list():
+                name = getattr(item, "name", "") or ""
+                actions = getattr(item, "supported_actions", None) or getattr(
+                    item, "supported_generation_methods", None
+                )
+                if actions and not any("generateContent" in str(a) for a in actions):
+                    continue
+                if name:
+                    discovered.append(name)
+        except Exception as exc:
+            logger.warning("Auto model discovery via models.list() failed (%s); using fallback list.", exc)
+
+        ranked = rank_auto_gemini_models(discovered)
+        merged = list(dict.fromkeys(ranked + list(self.FALLBACK_MODELS)))
+        self._auto_candidates = merged
+        return merged
+
+    def _resolve_initial_model(self, requested_model: str) -> str:
+        """Resolve ``auto`` to the highest-ranked available Gemini Flash model."""
+        cleaned = (requested_model or "auto").strip()
+        if cleaned.lower() != "auto":
+            return cleaned
+
+        candidates = self._discover_available_models()
+        chosen = candidates[0] if candidates else self.FALLBACK_MODELS[0]
+        logger.info("Auto-selected Gemini model: '%s' (from %d candidates).", chosen, len(candidates))
+        return chosen
+
+    def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
+        """Invoke Gemini and automatically fall back if a model returns 404 NOT_FOUND."""
+        fallback_pool = (
+            self._auto_candidates
+            if self._auto_candidates is not None
+            else list(self.FALLBACK_MODELS)
+        )
+        candidates = list(dict.fromkeys([self.model] + fallback_pool))
+        last_exc: Optional[Exception] = None
+
+        for idx, candidate_model in enumerate(candidates):
+            try:
+                response = self.client.models.generate_content(
+                    model=candidate_model,
+                    contents=contents,
+                    config=config,
+                )
+                if candidate_model != self.model:
+                    logger.info("Switched active Gemini model to '%s'.", candidate_model)
+                    self.model = candidate_model
+                return response
+            except Exception as exc:
+                err_str = str(exc)
+                if ("404" in err_str or "NOT_FOUND" in err_str) and idx < len(candidates) - 1:
+                    logger.warning(
+                        "Gemini model '%s' unavailable (404); trying next candidate '%s'.",
+                        candidate_model,
+                        candidates[idx + 1],
+                    )
+                    last_exc = exc
+                    continue
+                raise
+        raise last_exc or RuntimeError("All candidate Gemini models failed.")
 
     def complete_json(
         self,
@@ -86,18 +206,7 @@ class GeminiClient:
         temperature: float = 0.4,
         use_google_search: bool = False,
     ) -> Dict[str, Any]:
-        """Request a structured JSON object from Gemini.
-
-        Args:
-            system_prompt: System instructions defining role and output format.
-            user_prompt: Task-specific user prompt with grounded context.
-            max_tokens: Maximum output tokens.
-            temperature: Sampling temperature.
-            use_google_search: Enables Google Search Grounding for live fact verification.
-
-        Returns:
-            Parsed JSON dictionary from Gemini's response.
-        """
+        """Request a structured JSON object from Gemini."""
         logger.debug(
             "Calling Gemini model=%s (max_tokens=%d, search=%s)",
             self.model,
@@ -121,34 +230,6 @@ class GeminiClient:
         raw_text = response.text or ""
         return extract_json_payload(raw_text)
 
-    def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
-        """Invoke Gemini and automatically fall back if a model returns 404 NOT_FOUND."""
-        candidates = [self.model] + [m for m in self.FALLBACK_MODELS if m != self.model]
-        last_exc: Optional[Exception] = None
-        for idx, candidate_model in enumerate(candidates):
-            try:
-                response = self.client.models.generate_content(
-                    model=candidate_model,
-                    contents=contents,
-                    config=config,
-                )
-                if candidate_model != self.model:
-                    logger.info("Switched active Gemini model to '%s'.", candidate_model)
-                    self.model = candidate_model
-                return response
-            except Exception as exc:
-                err_str = str(exc)
-                if ("404" in err_str or "NOT_FOUND" in err_str) and idx < len(candidates) - 1:
-                    logger.warning(
-                        "Gemini model '%s' unavailable (404); trying fallback '%s'.",
-                        candidate_model,
-                        candidates[idx + 1],
-                    )
-                    last_exc = exc
-                    continue
-                raise
-        raise last_exc or RuntimeError("All candidate Gemini models failed.")
-
     def complete_json_with_image(
         self,
         system_prompt: str,
@@ -157,18 +238,7 @@ class GeminiClient:
         max_tokens: int = 2048,
         temperature: float = 0.3,
     ) -> Dict[str, Any]:
-        """Request a structured JSON critique from Gemini Vision inspecting a rendered PNG.
-
-        Args:
-            system_prompt: System instructions for the visual/content critic.
-            user_prompt: Prompt containing the post copy and evaluation criteria.
-            image_path: Path to the rendered PNG image to inspect visually.
-            max_tokens: Maximum output tokens.
-            temperature: Sampling temperature.
-
-        Returns:
-            Parsed JSON dictionary from Gemini Vision's response.
-        """
+        """Request a structured JSON critique from Gemini Vision inspecting a rendered PNG."""
         img_file = Path(image_path)
         contents: list[Any] = [user_prompt]
         if img_file.exists():
@@ -191,5 +261,4 @@ class GeminiClient:
         return extract_json_payload(raw_text)
 
 
-# Backward-compatible alias during migration
 LLMClient = GeminiClient
