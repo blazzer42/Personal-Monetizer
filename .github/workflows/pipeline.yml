@@ -17,6 +17,11 @@ on:
           - status
           - delete
           - deploy_only
+      account_id:
+        description: "Target account ID (e.g. market_signal_lab, cyber_signal_desk)"
+        required: false
+        default: "market_signal_lab"
+        type: string
       idea_id:
         description: "Target idea_id (for generate, status, or delete)"
         required: false
@@ -45,16 +50,18 @@ on:
           - auto
           - single_post
           - thread
+          - x_article
           - substack_article
       visual_style:
-        description: "Editorial chart theme (auto, stone_paper, night_desk)"
+        description: "Human chart style (auto, datawrapper_clean, analyst_note, ink_paper)"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
-          - stone_paper
-          - night_desk
+          - datawrapper_clean
+          - analyst_note
+          - ink_paper
       max_posts:
         description: "Stop early once this many top ideas are found"
         required: false
@@ -107,11 +114,14 @@ jobs:
 
       - name: Restore durable state & media from gh-pages branch
         run: |
-          mkdir -p data/drafts
+          mkdir -p data/drafts data/accounts
           if git fetch origin gh-pages --depth=1 2>/dev/null; then
             git worktree add _pages_prev origin/gh-pages
             [ -f _pages_prev/pipeline_store.json ] && cp _pages_prev/pipeline_store.json data/pipeline_store.json
             [ -f _pages_prev/history.json ] && cp _pages_prev/history.json data/history.json
+            if [ -d _pages_prev/accounts ]; then
+              cp -R _pages_prev/accounts/. data/accounts/
+            fi
             if [ -d _pages_prev/media ]; then
               cp -R _pages_prev/media/. data/drafts/
             fi
@@ -157,6 +167,7 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: |
           ACTION="${{ github.event.inputs.action || 'hunt' }}"
+          ACCOUNT_ID="${{ github.event.inputs.account_id || 'market_signal_lab' }}"
           IDEA_ID="${{ github.event.inputs.idea_id }}"
           TARGET_STATUS="${{ github.event.inputs.target_status || 'published' }}"
           STAGE="${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}"
@@ -173,6 +184,7 @@ jobs:
 
           python src/cli_actions.py \
             --action "$ACTION" \
+            --account-id "$ACCOUNT_ID" \
             --idea-id "$IDEA_ID" \
             --status "$TARGET_STATUS" \
             --stage "$STAGE" \

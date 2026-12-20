@@ -1147,13 +1147,19 @@
     <!-- Left Navigation Rail -->
     <aside class="rail" aria-label="Navigation principale">
       <div class="rail-top">
-        <button class="account-pill" onclick="openSettings()" title="Configuration de la marque et des sources">
-          <span class="brand-square" aria-hidden="true">MS</span>
-          <div class="account-meta">
-            <div class="account-name" id="brandName">Market Signal Lab</div>
-            <div class="account-sub" id="brandHandle">@MarketSignalLab</div>
-          </div>
-        </button>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <button class="account-pill" onclick="openAccountsDialog()" title="Changer de compte ou configurer un nouveau flux X / Substack">
+            <span class="brand-square" id="brandSquare" aria-hidden="true">MS</span>
+            <div class="account-meta">
+              <div class="account-name" id="brandName">Market Signal Lab</div>
+              <div class="account-sub" id="brandHandle">@MarketSignalLab</div>
+            </div>
+            <span style="color:var(--muted); font-size:11px;">▾</span>
+          </button>
+          <select id="accountQuickSelect" class="select-compact" style="width:100%;" onchange="switchAccount(this.value)" aria-label="Compte actif">
+            <option value="market_signal_lab">Market Signal Lab</option>
+          </select>
+        </div>
 
         <nav class="rail-nav">
           <div class="rail-section-label">Flux éditorial</div>
@@ -1176,6 +1182,10 @@
       </div>
 
       <div class="rail-footer">
+        <button class="nav-btn" onclick="openAccountsDialog()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="nav-label">Comptes &amp; API</span>
+        </button>
         <button class="nav-btn" id="ghAuthRailBtn" onclick="openGhAuth()" style="display:none;">
           <span class="status-dot warn" id="ghDot"></span>
           <span class="nav-label" id="ghRailLabel">GitHub Actions</span>
@@ -1240,6 +1250,95 @@
       <span>Réglages</span>
     </button>
   </nav>
+
+  <!-- Multi-Account Manager & API Connections (<dialog>) -->
+  <dialog id="accountsDialog" class="sheet-dialog" style="width:min(680px, calc(100vw - 24px));" aria-labelledby="accountsTitle">
+    <div class="dialog-head">
+      <h2 id="accountsTitle">Multi-Comptes, Niches &amp; Connexions API</h2>
+      <button class="btn btn-ghost btn-icon" onclick="document.getElementById('accountsDialog').close()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div id="accountsListStrip" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+        <button class="btn btn-sm btn-primary" onclick="startNewAccountForm()">+ Nouveau compte</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="acctName">Nom du compte</label>
+          <input id="acctName" type="text" placeholder="Ex: Cyber Signal Desk" />
+        </div>
+        <div class="field">
+          <label for="acctHandle">Handle X</label>
+          <input id="acctHandle" type="text" placeholder="@CyberSignalDesk" />
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="acctNiche">Niche / Thématique</label>
+          <input id="acctNiche" type="text" placeholder="Ex: Cybersecurity, Zero-Days & AI Security" />
+        </div>
+        <div class="field">
+          <label for="acctLang">Langue des posts publiés</label>
+          <select id="acctLang">
+            <option value="en">Anglais (audience globale)</option>
+            <option value="fr">Français</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="acctStyle">Style de graphique par défaut</label>
+          <select id="acctStyle">
+            <option value="datawrapper_clean">Datawrapper (Blanc épuré)</option>
+            <option value="analyst_note">Analyst Note (Matplotlib / Recherche)</option>
+            <option value="ink_paper">Ink Paper (Minimal Serif)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="acctAccent">Couleur d'accent (hex)</label>
+          <input id="acctAccent" type="text" placeholder="#1D4ED8" />
+        </div>
+        <div class="field">
+          <label for="acctSubstackUrl">URL Substack du compte</label>
+          <input id="acctSubstackUrl" type="text" placeholder="https://moncompte.substack.com" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="acctPillars">Piliers éditoriaux (1 par ligne)</label>
+        <textarea id="acctPillars" rows="3" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:13px;"></textarea>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="acctRss">Flux RSS / Substack (<code>Nom | URL</code>, 1 par ligne)</label>
+          <textarea id="acctRss" rows="3" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:12px;" placeholder="Krebs on Security | https://krebsonsecurity.com/feed/"></textarea>
+        </div>
+        <div class="field">
+          <label for="acctHn">Mots-clés Hacker News (séparés par virgule)</label>
+          <input id="acctHn" type="text" placeholder="ransomware, CVE, zero-day, cybersecurity" />
+          <label for="acctSubs" style="margin-top:8px;">Subreddits (séparés par virgule)</label>
+          <input id="acctSubs" type="text" placeholder="netsec, cybersecurity" />
+        </div>
+      </div>
+
+      <div style="padding:12px; border-radius:10px; background:var(--bg); border:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:12px; font-weight:700; color:var(--ink);">Noms des variables d'environnement / GitHub Secrets (jamais de clés en clair ici)</div>
+        <div class="form-grid">
+          <div class="field"><label for="envXKey">X API Key (nom var)</label><input id="envXKey" type="text" placeholder="CYBER_X_API_KEY" /></div>
+          <div class="field"><label for="envXSecret">X API Secret (nom var)</label><input id="envXSecret" type="text" placeholder="CYBER_X_API_SECRET" /></div>
+          <div class="field"><label for="envXTok">X Access Token (nom var)</label><input id="envXTok" type="text" placeholder="CYBER_X_ACCESS_TOKEN" /></div>
+          <div class="field"><label for="envXTokSec">X Access Secret (nom var)</label><input id="envXTokSec" type="text" placeholder="CYBER_X_ACCESS_TOKEN_SECRET" /></div>
+          <div class="field"><label for="envXBearer">X Bearer Token (nom var)</label><input id="envXBearer" type="text" placeholder="CYBER_X_BEARER_TOKEN" /></div>
+          <div class="field"><label for="envWebhook">Webhook Discord/Telegram (nom var)</label><input id="envWebhook" type="text" placeholder="CYBER_WEBHOOK_URL" /></div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button id="deleteAccountBtn" class="btn btn-sm btn-danger" onclick="deleteEditingAccount()" style="display:none;">Supprimer ce compte</button>
+      <div style="display:flex; gap:8px; margin-left:auto;">
+        <button class="btn btn-sm" onclick="document.getElementById('accountsDialog').close()">Fermer</button>
+        <button class="btn btn-primary btn-sm" onclick="saveAccountForm()">Enregistrer le compte</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Settings Sheet (<dialog>) -->
   <dialog id="settingsDialog" class="sheet-dialog" aria-labelledby="settingsTitle">
@@ -1400,17 +1499,24 @@
     const SOURCES_STORAGE_KEY = 'pm_preferred_sources';
     const THEME_STORAGE_KEY = 'pm_ui_theme';
     const DRAFT_EDITS_KEY = 'pm_local_draft_edits';
+    const ACCOUNT_STORAGE_KEY = 'pm_active_account_id';
 
     let appMode = 'detecting'; // 'api' | 'github_pages'
+    let activeAccountId = lsGetSafe(ACCOUNT_STORAGE_KEY) || 'market_signal_lab';
+    let accountsList = [];
+    let editingAccountId = null;
     let currentView = 'inbox'; // 'inbox' | 'studio' | 'published'
     let inboxFormatFilter = 'all';
     let selectedIdeaId = null; // Active idea in Studio
     let inboxFocusIndex = 0;
     let expandedIdeaIds = new Set();
-    let studioCopyTab = 'tweets'; // 'tweets' | 'substack' | 'bonus'
+    let studioCopyTab = 'tweets'; // 'tweets' | 'x_article' | 'substack' | 'bonus'
     let studioMobileTab = 'copy'; // 'copy' | 'visual' | 'qa'
-    let openQaPanel = null; // 'fact' | 'critic' | 'comments' | null
+    let openQaPanel = 'critic'; // Show 10/10 recommendations by default when opening Studio
     let lastState = null;
+
+    function lsGetSafe(key) { try { return localStorage.getItem(key); } catch { return null; } }
+    function acctQs() { return `?account_id=${encodeURIComponent(activeAccountId)}`; }
     let lastRenderSignature = '';
     let pollTimer = null;
     let timerInterval = null;
@@ -1741,7 +1847,7 @@
 
     async function cancelActiveWork() {
       if (appMode === 'api') {
-        await fetch('/api/hunt/stop', { method: 'POST' });
+        const res = await fetch('/api/hunt/stop' + acctQs(), { method: 'POST' });
         showToast('Arrêt demandé.');
         fetchState(true);
         return;
@@ -1774,6 +1880,7 @@
       }
       const { slug, workflow } = getRepoInfo();
       const url = `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/dispatches`;
+      const payloadInputs = Object.assign({ account_id: activeAccountId }, inputs);
       const res = await fetch(url, {
         method: 'POST',
         headers: {
@@ -1781,7 +1888,7 @@
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ ref: 'main', inputs }),
+        body: JSON.stringify({ ref: 'main', inputs: payloadInputs }),
       });
 
       if (!res.ok) {
@@ -1935,6 +2042,7 @@
       }));
       const rt = data.runtime || {};
       return JSON.stringify({
+        acct: activeAccountId,
         view: currentView,
         filter: inboxFormatFilter,
         sel: selectedIdeaId,
@@ -1953,10 +2061,12 @@
         let data = null;
         if (appMode === 'detecting' || appMode === 'api') {
           try {
-            const res = await fetch('/api/state', { cache: 'no-store' });
+            const res = await fetch('/api/state' + acctQs(), { cache: 'no-store' });
             if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
               data = await res.json();
               appMode = 'api';
+              if (Array.isArray(data.accounts)) accountsList = data.accounts;
+              if (data.account_id) activeAccountId = data.account_id;
             }
           } catch {}
         }
@@ -1965,9 +2075,18 @@
           appMode = 'github_pages';
           const res = await fetch(`./state.json?t=${Date.now()}`, { cache: 'no-store' });
           if (res.ok) {
-            data = await res.json();
+            const raw = await res.json();
+            if (Array.isArray(raw.accounts)) accountsList = raw.accounts;
+            if (raw.accounts_state && raw.accounts_state[activeAccountId]) {
+              data = Object.assign({}, raw.accounts_state[activeAccountId], { accounts: raw.accounts || [] });
+            } else {
+              data = raw;
+              if (raw.account_id) activeAccountId = raw.account_id;
+            }
           } else {
             data = {
+              account_id: activeAccountId,
+              accounts: accountsList,
               config: { enabled: false, interval_minutes: 180, target_ideas: 2, min_quality_score: 10, freshness_days: 3, monetization_stage: 'growth', preferred_sources: ['substack', 'hackernews', 'reddit', 'last30days'] },
               ideas: [],
               activity_log: [{ timestamp: new Date().toISOString(), level: 'info', message: 'Workflow Studio prêt. Lancez une chasse aux idées.' }],
@@ -2012,8 +2131,25 @@
       const rt = data.runtime || {};
       const brand = rt.brand || {};
 
-      if (brand.name) document.getElementById('brandName').textContent = brand.name;
+      if (brand.name) {
+        document.getElementById('brandName').textContent = brand.name;
+        const initials = brand.name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'MS';
+        const sq = document.getElementById('brandSquare');
+        if (sq) {
+          sq.textContent = initials;
+          if (brand.accent_color) sq.style.background = brand.accent_color;
+        }
+      }
       if (brand.handle) document.getElementById('brandHandle').textContent = brand.handle;
+
+      const quickSel = document.getElementById('accountQuickSelect');
+      if (quickSel && Array.isArray(accountsList) && accountsList.length) {
+        const optsHtml = accountsList.map(a =>
+          `<option value="${esc(a.account_id)}" ${a.account_id === activeAccountId ? 'selected' : ''}>${esc(a.name)} (${esc(a.handle)})</option>`
+        ).join('');
+        if (quickSel.innerHTML !== optsHtml) quickSel.innerHTML = optsHtml;
+        quickSel.value = activeAccountId;
+      }
 
       // Mode & Settings visibility
       const modeTag = document.getElementById('modeTag');
@@ -2168,7 +2304,8 @@
 
     function formatLabel(fmt) {
       const norm = fmt === 'article' ? 'substack_article' : (fmt || 'thread');
-      if (norm === 'single_post') return '1 Post X';
+      if (norm === 'single_post') return '1 Post X simple';
+      if (norm === 'x_article') return 'Article X (long)';
       if (norm === 'substack_article') return 'Article Substack';
       return 'Thread X';
     }
@@ -2218,8 +2355,9 @@
         <div class="inbox-toolbar">
           <div class="segmented" role="tablist" aria-label="Filtrer par format">
             <button class="seg-btn ${inboxFormatFilter === 'all' ? 'active' : ''}" onclick="setInboxFilter('all')">Tous</button>
-            <button class="seg-btn ${inboxFormatFilter === 'single_post' ? 'active' : ''}" onclick="setInboxFilter('single_post')">1 Post X</button>
+            <button class="seg-btn ${inboxFormatFilter === 'single_post' ? 'active' : ''}" onclick="setInboxFilter('single_post')">Post simple</button>
             <button class="seg-btn ${inboxFormatFilter === 'thread' ? 'active' : ''}" onclick="setInboxFilter('thread')">Thread X</button>
+            <button class="seg-btn ${inboxFormatFilter === 'x_article' ? 'active' : ''}" onclick="setInboxFilter('x_article')">Article X</button>
             <button class="seg-btn ${inboxFormatFilter === 'substack_article' ? 'active' : ''}" onclick="setInboxFilter('substack_article')">Substack</button>
           </div>
           <span style="font-size:12px; color:var(--muted);">Raccourcis : <span class="kbd-hint">J</span>/<span class="kbd-hint">K</span> naviguer · <span class="kbd-hint">G</span> générer</span>
@@ -2290,14 +2428,16 @@
               </button>
               <div class="gen-controls">
                 <select id="fmt_${esc(item.idea_id)}" class="select-compact" aria-label="Format de contenu">
-                  <option value="single_post" ${recFmt === 'single_post' ? 'selected' : ''}>1 Post X${recFmt === 'single_post' ? ' ★' : ''}</option>
+                  <option value="single_post" ${recFmt === 'single_post' ? 'selected' : ''}>Post X simple${recFmt === 'single_post' ? ' ★' : ''}</option>
                   <option value="thread" ${recFmt === 'thread' ? 'selected' : ''}>Thread X${recFmt === 'thread' ? ' ★' : ''}</option>
+                  <option value="x_article" ${recFmt === 'x_article' ? 'selected' : ''}>Article X (détaillé)${recFmt === 'x_article' ? ' ★' : ''}</option>
                   <option value="substack_article" ${recFmt === 'substack_article' ? 'selected' : ''}>Article Substack${recFmt === 'substack_article' ? ' ★' : ''}</option>
                 </select>
                 <select id="style_${esc(item.idea_id)}" class="select-compact" aria-label="Style de graphique">
-                  <option value="auto" selected>Thème Auto</option>
-                  <option value="stone_paper">Stone Paper (Clair)</option>
-                  <option value="night_desk">Night Desk (Sombre)</option>
+                  <option value="auto" selected>Style Auto</option>
+                  <option value="datawrapper_clean">Datawrapper (Blanc)</option>
+                  <option value="analyst_note">Analyst Note (Matplotlib)</option>
+                  <option value="ink_paper">Ink Paper (Minimal Serif)</option>
                 </select>
                 <button class="btn btn-primary btn-sm" ${isGen ? 'disabled' : ''} onclick="generateIdea('${esc(item.idea_id)}')">
                   ${isGen ? '<span class="spinner"></span> Génération...' : 'Générer'}
@@ -2329,6 +2469,7 @@
       const local = unsavedDraftEdits[item.idea_id];
       return {
         tweets: (local && Array.isArray(local.tweets)) ? local.tweets : (d.tweets || []),
+        x_article: (local && local.x_article_markdown !== undefined) ? local.x_article_markdown : (d.x_article_markdown || ''),
         substack: (local && local.substack_article_markdown !== undefined) ? local.substack_article_markdown : (d.substack_article_markdown || ''),
         bonus: (local && local.subscriber_only_bonus !== undefined) ? local.subscriber_only_bonus : (d.subscriber_only_bonus || ''),
         isDirty: !!local,
@@ -2352,7 +2493,7 @@
       const copy = getEffectiveDraftCopy(item);
       const generatingSet = new Set((data.runtime && data.runtime.generating_ids) || []);
       const isRegen = generatingSet.has(item.idea_id);
-      const curTheme = (d.visual && d.visual.chart_spec && d.visual.chart_spec.theme) || 'stone_paper';
+      const curTheme = (d.visual && d.visual.chart_spec && d.visual.chart_spec.theme) || 'datawrapper_clean';
       const isTall = d.visual && d.visual.chart_spec && d.visual.chart_spec.aspect_ratio === '4:5';
       const stableImgUrl = item.media_url
         ? (item.media_url.startsWith('data:') ? item.media_url : `${item.media_url}?v=${encodeURIComponent(d.draft_id)}_${d.revision_count || 0}`)
@@ -2407,6 +2548,18 @@
             }).join('')}
           </div>
         `;
+      } else if (studioCopyTab === 'x_article') {
+        editorBody = copy.x_article
+          ? `<div class="tweet-editor-card">
+               <div class="tweet-editor-head">
+                 <span>Article X (Markdown prêt pour X Articles)</span>
+                 <button class="btn btn-sm btn-ghost" onclick="copyXArticle('${esc(item.idea_id)}')">Copier l'article</button>
+               </div>
+               <textarea class="copy-textarea long-editor" oninput="onLongCopyInput(this, '${esc(item.idea_id)}', 'x_article_markdown')">${esc(copy.x_article)}</textarea>
+             </div>`
+          : `<div class="empty-state" style="padding:28px 16px;">
+               <p>Aucun Article X généré pour ce brouillon. Sélectionnez <strong>Article X (détaillé)</strong> à droite puis cliquez sur <strong>Régénérer</strong>.</p>
+             </div>`;
       } else if (studioCopyTab === 'substack') {
         editorBody = copy.substack
           ? `<div class="tweet-editor-card">
@@ -2447,11 +2600,18 @@
           ${(fc.corrections_applied || []).length ? `<div style="margin-top:6px; color:var(--amber);">Corrections : ${esc(fc.corrections_applied.join(' · '))}</div>` : ''}
         `;
       } else if (openQaPanel === 'critic' && cr) {
+        const prog = (cr.score_history && cr.score_history.length > 1)
+          ? `<span class="pill score-high tabular" style="margin-left:6px;">${cr.score_history.map(s => s.toFixed(1)).join(' → ')}/10</span>`
+          : '';
+        const recsHtml = (cr.recommendations && cr.recommendations.length)
+          ? `<ul class="facts-ul" style="margin-top:8px;">${cr.recommendations.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`
+          : '';
         qaDetailHtml = `
-          <strong>Content Creator Critic (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong>
-          <div style="margin-top:4px;">Voix humaine <strong>${cr.human_voice_score}/10</strong> · Scroll-stop visuel <strong>${cr.scroll_stop_visual_score}/10</strong> · Engagement <strong>${cr.engagement_potential_score}/10</strong> · Clarté <strong>${cr.clarity_and_story_score}/10</strong></div>
+          <div><strong>Agent Qualité &amp; Recommandations (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong>${prog}</div>
+          <div style="margin-top:4px;">Voix humaine <strong>${cr.human_voice_score}/10</strong> · Authenticité graphique <strong>${cr.chart_authenticity_score || cr.scroll_stop_visual_score}/10</strong> · Visuel <strong>${cr.scroll_stop_visual_score}/10</strong> · Engagement <strong>${cr.engagement_potential_score}/10</strong></div>
           ${cr.summary ? `<div style="margin-top:6px;">${esc(cr.summary)}</div>` : ''}
-          ${(cr.ai_tells_detected || []).length ? `<div style="margin-top:6px; color:var(--amber);">AI tells détectés : ${esc(cr.ai_tells_detected.join(' · '))}</div>` : ''}
+          ${recsHtml}
+          ${(cr.ai_tells_detected || []).length ? `<div style="margin-top:6px; color:var(--amber);">Tics IA détectés : ${esc(cr.ai_tells_detected.join(' · '))}</div>` : ''}
         `;
       } else if (openQaPanel === 'comments') {
         qaDetailHtml = `<strong>${d.source_comments_used || 0} commentaire(s) communautaire(s)</strong> extraits des discussions sources (HN / Reddit / Substack) et intégrés pour anticiper les objections des lecteurs.`;
@@ -2469,6 +2629,7 @@
             <div class="studio-pane-head">
               <div class="segmented" role="tablist">
                 <button class="seg-btn ${studioCopyTab === 'tweets' ? 'active' : ''}" onclick="setStudioCopyTab('tweets')">X (${copy.tweets.length})</button>
+                <button class="seg-btn ${studioCopyTab === 'x_article' ? 'active' : ''}" onclick="setStudioCopyTab('x_article')">Article X${copy.x_article ? ' ●' : ''}</button>
                 <button class="seg-btn ${studioCopyTab === 'substack' ? 'active' : ''}" onclick="setStudioCopyTab('substack')">Substack${copy.substack ? ' ●' : ''}</button>
                 <button class="seg-btn ${studioCopyTab === 'bonus' ? 'active' : ''}" onclick="setStudioCopyTab('bonus')">Bonus${copy.bonus ? ' ●' : ''}</button>
               </div>
@@ -2506,14 +2667,16 @@
               <div class="visual-controls-row">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <select id="fmt_${esc(item.idea_id)}" class="select-compact" aria-label="Format">
-                    <option value="single_post" ${d.format_type === 'single_post' ? 'selected' : ''}>1 Post X</option>
+                    <option value="single_post" ${d.format_type === 'single_post' ? 'selected' : ''}>Post X simple</option>
                     <option value="thread" ${d.format_type === 'thread' ? 'selected' : ''}>Thread X</option>
+                    <option value="x_article" ${d.format_type === 'x_article' ? 'selected' : ''}>Article X (détaillé)</option>
                     <option value="substack_article" ${(d.format_type === 'substack_article' || d.format_type === 'article') ? 'selected' : ''}>Article Substack</option>
                   </select>
-                  <select id="style_${esc(item.idea_id)}" class="select-compact" aria-label="Thème graphique">
-                    <option value="auto">Thème Auto</option>
-                    <option value="stone_paper" ${curTheme === 'stone_paper' ? 'selected' : ''}>Stone Paper</option>
-                    <option value="night_desk" ${curTheme === 'night_desk' ? 'selected' : ''}>Night Desk</option>
+                  <select id="style_${esc(item.idea_id)}" class="select-compact" aria-label="Style graphique">
+                    <option value="auto">Style Auto</option>
+                    <option value="datawrapper_clean" ${curTheme === 'datawrapper_clean' ? 'selected' : ''}>Datawrapper (Blanc)</option>
+                    <option value="analyst_note" ${curTheme === 'analyst_note' ? 'selected' : ''}>Analyst Note</option>
+                    <option value="ink_paper" ${curTheme === 'ink_paper' ? 'selected' : ''}>Ink Paper</option>
                   </select>
                   <button class="btn btn-sm" ${isRegen ? 'disabled' : ''} onclick="generateIdea('${esc(item.idea_id)}')">
                     ${isRegen ? '<span class="spinner"></span> Régénération...' : 'Régénérer'}
@@ -2641,6 +2804,7 @@
       if (!unsavedDraftEdits[ideaId]) {
         unsavedDraftEdits[ideaId] = {
           tweets: [...(item.draft.tweets || [])],
+          x_article_markdown: item.draft.x_article_markdown || '',
           substack_article_markdown: item.draft.substack_article_markdown || '',
           subscriber_only_bonus: item.draft.subscriber_only_bonus || '',
         };
@@ -2666,6 +2830,7 @@
       if (!unsavedDraftEdits[ideaId]) {
         unsavedDraftEdits[ideaId] = {
           tweets: [...(item.draft.tweets || [])],
+          x_article_markdown: item.draft.x_article_markdown || '',
           substack_article_markdown: item.draft.substack_article_markdown || '',
           subscriber_only_bonus: item.draft.subscriber_only_bonus || '',
         };
@@ -2682,7 +2847,7 @@
       const edits = unsavedDraftEdits[ideaId];
       if (!edits) return;
       if (appMode === 'api') {
-        const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/draft`, {
+        const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/draft` + acctQs(), {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(edits),
@@ -2713,6 +2878,12 @@
       if (!item || !item.draft) return;
       const copy = getEffectiveDraftCopy(item);
       copyText(copy.tweets.join('\n\n---\n\n'), `${copy.tweets.length} tweet(s) copiés`);
+    }
+
+    function copyXArticle(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      copyText(getEffectiveDraftCopy(item).x_article, 'Article X copié');
     }
 
     function copySubstack(ideaId) {
@@ -2747,7 +2918,7 @@
         monetization_stage: document.getElementById('stageSelect').value,
         preferred_sources: sources,
       };
-      await fetch('/api/config', {
+      await fetch('/api/config' + acctQs(), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -2775,10 +2946,11 @@
         return;
       }
 
-      const res = await fetch('/api/hunt', {
+      const res = await fetch('/api/hunt' + acctQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          account_id: activeAccountId,
           target_ideas: Number(target),
           min_quality_score: Number(minScore),
           freshness_days: Number(freshness),
@@ -2817,10 +2989,11 @@
       }
 
       const isDry = !(lastState && lastState.runtime && lastState.runtime.gemini_configured);
-      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/generate`, {
+      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/generate` + acctQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          account_id: activeAccountId,
           monetization_stage: stage,
           content_format: contentFormat === 'auto' ? null : contentFormat,
           visual_style: visualStyle,
@@ -2842,7 +3015,7 @@
         await dispatchGitHubWorkflow({ action: 'status', idea_id: ideaId, target_status: status });
         return;
       }
-      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status`, {
+      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status` + acctQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -2853,7 +3026,7 @@
     }
 
     async function publishToX(ideaId) {
-      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-x`, { method: 'POST' });
+      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-x` + acctQs(), { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showToast(data.detail || 'Échec de publication sur X.', { type: 'error' });
@@ -2876,7 +3049,7 @@
         if (appMode === 'github_pages') {
           await dispatchGitHubWorkflow({ action: 'delete', idea_id: ideaId });
         } else {
-          await fetch(`/api/ideas/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
+          await fetch(`/api/ideas/${encodeURIComponent(ideaId)}` + acctQs(), { method: 'DELETE' });
           fetchState(true);
         }
       }, 5000);
@@ -2900,6 +3073,171 @@
     /* =========================================================================
        Modals, Drawer, Lightbox & Command Palette (⌘K)
        ========================================================================= */
+    /* =========================================================================
+       Multi-Account Switcher & Account Manager Dialog
+       ========================================================================= */
+    function switchAccount(accountId) {
+      if (!accountId || accountId === activeAccountId) return;
+      activeAccountId = accountId;
+      lsSet(ACCOUNT_STORAGE_KEY, accountId);
+      selectedIdeaId = null;
+      expandedIdeaIds.clear();
+      hiddenIdeaIds.clear();
+      lastRenderSignature = '';
+      fetchState(true);
+      const acct = accountsList.find(a => a.account_id === accountId);
+      if (acct) showToast(`Compte actif : ${acct.name} (${acct.handle})`);
+    }
+
+    function openAccountsDialog() {
+      renderAccountsListStrip();
+      const cur = accountsList.find(a => a.account_id === activeAccountId) || accountsList[0];
+      if (cur) loadAccountIntoForm(cur);
+      else startNewAccountForm();
+      document.getElementById('accountsDialog').showModal();
+    }
+
+    function renderAccountsListStrip() {
+      const strip = document.getElementById('accountsListStrip');
+      if (!strip) return;
+      strip.innerHTML = accountsList.map(a => {
+        const st = a.credentials_status || {};
+        const xDot = st.x_publish_configured ? '✓ X' : 'X';
+        return `<button class="btn btn-sm ${a.account_id === editingAccountId ? 'btn-primary' : ''}" onclick="selectAccountToEdit('${esc(a.account_id)}')">
+          <span style="display:inline-block; width:8px; height:8px; border-radius:2px; background:${esc(a.accent_color || '#1D4ED8')};"></span>
+          ${esc(a.name)} · <span style="opacity:0.75;">${xDot}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function selectAccountToEdit(accountId) {
+      const acct = accountsList.find(a => a.account_id === accountId);
+      if (acct) { loadAccountIntoForm(acct); renderAccountsListStrip(); }
+    }
+
+    function loadAccountIntoForm(a) {
+      editingAccountId = a.account_id;
+      document.getElementById('acctName').value = a.name || '';
+      document.getElementById('acctHandle').value = a.handle || '';
+      document.getElementById('acctNiche').value = a.niche || '';
+      document.getElementById('acctLang').value = a.language || 'en';
+      document.getElementById('acctStyle').value = a.default_visual_style || 'datawrapper_clean';
+      document.getElementById('acctAccent').value = a.accent_color || '#1D4ED8';
+      document.getElementById('acctSubstackUrl').value = (a.credentials && a.credentials.substack_publication_url) || '';
+      document.getElementById('acctPillars').value = (a.editorial_pillars || []).join('\n');
+      const rssLines = ((a.sources && a.sources.substacks) || []).map(s => `${s.name} | ${s.url}`);
+      document.getElementById('acctRss').value = rssLines.join('\n');
+      document.getElementById('acctHn').value = ((a.sources && a.sources.hackernews_queries) || []).join(', ');
+      document.getElementById('acctSubs').value = ((a.sources && a.sources.subreddits) || []).map(s => s.name).join(', ');
+      const c = a.credentials || {};
+      document.getElementById('envXKey').value = c.x_api_key_env || 'X_API_KEY';
+      document.getElementById('envXSecret').value = c.x_api_secret_env || 'X_API_SECRET';
+      document.getElementById('envXTok').value = c.x_access_token_env || 'X_ACCESS_TOKEN';
+      document.getElementById('envXTokSec').value = c.x_access_token_secret_env || 'X_ACCESS_TOKEN_SECRET';
+      document.getElementById('envXBearer').value = c.x_bearer_token_env || 'X_BEARER_TOKEN';
+      document.getElementById('envWebhook').value = c.webhook_url_env || 'WEBHOOK_URL';
+      document.getElementById('deleteAccountBtn').style.display = a.account_id === 'market_signal_lab' ? 'none' : 'inline-flex';
+      renderAccountsListStrip();
+    }
+
+    function startNewAccountForm() {
+      editingAccountId = '';
+      document.getElementById('acctName').value = '';
+      document.getElementById('acctHandle').value = '@';
+      document.getElementById('acctNiche').value = '';
+      document.getElementById('acctLang').value = 'en';
+      document.getElementById('acctStyle').value = 'datawrapper_clean';
+      document.getElementById('acctAccent').value = '#0F766E';
+      document.getElementById('acctSubstackUrl').value = '';
+      document.getElementById('acctPillars').value = '';
+      document.getElementById('acctRss').value = '';
+      document.getElementById('acctHn').value = '';
+      document.getElementById('acctSubs').value = '';
+      document.getElementById('envXKey').value = 'ACCT2_X_API_KEY';
+      document.getElementById('envXSecret').value = 'ACCT2_X_API_SECRET';
+      document.getElementById('envXTok').value = 'ACCT2_X_ACCESS_TOKEN';
+      document.getElementById('envXTokSec').value = 'ACCT2_X_ACCESS_TOKEN_SECRET';
+      document.getElementById('envXBearer').value = 'ACCT2_X_BEARER_TOKEN';
+      document.getElementById('envWebhook').value = 'ACCT2_WEBHOOK_URL';
+      document.getElementById('deleteAccountBtn').style.display = 'none';
+      renderAccountsListStrip();
+      document.getElementById('acctName').focus();
+    }
+
+    async function saveAccountForm() {
+      const name = document.getElementById('acctName').value.trim();
+      if (!name) { showToast('Indiquez un nom de compte.', { type: 'error' }); return; }
+      const slug = editingAccountId || name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const rssList = document.getElementById('acctRss').value.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+        const parts = line.split('|').map(p => p.trim());
+        return parts.length >= 2 ? { name: parts[0], url: parts[1], category: slug } : { name: parts[0], url: parts[0], category: slug };
+      });
+      const hnList = document.getElementById('acctHn').value.split(',').map(s => s.trim()).filter(Boolean);
+      const subList = document.getElementById('acctSubs').value.split(',').map(s => s.trim()).filter(Boolean).map(n => ({ name: n, limit: 10, category: slug }));
+      const pillars = document.getElementById('acctPillars').value.split('\n').map(s => s.trim()).filter(Boolean);
+
+      const profile = {
+        account_id: slug,
+        name,
+        handle: document.getElementById('acctHandle').value.trim() || `@${slug}`,
+        niche: document.getElementById('acctNiche').value.trim() || name,
+        language: document.getElementById('acctLang').value || 'en',
+        accent_color: document.getElementById('acctAccent').value.trim() || '#1D4ED8',
+        default_visual_style: document.getElementById('acctStyle').value || 'datawrapper_clean',
+        editorial_pillars: pillars,
+        sources: {
+          preferred_sources: ['substack', 'hackernews', 'reddit'],
+          substacks: rssList,
+          hackernews_queries: hnList,
+          subreddits: subList,
+          last30days_queries: [],
+        },
+        credentials: {
+          x_api_key_env: document.getElementById('envXKey').value.trim(),
+          x_api_secret_env: document.getElementById('envXSecret').value.trim(),
+          x_access_token_env: document.getElementById('envXTok').value.trim(),
+          x_access_token_secret_env: document.getElementById('envXTokSec').value.trim(),
+          x_bearer_token_env: document.getElementById('envXBearer').value.trim(),
+          substack_publication_url: document.getElementById('acctSubstackUrl').value.trim(),
+          webhook_url_env: document.getElementById('envWebhook').value.trim(),
+        },
+      };
+
+      if (appMode !== 'api') {
+        await copyText(JSON.stringify(profile, null, 2), 'Config JSON du compte copiée (ajoutez-la dans config/accounts.json puis push).');
+        return;
+      }
+
+      const method = editingAccountId ? 'PUT' : 'POST';
+      const url = editingAccountId ? `/api/accounts/${encodeURIComponent(editingAccountId)}` : '/api/accounts';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+      if (!res.ok) { showToast('Impossible de sauvegarder ce compte.', { type: 'error' }); return; }
+      const saved = await res.json();
+      accountsList = saved.accounts || accountsList;
+      activeAccountId = saved.account.account_id;
+      lsSet(ACCOUNT_STORAGE_KEY, activeAccountId);
+      document.getElementById('accountsDialog').close();
+      showToast(`Compte '${name}' enregistré et activé ✓`);
+      fetchState(true);
+    }
+
+    async function deleteEditingAccount() {
+      if (!editingAccountId || editingAccountId === 'market_signal_lab' || appMode !== 'api') return;
+      const res = await fetch(`/api/accounts/${encodeURIComponent(editingAccountId)}`, { method: 'DELETE' });
+      if (!res.ok) { showToast('Suppression impossible.', { type: 'error' }); return; }
+      const data = await res.json();
+      accountsList = data.accounts || [];
+      activeAccountId = 'market_signal_lab';
+      lsSet(ACCOUNT_STORAGE_KEY, activeAccountId);
+      document.getElementById('accountsDialog').close();
+      showToast('Compte supprimé.');
+      fetchState(true);
+    }
+
     function openSettings() { document.getElementById('settingsDialog').showModal(); }
     function openGhAuth() {
       updateGhTokenUI();

@@ -28,16 +28,12 @@ def load_reddit_sources() -> List[Dict[str, Any]]:
     return load_sources_config().get("subreddits", [])
 
 
-def scrape_reddit(lookback_days: int = 14) -> List[RawPost]:
-    """Scrape configured Reddit subreddits via RSS feeds.
-
-    Args:
-        lookback_days: Number of days in the past to retain posts from.
-
-    Returns:
-        List of ``RawPost`` objects collected across all configured subreddits.
-    """
-    sources = load_reddit_sources()
+def scrape_reddit(
+    lookback_days: int = 14,
+    subreddits_override: List[Dict[str, Any]] | None = None,
+) -> List[RawPost]:
+    """Scrape configured Reddit subreddits via RSS feeds."""
+    sources = subreddits_override if subreddits_override else load_reddit_sources()
     posts: List[RawPost] = []
     cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
 

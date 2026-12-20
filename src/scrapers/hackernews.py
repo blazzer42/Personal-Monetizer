@@ -87,9 +87,13 @@ def _query_algolia_hn(query: str, cutoff_epoch: int, min_points: int = 10) -> Li
     return posts
 
 
-def scrape_hackernews(lookback_days: int = 3, min_points: int = 10) -> List[RawPost]:
-    """Scrape fresh high-engagement finance/markets Hacker News stories in parallel (< 0.5s)."""
-    queries = load_hn_queries()
+def scrape_hackernews(
+    lookback_days: int = 3,
+    min_points: int = 10,
+    queries_override: List[str] | None = None,
+) -> List[RawPost]:
+    """Scrape fresh high-engagement Hacker News stories in parallel (< 0.5s)."""
+    queries = queries_override if queries_override else load_hn_queries()
     cutoff_epoch = int(time.time()) - max(1, lookback_days) * 86400
 
     all_hits: List[RawPost] = []

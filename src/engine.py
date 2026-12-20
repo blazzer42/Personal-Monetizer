@@ -26,6 +26,7 @@ from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
 from src.scrapers.x_scraper import scrape_x
+from src.utils.accounts import AccountProfile
 from src.utils.config import MonetizationStage, Settings
 from src.utils.db import load_history, save_history
 from src.utils.logger import get_logger
@@ -52,31 +53,47 @@ def scrape_fresh_posts_parallel(
     freshness_days: int = 3,
     enable_last30days: bool = True,
     preferred_sources: Optional[List[str]] = None,
+    account: Optional[AccountProfile] = None,
     on_progress: Optional[ProgressCallback] = None,
 ) -> List[RawPost]:
-    """Run ONLY the user-selected scrapers concurrently and sort newest-first."""
+    """Run ONLY the user-selected scrapers concurrently (using per-account sources when set)."""
     def emit(msg: str) -> None:
         logger.info(msg)
         if on_progress:
             on_progress(msg)
 
     active = normalize_sources(preferred_sources)
-    emit(f"Scraping selected sources in parallel ({', '.join(active)} | window: {freshness_days}d)...")
+    src_cfg = account.sources if account else None
+    emit(
+        f"Scraping selected sources in parallel ({', '.join(active)} | window: {freshness_days}d"
+        f"{f' | account: {account.name}' if account else ''})..."
+    )
 
     tasks: Dict[str, Callable[[], List[RawPost]]] = {}
     if "substack" in active:
-        tasks["Substack"] = lambda: scrape_substack(lookback_days=freshness_days)
+        feeds = src_cfg.substacks if (src_cfg and src_cfg.substacks) else None
+        tasks["Substack"] = lambda feeds=feeds: scrape_substack(
+            lookback_days=freshness_days,
+            sources_override=feeds,
+        )
     if "hackernews" in active:
-        tasks["HackerNews"] = lambda: scrape_hackernews(lookback_days=freshness_days)
+        hn_q = src_cfg.hackernews_queries if (src_cfg and src_cfg.hackernews_queries) else None
+        tasks["HackerNews"] = lambda hn_q=hn_q: scrape_hackernews(
+            lookback_days=freshness_days,
+            queries_override=hn_q,
+        )
     if "reddit" in active:
-        tasks["Reddit"] = lambda: scrape_reddit(lookback_days=freshness_days)
+        subs = src_cfg.subreddits if (src_cfg and src_cfg.subreddits) else None
+        tasks["Reddit"] = lambda subs=subs: scrape_reddit(
+            lookback_days=freshness_days,
+            subreddits_override=subs,
+        )
     if "x" in active:
         tasks["X"] = lambda: scrape_x(
             bearer_token=settings.x_bearer_token,
             lookback_days=freshness_days,
         )
     if "last30days" in active and enable_last30days and settings.enable_last30days:
-        # Target fast keyless sources + any user-checked social sources for max speed
         l30_targets = ["polymarket", "fxmacrodata"]
         if "hackernews" in active:
             l30_targets.append("hackernews")
@@ -121,6 +138,7 @@ def hunt_ideas(
     freshness_days: int = 3,
     enable_last30days: bool = True,
     preferred_sources: Optional[List[str]] = None,
+    account: Optional[AccountProfile] = None,
     dry_run: bool = False,
     demo_posts: Optional[List[RawPost]] = None,
     cancel_event: Optional[threading.Event] = None,
@@ -146,6 +164,7 @@ def hunt_ideas(
             freshness_days=freshness_days,
             enable_last30days=enable_last30days,
             preferred_sources=active_sources,
+            account=account,
             on_progress=emit,
         )
 
@@ -182,6 +201,7 @@ def hunt_ideas(
             freshness_days=14,
             enable_last30days=False,
             preferred_sources=active_sources,
+            account=account,
             on_progress=emit,
         )
         for post in wider:
@@ -208,6 +228,8 @@ def hunt_ideas(
         min_quality_score=min_quality_score,
         preferred_sources=active_sources,
         recent_titles=recent_titles,
+        account_niche=account.niche if account else None,
+        editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
         llm_client=shared_llm,
         dry_run=dry_run,
         cancel_event=cancel_event,
@@ -227,6 +249,7 @@ def generate_content_for_idea(
     stage_override: Optional[MonetizationStage] = None,
     format_override: Optional[ContentFormat] = None,
     visual_style: VisualStyle | str = "auto",
+    account: Optional[AccountProfile] = None,
     dry_run: bool = False,
     skip_render: bool = False,
     on_progress: Optional[ProgressCallback] = None,
@@ -291,6 +314,7 @@ def generate_content_for_idea(
             draft_id_override=idea.idea_id,
             format_override=format_override,
             visual_style=visual_style,
+            account_context=account.model_dump() if account else None,
         )
 
         # Export standalone JSON/MD/HTML alongside the PNG

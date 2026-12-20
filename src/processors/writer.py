@@ -1,8 +1,10 @@
-"""Human-voice storytelling writer powered by Gemini + surgically loaded GitHub skills.
+"""Human-voice storytelling writer powered by Gemini + surgically loaded open-source skills.
 
-Uses format-specific blueprints (``single_post``, ``thread``, ``substack_article``),
-section-extracted rules from ``blader/humanizer``, ``coreyhaines31/marketingskills``, and
-``copywriting/references/ai-tells.md``, plus steelman integration of real source comments.
+Adapts depth strictly to format:
+- ``single_post``: Ultra-simple, conversational X post (2-3 plain sentences, <= 240 chars).
+- ``thread``: Crisp 4-6 tweet X thread.
+- ``x_article``: Detailed long-form native X Article (Markdown) + 1 crisp promo tweet.
+- ``substack_article``: In-depth Substack newsletter issue with paywall + 2 X teaser tweets.
 """
 
 from __future__ import annotations
@@ -22,35 +24,49 @@ logger = get_logger(__name__)
 
 
 def _format_blueprint(effective_format: ContentFormat) -> str:
-    """Return ONLY the targeted format blueprint so Gemini never mixes styles or wastes tokens."""
+    """Return ONLY the targeted format blueprint so simple X posts stay simple and articles go deep."""
     if effective_format == "single_post":
-        return """FORMAT BLUEPRINT — SINGLE X POST ("single_post"):
-- Output EXACTLY 1 self-contained tweet in `tweets` (STRICTLY <= 275 chars) paired with our Apache ECharts graphic.
-- Frame the chart so the reader taps to enlarge it (Photo Expand) and forwards it in DMs. Do NOT narrate every bar on the chart.
-- Structure (2–3 sentences max):
-  1. First 8 words: concrete claim, divergence, or verified figure. First 10 words: exact ticker, country, or asset.
-  2. One sharp sentence explaining the overlooked economic mechanism or nuance.
-  3. End cleanly on the tension or implication (NO "Thoughts?" / "Agree?" bait).
-- Zero em-dashes (—), zero emojis, zero hashtags mid-sentence."""
+        return """FORMAT BLUEPRINT — SIMPLE X POST ("single_post"):
+- Output EXACTLY 1 ultra-simple, plain-spoken tweet in `tweets` (TARGET <= 230 chars, HARD MAX 270 chars).
+- Keep it genuinely SIMPLE: write like a sharp friend pointing at a chart across the desk.
+- Structure (2–3 short sentences MAX):
+  1. First 8 words: the concrete fact, divergence, or number (name the company/country/tech clearly).
+  2. One plain sentence explaining why it matters or what most people miss.
+  3. Stop cleanly. Do NOT lecture, do NOT add "Thoughts?"/"Agree?", do NOT summarize every bar on the chart.
+- ZERO em-dashes (—), ZERO emojis, ZERO hashtags, ZERO jargon."""
+
+    if effective_format == "x_article":
+        return """FORMAT BLUEPRINT — DETAILED X ARTICLE ("x_article"):
+1. `x_article_markdown` (700–1,050 words, clean Markdown formatted for X Articles per `x-article-publisher` skill):
+   - Start with `# Sharp, Specific Title` (<= 75 chars).
+   - Go deep: unpack the real underlying mechanism, concrete numbers, 2nd-order consequences, and real community counter-arguments.
+   - Use 3–4 concrete H2 headings (`## ...`) that state a claim (never generic "Introduction" or "Conclusion").
+   - Use `---` dividers sparingly; NO raw Markdown pipe tables (X Articles mangles pasted Markdown tables — describe comparisons cleanly in tight prose or bullet points).
+   - Include one `[Chart: <1-line description>]` placeholder where the rendered PNG belongs.
+   - End with a specific, non-generic closing insight or question for practitioners.
+2. `tweets` (EXACTLY 1 crisp, simple X promo post <= 240 chars, ZERO em-dashes):
+   - Standalone hook with the sharpest verified number so the post earns bookmarks even before readers open the X Article."""
 
     if effective_format in {"substack_article", "article"}:
-        return """FORMAT BLUEPRINT — DEEP ANALYTICAL SUBSTACK ESSAY ("substack_article"):
-1. `substack_article_markdown` (950–1,300 words, clean Markdown):
-   - Register: analytical essay (The Economist / Odd Lots / Matt Levine)—measured, specific, slightly skeptical.
-   - Uneven density: dedicate ~45% of the essay to the core mechanism and verified numbers; keep background tight. Do NOT make every section identical in length.
-   - H2 headings MUST state a concrete claim (e.g., "## Why net buybacks shrunk even as headlines hit records")—NEVER generic labels ("Introduction", "Why It Matters", "Conclusion") and never repeat the heading in sentence 1.
-   - Flow: Opening anomaly with verified numbers -> The overlooked mechanism -> The live market debate (steelmanning real community objections) -> `<!-- PAYWALL -->` -> Deeper framework, historical parallel, and what would invalidate the thesis.
-   - Max 1–2 em-dashes across the entire essay; no bold-label bullet spam.
-2. `tweets` (EXACTLY 2 standalone X teaser tweets, each <= 275 chars, ZERO em-dashes):
-   - Tweet 1: sharpest verified stat/contrast + ticker/country in first 10 words; pairs with the chart and stands alone (DM-worthy).
-   - Tweet 2: teases the non-obvious nuance or debate inside the full essay without spammy "Link in bio!" hype."""
+        return """FORMAT BLUEPRINT — IN-DEPTH SUBSTACK POST ("substack_article"):
+1. `substack_article_markdown` (950–1,350 words, clean Markdown using `emails`, `paywalls`, and `humanizer` skills):
+   - Open with `# Punchy Subject/Title (<= 55 chars)` followed by `*Complementary preview subtitle (<= 85 chars)*`.
+   - Zero throat-clearing ("In this issue we will explore..." is banned) — reward the open in sentence 1 with the core anomaly and verified numbers.
+   - Dedicate ~45% of the piece to the core mechanism, concrete data, and historical or industry parallel.
+   - Address the sharpest real objection from community comments honestly (steelmanning it).
+   - Insert `<!-- PAYWALL -->` right after delivering genuine value and right before the deeper framework, watchlist/playbook, or risk triggers (following `paywalls` Value-Before-Ask).
+   - Max 1–2 em-dashes across the entire essay; zero bold-label bullet spam.
+2. `tweets` (EXACTLY 2 simple, standalone X teaser tweets, each <= 250 chars, ZERO em-dashes):
+   - Tweet 1: sharpest verified stat/contrast + exact subject in first 10 words; pairs cleanly with the chart.
+   - Tweet 2: 1–2 plain sentences teasing the deeper nuance inside the Substack post (no spammy "Link in bio!")."""
 
     return """FORMAT BLUEPRINT — NARRATIVE X THREAD ("thread"):
-- Output 4 to 6 tweets in `tweets` (EVERY tweet STRICTLY <= 275 chars, ZERO em-dashes).
-- Tweet 1 (Scroll-Stop + Chart Anchor): concrete claim in the first 8 words, exact topic/ticker/country in the first 10 words, sharp tension that earns the click. NO "Thread", NO "Here's why", NO "Let's dive in", NO colon reveals.
-- Tweets 2–3 (The Mechanism): unpack how the economic/market mechanic actually works using verified numbers framed in 3D (denominator, delta, direction). Vary tweet lengths naturally; NO broetry.
-- Tweet 4 (The Real Pushback): steelman the sharpest objection or nuance from community comments (if provided) or the genuine bear/bull counter-case—admit where it has merit, then show what still holds or breaks.
-- Final Tweet (Earned Payoff + Real Debate): end on a concrete implication or unresolved tradeoff + ONE specific, opinionated question a practitioner would actually want to answer (never "Thoughts?")."""
+- Output 4 to 6 crisp tweets in `tweets` (EVERY tweet STRICTLY <= 270 chars, ZERO em-dashes).
+- Keep each tweet clean, simple, and scannable (1–3 short lines; no walls of text, no broetry).
+- Tweet 1: concrete claim in the first 8 words, exact topic/ticker/entity in the first 10 words. NO "Thread", NO "Here's why", NO "Let's dive in".
+- Tweets 2–3: unpack the mechanism using verified numbers in plain English.
+- Tweet 4: steelman the sharpest objection from community comments (if provided) or the genuine counter-case.
+- Final Tweet: concrete takeaway + ONE specific, thoughtful question a practitioner would answer (never "Thoughts?")."""
 
 
 def build_fallback_draft(
@@ -64,28 +80,40 @@ def build_fallback_draft(
     effective_format: ContentFormat = format_override or topic.recommended_format
 
     tweets = [
-        "The top 10 stocks in the S&P 500 now represent 35% of index weight, surpassing the 2000 dot-com peak of 27%.\n\n"
-        "Most commentators stop at the headline weight and skip the profit denominator.",
-        "In 2000, the largest 10 companies traded on thin profits and aggressive multiples.\n\n"
-        "Today those 10 firms generate over 25% of index net income with far stronger free-cash-flow margins.",
+        "The top 10 stocks in the S&P 500 now make up 35% of the index, above the 27% peak in 2000.\n\n"
+        "Unlike 2000, those 10 companies also generate over 25% of index net income.",
+        "In March 2000, mega-cap weights were driven by thin profits and aggressive multiples.\n\n"
+        "Today's leaders still carry real free cash flow behind their weight.",
         "The fair pushback: stronger earnings do not erase concentration risk.\n\n"
-        "When one cluster of mega-caps drives a third of a passive index, a 3-point margin dip hits flows fast.",
-        "Passive investors now hold higher-quality businesses than in 2000, yet carry heavier single-theme exposure.\n\n"
-        "Are you sticking with cap-weighted S&P 500, or balancing with equal-weight and ex-US equities?",
+        "If one cluster drives a third of a passive index, a 3-point margin dip hits flows fast.",
+        "Passive buyers hold higher-quality firms than in 2000, with heavier single-theme exposure.\n\n"
+        "Are you keeping cap-weighted S&P 500, or balancing with equal-weight and ex-US stocks?",
     ]
 
     if "Buyback" in topic.title:
         tweets = [
             "Net buyback yield quietly beat dividend yield across US equities over the past decade.\n\n"
-            "The catch most investors overlook is gross buybacks vs employee stock dilution.",
+            "Most investors look at gross buybacks and miss employee stock dilution.",
             "If a company buys back $5B in stock while issuing $4B in stock-based compensation, "
-            "shareholders did not get a 5% capital return. They barely broke even.",
+            "shareholders barely broke even.",
             "Tracking net share count reduction over 3 to 5 years filters out press-release theater.\n\n"
-            "Which global compounder has the cleanest share-count reduction chart on your watchlist?",
+            "Which company has the cleanest share-count reduction chart on your watchlist?",
         ]
 
+    x_article_md = None
     if effective_format == "single_post":
         tweets = [tweets[0]]
+    elif effective_format == "x_article":
+        tweets = [tweets[0]]
+        x_article_md = (
+            f"# {topic.title}\n\n"
+            f"{topic.angle}\n\n"
+            "## What the headline ratio leaves out\n"
+            "Most commentary stops at index concentration without checking the underlying profit denominator.\n\n"
+            "[Chart: Top-10 index market-cap share vs net income share]\n\n"
+            "## Where the real risk sits\n"
+            "High free-cash-flow margins cushion valuations, yet passive ETF flows amplify any slowdown in mega-cap capex.\n"
+        )
     elif effective_format in {"substack_article", "article"}:
         tweets = tweets[:2]
 
@@ -93,8 +121,8 @@ def build_fallback_draft(
     if stage in {"x_subscriptions", "substack_bundle"}:
         subscriber_bonus = (
             "[Subscriber-Only Deep Dive]\n"
-            f"Full screening checklist & historical valuation table for: {topic.title}.\n"
-            "Includes our exact dilution filter, bear/base/bull earnings sensitivity, and 3 balance-sheet red flags."
+            f"Full checklist & valuation breakdown for: {topic.title}.\n"
+            "Includes our exact dilution filter, bear/base/bull sensitivity, and 3 red flags to monitor."
         )
 
     substack_md = None
@@ -107,8 +135,8 @@ def build_fallback_draft(
             "## Where the bear case still has teeth\n"
             "Higher margins cushion valuation risk, yet passive ETF flows amplify any slowdown in mega-cap capex.\n\n"
             "<!-- PAYWALL -->\n\n"
-            "## Portfolio stress test & historical parallels\n"
-            "Step-by-step valuation sensitivity table, equal-weight comparison, and key triggers to monitor.\n"
+            "## Stress test & historical parallels\n"
+            "Step-by-step sensitivity breakdown, equal-weight comparison, and key triggers to watch.\n"
         )
 
     return GeneratedDraft(
@@ -120,11 +148,11 @@ def build_fallback_draft(
         angle=topic.angle,
         hook=tweets[0],
         tweets=tweets,
-        x_article_markdown=None,
+        x_article_markdown=x_article_md,
         subscriber_only_bonus=subscriber_bonus,
         substack_article_markdown=substack_md,
         cta="Reply with how you are positioning.",
-        hashtags=["#Economy", "#Investing"],
+        hashtags=[],
         tickers=topic.tickers,
         source_urls=topic.source_urls,
         source_names=topic.source_names,
@@ -143,9 +171,10 @@ def generate_draft(
     draft_id_override: Optional[str] = None,
     revision_feedback: Optional[List[str]] = None,
     previous_draft: Optional[GeneratedDraft] = None,
+    account_context: Optional[Dict[str, Any]] = None,
     dry_run: bool = False,
 ) -> GeneratedDraft:
-    """Generate human-sounding, storytelling-driven English content via Gemini."""
+    """Generate human-sounding copy via Gemini using installed X, X Articles, and Substack skills."""
     effective_format: ContentFormat = format_override or topic.recommended_format
 
     if dry_run:
@@ -165,6 +194,12 @@ def generate_draft(
     strategy = load_strategy_config()
     brand = load_brand_config()
     skill_guidelines = load_writer_skill_guidelines(effective_format)
+
+    acct_name = (account_context or {}).get("name") or brand.name
+    acct_handle = (account_context or {}).get("handle") or brand.handle
+    acct_niche = (account_context or {}).get("niche") or "Global Economy, Stocks & Macro"
+    acct_lang = (account_context or {}).get("language") or brand.language or "en"
+    lang_label = "French" if acct_lang.lower().startswith("fr") else "idiomatic English"
 
     stage = settings.monetization_stage
     stage_cfg = strategy.get("monetization_stages", {}).get(stage, {})
@@ -189,6 +224,7 @@ def generate_draft(
     }
 
     include_sub_bonus = bool(stage_cfg.get("generate_subscriber_bonus", False))
+    include_x_article = effective_format == "x_article"
     include_substack = bool(stage_cfg.get("generate_substack_article", False)) or effective_format in {
         "substack_article",
         "article",
@@ -197,9 +233,9 @@ def generate_draft(
     revision_block = ""
     if revision_feedback and previous_draft:
         revision_block = (
-            "\nREVISION REQUIRED — Fix EVERY issue flagged below while keeping the prose sharp and human:\n"
+            "\nREVISION REQUIRED TO HIT 10/10 — Apply EVERY recommendation below while keeping prose natural and human:\n"
             f"Previous tweets: {json.dumps(previous_draft.tweets, separators=(',', ':'))}\n"
-            f"Fixes required: {json.dumps(revision_feedback, separators=(',', ':'))}\n"
+            f"Fixes required: {json.dumps(revision_feedback, ensure_ascii=False, separators=(',', ':'))}\n"
         )
 
     market_block = ""
@@ -213,22 +249,22 @@ def generate_draft(
     comments_block = ""
     if community_comments:
         comments_block = (
-            "\nReal practitioner & reader debate from the source thread(s):\n"
+            "\nReal reader/practitioner comments from the source thread(s):\n"
             + json.dumps(community_comments, ensure_ascii=False, separators=(",", ":"))
-            + "\nHow to integrate these comments naturally:\n"
-            "- Pick ONLY the 1–2 sharpest objections, edge cases, or real-world details that complicate the thesis.\n"
-            "- Steelman the objection directly in your own voice ('The strongest pushback is...', 'To be fair...')—"
-            "NEVER write 'Reddit commenters say' or invent strawman critics.\n"
+            + "\nHow to integrate these naturally:\n"
+            "- Pick ONLY the 1–2 sharpest objections or real-world nuances.\n"
+            "- Steelman them in your own voice ('The fair pushback is...') — NEVER write 'Reddit commenters say'.\n"
         )
 
-    system_prompt = prompts.get("writer_system", "You are a sharp independent global finance writer.")
+    system_prompt = prompts.get("writer_system", "You are a sharp independent analyst writer.")
     if skill_guidelines:
         system_prompt = f"{system_prompt}\n\n{skill_guidelines}"
 
-    user_prompt = f"""Write publish-ready English global economy & finance content for {brand.name} ({brand.handle}).
+    user_prompt = f"""Write publish-ready {lang_label} content for {acct_name} ({acct_handle}).
+Publication niche: {acct_niche}.
 Monetization stage: "{stage}" ({stage_cfg.get("cta_style", "")}).
 
-Topic brief (may be in French; output final copy in idiomatic English):
+Topic brief (output final publishable copy strictly in {lang_label}):
 {json.dumps(topic_brief, ensure_ascii=False, separators=(",", ":"))}
 
 Primary source excerpts (grounding ONLY—write 100% original prose):
@@ -238,20 +274,21 @@ Primary source excerpts (grounding ONLY—write 100% original prose):
 {_format_blueprint(effective_format)}
 
 Extra tier fields:
-- `subscriber_only_bonus`: {"REQUIRED (150-300 words): concrete valuation table, watchlist criteria, or bear/base/bull matrix." if include_sub_bonus else "null"}
-- `substack_article_markdown`: {"REQUIRED (950-1300 words Markdown with `<!-- PAYWALL -->`)." if include_substack else "null"}
+- `x_article_markdown`: {"REQUIRED (700-1050 words clean Markdown for X Articles, no raw pipe tables)." if include_x_article else "null"}
+- `subscriber_only_bonus`: {"REQUIRED (150-300 words): concrete checklist, comparison breakdown, or watchlist triggers." if include_sub_bonus else "null"}
+- `substack_article_markdown`: {"REQUIRED (950-1350 words Markdown with `<!-- PAYWALL -->`)." if include_substack else "null"}
 
 Return strictly valid JSON:
 {{
   "format_type": "{effective_format}",
   "hook": "Exact text of tweet 1",
-  "tweets": ["Tweet 1 (<=275 chars)"],
+  "tweets": ["Tweet 1 (<=270 chars)"],
   "x_article_markdown": null,
   "subscriber_only_bonus": null,
   "substack_article_markdown": null,
-  "cta": "Short summary of the discussion/growth CTA",
-  "hashtags": ["#Economy", "#Markets"],
-  "editorial_notes": "1-sentence note on story arc and verified numbers"
+  "cta": "Short summary of CTA",
+  "hashtags": [],
+  "editorial_notes": "1-sentence note on angle and verified numbers"
 }}
 """
 
@@ -259,7 +296,7 @@ Return strictly valid JSON:
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         max_tokens=4096,
-        temperature=0.55,
+        temperature=0.52,
     )
 
     now = datetime.now(timezone.utc)
@@ -281,7 +318,7 @@ Return strictly valid JSON:
         angle=topic.angle,
         hook=hook,
         tweets=tweets,
-        x_article_markdown=payload.get("x_article_markdown"),
+        x_article_markdown=payload.get("x_article_markdown") if include_x_article else None,
         subscriber_only_bonus=payload.get("subscriber_only_bonus") if include_sub_bonus else None,
         substack_article_markdown=(
             payload.get("substack_article_markdown") if include_substack else None

@@ -1,12 +1,4 @@
-"""Unified CLI action dispatcher used by GitHub Actions (and manual scripts).
-
-Supports decoupled operations on ``data/pipeline_store.json``:
-- ``hunt``: Run parallel fresh scrape + 10/10 Early-Stop Topic Quality Judge.
-- ``generate``: Generate text + Chart.js PNG + Fact-Check + Vision Critic for one ``idea_id``.
-- ``status``: Update an idea's status (``queued``, ``ready``, ``published``, ``archived``).
-- ``delete``: Remove an idea card from the store.
-- ``deploy_only``: No-op used to republish the GitHub Pages UI without calling Gemini.
-"""
+"""Unified CLI action dispatcher used by GitHub Actions (multi-account aware)."""
 
 from __future__ import annotations
 
@@ -22,6 +14,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.engine import generate_content_for_idea, hunt_ideas
 from src.main import _build_demo_posts
+from src.utils.accounts import (
+    FLAGSHIP_ACCOUNT_ID,
+    AccountRegistry,
+    resolve_account_paths,
+    resolve_account_settings,
+)
 from src.utils.config import MonetizationStage, load_settings
 from src.utils.logger import get_logger
 from src.utils.pipeline_store import PipelineStore
@@ -38,6 +36,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         choices=["hunt", "generate", "status", "delete", "deploy_only"],
         required=True,
     )
+    parser.add_argument("--account-id", type=str, default=FLAGSHIP_ACCOUNT_ID)
     parser.add_argument("--idea-id", type=str, default=None)
     parser.add_argument("--status", type=str, default=None)
     parser.add_argument(
@@ -47,15 +46,25 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--format",
-        choices=["auto", "single_post", "thread", "substack_article"],
+        choices=["auto", "single_post", "thread", "x_article", "substack_article"],
         default="auto",
-        help="Override generated format (single_post, thread, or substack_article).",
+        help="Override generated format.",
     )
     parser.add_argument(
         "--visual-style",
-        choices=["auto", "stone_paper", "night_desk", "ft_paper", "economist", "bloomberg"],
+        choices=[
+            "auto",
+            "datawrapper_clean",
+            "analyst_note",
+            "ink_paper",
+            "stone_paper",
+            "night_desk",
+            "ft_paper",
+            "economist",
+            "bloomberg",
+        ],
         default="auto",
-        help="Editorial chart theme (auto, stone_paper, night_desk).",
+        help="Human chart style (auto, datawrapper_clean, analyst_note, ink_paper).",
     )
     parser.add_argument("--target-ideas", type=int, default=2)
     parser.add_argument("--min-score", type=int, default=10)
@@ -74,15 +83,22 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> None:
     args = parse_args(argv)
+    registry = AccountRegistry()
+    account = registry.get_account(args.account_id)
+
     stage_override: Optional[MonetizationStage] = args.stage
-    settings = load_settings(stage_override=stage_override)
+    base_settings = load_settings(stage_override=stage_override)
+    settings = resolve_account_settings(account, base_settings)
+    if stage_override:
+        settings = settings.model_copy(update={"monetization_stage": stage_override})
     if args.skip_last30days:
         settings.enable_last30days = False
 
-    store = PipelineStore()
+    store_path, _, _ = resolve_account_paths(account.account_id)
+    store = PipelineStore(store_path=store_path)
 
     if args.action == "deploy_only":
-        logger.info("Action 'deploy_only': keeping current pipeline_store.json unchanged.")
+        logger.info("Action 'deploy_only': keeping current stores unchanged.")
         return
 
     if args.action == "hunt":
@@ -95,14 +111,15 @@ def main(argv: Optional[List[str]] = None) -> None:
             min_quality_score=args.min_score,
             freshness_days=args.freshness_days,
             enable_last30days=settings.enable_last30days,
-            preferred_sources=parsed_sources,
+            preferred_sources=parsed_sources or account.sources.preferred_sources,
+            account=account,
             dry_run=args.dry_run or args.demo_mode,
             demo_posts=demo_posts,
         )
         summary_path = os.getenv("GITHUB_STEP_SUMMARY")
         if summary_path:
             lines = [
-                f"## Idea Hunt Complete ({len(added)} new idea(s) queued)",
+                f"## Idea Hunt Complete — {account.name} ({len(added)} new idea(s) queued)",
                 "",
                 *[
                     f"- **{item.quality_score}/10** — {item.topic.title} (`{item.idea_id}`)"
@@ -124,6 +141,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             stage_override=stage_override,
             format_override=fmt_override,  # type: ignore[arg-type]
             visual_style=args.visual_style,
+            account=account,
             dry_run=args.dry_run or args.demo_mode,
         )
         summary_path = os.getenv("GITHUB_STEP_SUMMARY")
@@ -135,10 +153,11 @@ def main(argv: Optional[List[str]] = None) -> None:
             )
             with open(summary_path, "a", encoding="utf-8") as handle:
                 handle.write(
-                    f"## Generated Content for `{args.idea_id}`\n\n"
+                    f"## Generated Content — {account.name} (`{args.idea_id}`)\n\n"
                     f"- **Title**: {draft.topic_title}\n"
+                    f"- **Format**: {draft.format_type}\n"
                     f"- **Tweets**: {len(draft.tweets)}\n"
-                    f"- **Creator Critic**: {score_txt}\n"
+                    f"- **Quality Agent**: {score_txt}\n"
                 )
         return
 

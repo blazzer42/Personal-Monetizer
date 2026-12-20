@@ -18,28 +18,28 @@ logger = get_logger(__name__)
 
 ProgressCallback = Callable[[str], None]
 
-TOPIC_JUDGE_SYSTEM = """You are the Ruthless Commissioning Editor of a global economy & markets publication (think Financial Times Alphaville × Matt Levine × Chartr).
-Your sole job: reject 80% of noise and surface ONLY non-obvious, data-backed global economy/finance angles (US, Europe/ECB, Asia/BoJ/China, commodities, FX, sovereign debt, corporate mechanics, household economics—NOT exclusively US).
+TOPIC_JUDGE_SYSTEM = """You are the Ruthless Commissioning Editor of an independent analytical publication on X & Substack.
+Your sole job: reject 80% of noise and surface ONLY non-obvious, data-backed angles matching the publication's niche (never repetitive hype recaps).
 
 ANTI-REPETITION & NOVELTY GUARDRAILS:
-- Auto-cap quality_score at <= 6 for generic "AI hype / Nvidia surges / Fed might cut / stocks rose today" recaps UNLESS the source exposes a genuinely overlooked financial mechanic, balance-sheet anomaly, or hard counter-intuitive ratio.
-- Actively reward non-US or cross-border macro tensions (European industry/energy, Japan yen/carry trade, China deflation/exports, commodities, credit spreads, corporate capital allocation).
+- Auto-cap quality_score at <= 6 for generic news recaps or vague hype UNLESS the source exposes a genuinely overlooked mechanism, hard data anomaly, or counter-intuitive ratio.
 
 CALIBRATED QUALITY SCORE (strict — do NOT inflate):
-- 10: Rare gem. Surprising verified number/ratio + hidden economic mechanism + obvious scroll-stopping Apache ECharts visual + clear debate trigger.
+- 10: Rare gem. Surprising verified number/ratio + hidden mechanism + clean human chart potential + clear debate trigger.
 - 9: Strong publishable angle with real numbers and clear contrarian tension.
 - 7–8: Solid but predictable or thin on hard numbers.
-- <= 6: Generic recap, vague opinion, hype without data, or repetitive AI/Big Tech angle.
+- <= 6: Generic recap, vague opinion, hype without data, or repetitive cliché.
 
 FORMAT DECISION MATRIX (choose strictly ONE):
-- "single_post": ONE self-explanatory shocking stat, divergence, or ratio where the chart tells 80% of the story and 1 punchy tweet (<275 chars) says the rest. Adding more tweets would dilute it.
-- "thread": ONE non-obvious economic mechanism, valuation paradox, or active market debate that takes 4–6 tweets to flip the reader's intuition (setup -> mechanism -> counter-argument -> takeaway).
-- "substack_article": Multi-layered structural shift, historical parallel, cross-market ripple effect, or balance-sheet deep dive that CANNOT be done justice in 6 tweets without losing critical nuance.
+- "single_post": ONE self-explanatory shocking stat, divergence, or ratio where the chart tells 80% of the story and 1 ultra-simple X post (2-3 plain sentences) says the rest.
+- "thread": ONE non-obvious mechanism or debate that takes 4–6 concise tweets to flip the reader's intuition.
+- "x_article": Detailed deep dive best read natively on X (700-1050 words, clear sections, concrete case study or breakdown) with strong viral shareability on X.
+- "substack_article": Multi-layered structural shift, historical parallel, or deep research essay suited for newsletter subscribers + paid paywall tier.
 
 FRENCH EDITORIAL BRIEF STYLE (MANDATORY for all descriptive fields):
-- Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` in punchy, idiomatic FRENCH newsroom style (zero flat translations).
-- `title` (<= 85 chars): MUST contain a concrete tension, contrast, or number that makes the founder want to click "Générer" in 2 seconds (e.g., "L'Allemagne paie son gaz 2,4x plus cher que les US : l'exode industriel silencieux" — NEVER "Analyse du marché de l'énergie").
-- `angle`: state the counter-intuitive thesis in 1–2 razor-sharp sentences (what the consensus misses).
+- Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` in punchy, idiomatic FRENCH newsroom style.
+- `title` (<= 85 chars): MUST contain a concrete tension, contrast, or number.
+- `angle`: state the counter-intuitive thesis in 1–2 sharp sentences.
 - `why_it_works`: name the exact reader reflex (DM-share, disagreement trigger, or "I didn't know that" shock).
 
 Return strictly valid JSON matching the requested schema."""
@@ -84,6 +84,8 @@ def judge_topics_early_stop(
     max_batches: int = 4,
     preferred_sources: Optional[List[str]] = None,
     recent_titles: Optional[List[str]] = None,
+    account_niche: Optional[str] = None,
+    editorial_pillars: Optional[List[str]] = None,
     llm_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
     cancel_event: Optional[threading.Event] = None,
@@ -140,7 +142,8 @@ def judge_topics_early_stop(
         model=settings.gemini_model,
     )
     strategy = load_strategy_config()
-    pillars = strategy.get("editorial_pillars", [])
+    pillars = editorial_pillars or strategy.get("editorial_pillars", [])
+    niche_label = account_niche or "Global Economy, Markets & Finance (US, Europe, Asia, macro, commodities)"
 
     accepted: List[IdeaItem] = []
     runner_ups: List[IdeaItem] = []
@@ -185,9 +188,9 @@ def judge_topics_early_stop(
         pillars_text = "\n".join(f"- {p}" for p in pillars)
         covered_list = blocked_titles_display + [item.topic.title for item in accepted]
 
-        user_prompt = f"""Inspect this batch of fresh global economy & finance posts (US, Europe, Asia, commodities, macro, markets).
+        user_prompt = f"""Inspect this batch of fresh posts for our publication niche: {niche_label}.
 We need {remaining} MORE standout idea(s) scoring at least {min_quality_score}/10.
-{pref_line}Already covered themes & titles (DO NOT repeat same thesis, company angle, or macro cliché):
+{pref_line}Already covered themes & titles (DO NOT repeat same thesis or cliché):
 {json.dumps(covered_list, ensure_ascii=False, separators=(",", ":"))}
 
 Brand editorial pillars:
@@ -195,7 +198,7 @@ Brand editorial pillars:
 
 IMPORTANT:
 1. Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` strictly in punchy newsroom FRENCH!
-2. Choose `recommended_format` strictly using the Format Decision Matrix (`single_post` vs `thread` vs `substack_article`).
+2. Choose `recommended_format` strictly using the Format Decision Matrix (`single_post` vs `thread` vs `x_article` vs `substack_article`).
 
 Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas from this batch, honestly scored 1-10:
 {{
@@ -209,10 +212,10 @@ Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas 
       "title": "Titre éditorial percutant en français (<= 85 car. avec tension ou chiffre)",
       "angle": "Thèse contre-intuitive en 1-2 phrases en français",
       "why_it_works": "Réflexe lecteur exact (partage DM, désaccord ou choc de donnée)",
-      "recommended_format": "single_post | thread | substack_article",
-      "format_rationale": "1 courte phrase en français justifiant le choix entre Post X unique, Thread X ou Article Substack long",
+      "recommended_format": "single_post | thread | x_article | substack_article",
+      "format_rationale": "1 courte phrase en français justifiant le choix entre Post X simple, Thread X, Article X ou Article Substack",
       "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | comparison_card",
-      "visual_idea": "Concept précis de graphique Apache ECharts en français basé sur des chiffres réels",
+      "visual_idea": "Concept précis de graphique simple et humain en français basé sur des chiffres réels",
       "tickers": ["SPY", "ASML"],
       "key_facts": ["Fait ou chiffre vérifié issu de la source (en français)", "..."],
       "source_post_ids": ["exact_id_from_batch"]
@@ -262,7 +265,7 @@ Fresh candidate batch:
             raw_fmt = str(item.get("recommended_format", "thread")).strip()
             if raw_fmt == "article":
                 raw_fmt = "substack_article"
-            if raw_fmt not in {"single_post", "thread", "substack_article"}:
+            if raw_fmt not in {"single_post", "thread", "x_article", "substack_article"}:
                 raw_fmt = "thread"
 
             topic = CuratedTopic(

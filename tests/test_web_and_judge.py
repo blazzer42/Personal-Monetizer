@@ -223,3 +223,67 @@ def test_vps_basic_auth_protects_studio_when_password_set(
     token = base64.b64encode(b"brothers:super-secret-pass").decode("utf-8")
     ok = client.get("/api/state", headers={"Authorization": f"Basic {token}"})
     assert ok.status_code == 200
+
+
+def test_multi_account_crud_and_isolated_queues(tmp_path: Path) -> None:
+    accounts_file = tmp_path / "accounts.json"
+    app = create_app(
+        store_path=tmp_path / "pipeline_store.json",
+        accounts_path=accounts_file,
+        settings=Settings(drafts_dir=tmp_path / "drafts", history_file=tmp_path / "history.json"),
+        enable_scheduler=False,
+    )
+    client = TestClient(app)
+
+    # 1. Create a second independent account (Cybersecurity) with separate API env mapping
+    create_resp = client.post(
+        "/api/accounts",
+        json={
+            "account_id": "cyber_desk",
+            "name": "Cyber Desk",
+            "handle": "@CyberDeskHQ",
+            "niche": "Cybersecurity & Zero-Days",
+            "language": "en",
+            "accent_color": "#0F766E",
+            "default_visual_style": "analyst_note",
+            "credentials": {
+                "x_api_key_env": "CYBER_X_API_KEY",
+                "x_api_secret_env": "CYBER_X_API_SECRET",
+                "x_access_token_env": "CYBER_X_ACCESS_TOKEN",
+                "x_access_token_secret_env": "CYBER_X_ACCESS_TOKEN_SECRET",
+                "x_bearer_token_env": "CYBER_X_BEARER_TOKEN",
+                "substack_publication_url": "https://cyberdesk.substack.com",
+                "webhook_url_env": "CYBER_WEBHOOK_URL",
+            },
+        },
+    )
+    assert create_resp.status_code == 200
+    assert any(a["account_id"] == "cyber_desk" for a in create_resp.json()["accounts"])
+
+    # 2. Hunt in cyber_desk only — flagship market_signal_lab must remain empty!
+    hunt = client.post("/api/hunt?account_id=cyber_desk", json={"demo_mode": True, "target_ideas": 2})
+    assert hunt.status_code == 200
+    cyber_state = {}
+    for _ in range(40):
+        cyber_state = client.get("/api/state?account_id=cyber_desk").json()
+        if not cyber_state["runtime"]["hunt_running"] and len(cyber_state["ideas"]) >= 2:
+            break
+        time.sleep(0.1)
+
+    flagship_state = client.get("/api/state?account_id=market_signal_lab").json()
+    assert len(cyber_state["ideas"]) == 2
+    assert len(flagship_state["ideas"]) == 0
+    assert cyber_state["runtime"]["brand"]["handle"] == "@CyberDeskHQ"
+
+    # 3. Export multi-account GitHub Pages bundle
+    site_dir = build_pages_site(
+        output_dir=tmp_path / "_site_multi",
+        store_path=tmp_path / "pipeline_store.json",
+        history_path=tmp_path / "history.json",
+        drafts_dir=tmp_path / "drafts",
+        accounts_path=accounts_file,
+    )
+    bundle = json.loads((site_dir / "state.json").read_text(encoding="utf-8"))
+    assert "cyber_desk" in bundle["accounts_state"]
+    assert len(bundle["accounts_state"]["cyber_desk"]["ideas"]) == 2
+    assert len(bundle["accounts_state"]["market_signal_lab"]["ideas"]) == 0

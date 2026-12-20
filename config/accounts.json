@@ -1,0 +1,90 @@
+{
+  "default_account_id": "market_signal_lab",
+  "accounts": [
+    {
+      "account_id": "market_signal_lab",
+      "name": "Market Signal Lab",
+      "handle": "@MarketSignalLab",
+      "niche": "Global Economy, Stock Markets & Macro",
+      "language": "en",
+      "tagline": "Data-backed global economy, stock market & macro insights",
+      "disclaimer": "Not financial advice. For educational purposes only.",
+      "accent_color": "#1D4ED8",
+      "default_visual_style": "datawrapper_clean",
+      "monetization_stage": "growth",
+      "editorial_pillars": [
+        "Global economy & central banks (Fed, ECB, BoJ, China, inflation, energy) explained clearly",
+        "Hidden stock market mechanics & corporate economics across US, European, and global markets",
+        "Contrarian macro, commodities, and sector trends backed by real numbers",
+        "Clean visual breakdowns of valuation, cash flow, and historical parallels"
+      ],
+      "sources": {
+        "preferred_sources": ["substack", "hackernews", "reddit", "last30days"],
+        "substacks": [],
+        "hackernews_queries": [],
+        "subreddits": [],
+        "last30days_queries": []
+      },
+      "credentials": {
+        "x_api_key_env": "X_API_KEY",
+        "x_api_secret_env": "X_API_SECRET",
+        "x_access_token_env": "X_ACCESS_TOKEN",
+        "x_access_token_secret_env": "X_ACCESS_TOKEN_SECRET",
+        "x_bearer_token_env": "X_BEARER_TOKEN",
+        "substack_publication_url": "",
+        "webhook_url_env": "WEBHOOK_URL"
+      }
+    },
+    {
+      "account_id": "cyber_signal_desk",
+      "name": "Cyber Signal Desk",
+      "handle": "@CyberSignalDesk",
+      "niche": "Cybersecurity, Zero-Days, Cloud & AI Security",
+      "language": "en",
+      "tagline": "Clear, data-backed breakdowns of breaches, zero-days, and AI security risks",
+      "disclaimer": "For defensive cybersecurity education and research only.",
+      "accent_color": "#0F766E",
+      "default_visual_style": "analyst_note",
+      "monetization_stage": "growth",
+      "editorial_pillars": [
+        "Major breaches, ransomware economics, and real incident post-mortems explained simply",
+        "Critical CVEs, zero-day exploitation timelines, and patch velocity metrics",
+        "AI security, prompt injection, supply-chain attacks, and cloud misconfigurations",
+        "Cybersecurity market shifts, CISO budgets, and defensive engineering playbooks"
+      ],
+      "sources": {
+        "preferred_sources": ["substack", "hackernews", "reddit"],
+        "substacks": [
+          {"name": "Krebs on Security", "url": "https://krebsonsecurity.com/feed/", "category": "cybersecurity"},
+          {"name": "BleepingComputer", "url": "https://www.bleepingcomputer.com/feed/", "category": "cybersecurity"},
+          {"name": "The Hacker News", "url": "https://feeds.feedburner.com/TheHackersNews", "category": "cybersecurity"},
+          {"name": "Schneier on Security", "url": "https://www.schneier.com/feed/atom/", "category": "cybersecurity"}
+        ],
+        "hackernews_queries": [
+          "vulnerability",
+          "ransomware",
+          "cybersecurity",
+          "CVE",
+          "breach",
+          "security",
+          "malware",
+          "zero-day"
+        ],
+        "subreddits": [
+          {"name": "netsec", "limit": 10, "category": "cybersecurity"},
+          {"name": "cybersecurity", "limit": 10, "category": "cybersecurity"}
+        ],
+        "last30days_queries": ["cybersecurity zero-day breaches AI security"]
+      },
+      "credentials": {
+        "x_api_key_env": "CYBER_X_API_KEY",
+        "x_api_secret_env": "CYBER_X_API_SECRET",
+        "x_access_token_env": "CYBER_X_ACCESS_TOKEN",
+        "x_access_token_secret_env": "CYBER_X_ACCESS_TOKEN_SECRET",
+        "x_bearer_token_env": "CYBER_X_BEARER_TOKEN",
+        "substack_publication_url": "",
+        "webhook_url_env": "CYBER_WEBHOOK_URL"
+      }
+    }
+  ]
+}

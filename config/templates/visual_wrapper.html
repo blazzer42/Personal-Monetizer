@@ -31,44 +31,7 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 26px 52px 26px 52px;
-    }
-
-    .masthead-bar {
-      position: relative;
-      width: 100%;
-      border-top: 1.5px solid {{ theme.rule_color }};
-      padding-top: 14px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .masthead-block {
-      position: absolute;
-      top: -1.5px;
-      left: 0;
-      width: 48px;
-      height: 6px;
-      background-color: {{ theme.accent }};
-    }
-
-    .masthead-kicker {
-      font-size: 11.5px;
-      font-weight: 800;
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
-      color: {{ theme.kicker_color }};
-    }
-
-    .masthead-stamp {
-      font-family: {{ theme.mono_font }};
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: {{ theme.muted }};
+      padding: 36px 48px 26px 48px;
     }
 
     .sheet-content {
@@ -83,32 +46,15 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 12px;
-      margin-top: 10px;
-      border-top: 1px solid {{ theme.rule_color }};
-      font-size: 12.5px;
+      padding-top: 10px;
+      font-size: 12px;
       color: {{ theme.muted }};
-      letter-spacing: 0.01em;
+      letter-spacing: 0.005em;
     }
 
-    .brand-signature {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      color: {{ theme.ink }};
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      font-size: 11.5px;
-    }
-
-    .brand-monogram {
-      display: inline-block;
-      width: 9px;
-      height: 9px;
-      background-color: {{ theme.accent }};
-      border-radius: 1.5px;
-      flex-shrink: 0;
+    .brand-credit {
+      color: {{ theme.muted }};
+      font-weight: 500;
     }
   </style>
   {% if echarts_inline %}
@@ -117,20 +63,12 @@
 </head>
 <body>
   <div class="sheet">
-    <div class="masthead-bar">
-      <div class="masthead-block"></div>
-      <div class="masthead-kicker">{{ kicker }}</div>
-      <div class="masthead-stamp">{{ edition_stamp }}</div>
-    </div>
     <div class="sheet-content">
       {{ body_html | safe }}
     </div>
     <div class="sheet-footer">
       <div>Source: {{ source_attribution }}</div>
-      <div class="brand-signature">
-        <span class="brand-monogram"></span>
-        <span>{{ brand_name }} &middot; {{ brand_handle }}</span>
-      </div>
+      <div class="brand-credit">{{ brand_handle }}</div>
     </div>
   </div>
 </body>

@@ -162,6 +162,7 @@ class PipelineStore:
         self,
         idea_id: str,
         tweets: Optional[List[str]] = None,
+        x_article_markdown: Optional[str] = None,
         substack_article_markdown: Optional[str] = None,
         subscriber_only_bonus: Optional[str] = None,
     ) -> Optional[IdeaItem]:
@@ -177,6 +178,8 @@ class PipelineStore:
                         item.draft.tweets = cleaned
                         if cleaned:
                             item.draft.hook = cleaned[0]
+                    if x_article_markdown is not None:
+                        item.draft.x_article_markdown = x_article_markdown
                     if substack_article_markdown is not None:
                         item.draft.substack_article_markdown = substack_article_markdown
                     if subscriber_only_bonus is not None:

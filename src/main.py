@@ -136,9 +136,10 @@ def _produce_verified_draft(
     draft_id_override: Optional[str] = None,
     format_override: Optional[ContentFormat] = None,
     visual_style: VisualStyle | str = "auto",
+    account_context: Optional[Dict[str, Any]] = None,
 ) -> GeneratedDraft:
-    """Run Comments -> yfinance -> Write -> Chart -> Render -> Fact-Check -> Vision Critic."""
-    # 1. Pre-fetch live yfinance data + real community comments from source posts
+    """Run Comments -> yfinance -> Write -> Chart -> Render -> Fact-Check -> 10/10 Quality Agent."""
+    # 1. Pre-fetch live yfinance data (if tickers present) + real community comments
     market_snapshots: Dict[str, Dict[str, Any]] = {}
     if settings.enable_live_fact_check and not effective_dry_run and topic.tickers:
         market_snapshots = fetch_market_snapshots(topic.tickers)
@@ -149,6 +150,14 @@ def _produce_verified_draft(
         referenced = [posts_by_id[pid] for pid in topic.source_post_ids if pid in posts_by_id]
         community_comments = fetch_comments_for_posts(referenced or source_posts[:2])
 
+    accent_override = (account_context or {}).get("accent_color")
+    handle_override = (account_context or {}).get("handle")
+    effective_visual_style = (
+        (account_context or {}).get("default_visual_style") or "auto"
+        if visual_style == "auto" and account_context
+        else visual_style
+    )
+
     draft = generate_draft(
         topic=topic,
         source_posts=source_posts,
@@ -158,6 +167,7 @@ def _produce_verified_draft(
         community_comments=community_comments,
         format_override=format_override,
         draft_id_override=draft_id_override,
+        account_context=account_context,
         dry_run=effective_dry_run,
     )
     visual = generate_visual_asset(
@@ -166,7 +176,9 @@ def _produce_verified_draft(
         settings=settings,
         llm_client=llm_client,
         market_snapshots=market_snapshots,
-        visual_style=visual_style,
+        visual_style=effective_visual_style,
+        accent_override=accent_override,
+        brand_handle_override=handle_override,
         dry_run=effective_dry_run,
     )
     png_path = day_dir / f"{draft.draft_id}.png"
@@ -189,7 +201,7 @@ def _produce_verified_draft(
     )
     draft.fact_check = fact_report
 
-    # 3. Multimodal Content Creator Critic inspects the actual PNG + human storytelling
+    # 3. 10/10 Multimodal Quality & Recommendations Agent inspects PNG + copy
     critic_review = review_draft_as_creator(
         draft=draft,
         png_path=png_path if not skip_render else None,
@@ -199,7 +211,7 @@ def _produce_verified_draft(
     )
     draft.critic_review = critic_review
 
-    # 4. Automatic revision loop if Fact-Checker flagged fixes OR Critic requested REVISE
+    # 4. Automatic revision loop toward 10/10 if Fact-Checker OR Quality Agent flagged fixes
     rounds = 0
     while not effective_dry_run and rounds < settings.max_revision_rounds:
         needs_fact_fix = fact_report.status in {"CORRECTED", "WARNING"} and bool(
@@ -212,7 +224,7 @@ def _produce_verified_draft(
 
         rounds += 1
         logger.info(
-            "Triggering revision round %d for '%s' (fact=%s, critic=%s %.1f/10).",
+            "Triggering 10/10 revision round %d for '%s' (fact=%s, critic=%s %.1f/10).",
             rounds,
             draft.draft_id,
             fact_report.status,
@@ -239,6 +251,7 @@ def _produce_verified_draft(
                 draft_id_override=draft_id_override,
                 revision_feedback=copy_feedback,
                 previous_draft=draft,
+                account_context=account_context,
                 dry_run=False,
             )
 
@@ -250,7 +263,9 @@ def _produce_verified_draft(
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 visual_feedback=visual_feedback + fact_report.corrections_applied,
-                visual_style=visual_style,
+                visual_style=effective_visual_style,
+                accent_override=accent_override,
+                brand_handle_override=handle_override,
                 dry_run=False,
             )
             visual.png_path = str(png_path)
@@ -275,6 +290,7 @@ def _produce_verified_draft(
             png_path=png_path if not skip_render else None,
             settings=settings,
             llm_client=critic_client or llm_client,
+            previous_scores=critic_review.score_history,
             dry_run=False,
         )
         draft.critic_review = critic_review

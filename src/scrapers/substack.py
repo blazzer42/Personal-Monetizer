@@ -106,9 +106,12 @@ def _fetch_single_feed(source: Dict[str, Any], cutoff_time: datetime) -> List[Ra
     return feed_posts
 
 
-def scrape_substack(lookback_days: int = 14) -> List[RawPost]:
-    """Scrape configured Substack & Finance RSS feeds concurrently for recent posts."""
-    sources = load_substack_sources()
+def scrape_substack(
+    lookback_days: int = 14,
+    sources_override: List[Dict[str, Any]] | None = None,
+) -> List[RawPost]:
+    """Scrape configured Substack & RSS feeds concurrently for recent posts."""
+    sources = sources_override if sources_override else load_substack_sources()
     if not sources:
         return []
 

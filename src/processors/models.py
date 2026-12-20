@@ -6,8 +6,18 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-ContentFormat = Literal["single_post", "thread", "substack_article", "article"]
-VisualStyle = Literal["auto", "stone_paper", "night_desk", "ft_paper", "economist", "bloomberg"]
+ContentFormat = Literal["single_post", "thread", "x_article", "substack_article", "article"]
+VisualStyle = Literal[
+    "auto",
+    "datawrapper_clean",
+    "analyst_note",
+    "ink_paper",
+    "stone_paper",
+    "night_desk",
+    "ft_paper",
+    "economist",
+    "bloomberg",
+]
 VisualType = Literal[
     "bar_chart",
     "horizontal_bar",
@@ -57,31 +67,35 @@ class KPIHighlight(BaseModel):
 
 
 class ChartDataSpec(BaseModel):
-    """Structured Apache ECharts editorial specification rendered deterministically offline."""
+    """Structured Apache ECharts human-style specification rendered deterministically offline."""
 
     chart_type: Literal["bar", "horizontal_bar", "line", "area", "doughnut", "editorial_cards"] = "bar"
-    theme: Literal["stone_paper", "night_desk"] = "stone_paper"
+    theme: Literal["datawrapper_clean", "analyst_note", "ink_paper"] = "datawrapper_clean"
     aspect_ratio: Literal["16:9", "4:5"] = "16:9"
     edition_stamp: str = ""
     headline: str
     subtitle: str
-    badge: str = "GLOBAL MARKETS"
+    badge: str = ""
     labels: List[str] = Field(default_factory=list)
     datasets: List[ChartDataset] = Field(default_factory=list)
     unit_prefix: str = ""
     unit_suffix: str = ""
     reference_value: Optional[float] = None
     reference_label: str = ""
+    callout_text: str = ""
+    callout_index: Optional[int] = None
     kpis: List[KPIHighlight] = Field(default_factory=list)
     takeaway_note: str = ""
 
     @field_validator("theme", mode="before")
     @classmethod
     def _normalize_legacy_theme(cls, value: Any) -> str:
-        raw = str(value or "stone_paper").strip().lower()
-        if raw in {"night_desk", "bloomberg", "dark"}:
-            return "night_desk"
-        return "stone_paper"
+        raw = str(value or "datawrapper_clean").strip().lower()
+        if raw in {"analyst_note", "night_desk", "bloomberg", "dark"}:
+            return "analyst_note"
+        if raw in {"ink_paper", "stone_paper", "ft_paper"}:
+            return "ink_paper"
+        return "datawrapper_clean"
 
 
 class VisualAsset(BaseModel):
@@ -112,7 +126,7 @@ class FactCheckReport(BaseModel):
 
 
 class CriticReview(BaseModel):
-    """Output of the multimodal Content Creator Critic Agent reviewing copy + PNG."""
+    """Output of the 10/10 Editorial Quality & Recommendations Agent reviewing copy + PNG."""
 
     verdict: Literal["APPROVE", "REVISE"] = "APPROVE"
     overall_score: float = Field(default=8.0, ge=1.0, le=10.0)
@@ -120,10 +134,13 @@ class CriticReview(BaseModel):
     scroll_stop_visual_score: float = Field(default=8.0, ge=1.0, le=10.0)
     engagement_potential_score: float = Field(default=8.0, ge=1.0, le=10.0)
     clarity_and_story_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    chart_authenticity_score: float = Field(default=8.0, ge=1.0, le=10.0)
     ai_tells_detected: List[str] = Field(default_factory=list)
     visual_issues: List[str] = Field(default_factory=list)
     copy_improvements: List[str] = Field(default_factory=list)
     visual_improvements: List[str] = Field(default_factory=list)
+    recommendations: List[str] = Field(default_factory=list)
+    score_history: List[float] = Field(default_factory=list)
     summary: str = ""
 
 

@@ -1,7 +1,9 @@
-"""Multimodal Content Creator Critic Agent powered by Gemini Vision.
+"""10/10 Editorial Quality & Recommendations Agent powered by Gemini Vision.
 
-Inspects BOTH the rendered PNG chart image and the human storytelling copy against
-``blader/humanizer`` anti-AI-slop rules and ``x-algorithm.md`` engagement signals.
+Inspects BOTH the rendered PNG chart image and the copy (tweets, X Article, Substack) against:
+- ``copy-editing`` Seven Sweeps & Expert Panel Rubric
+- ``blader/humanizer`` + ``copywriting/references/ai-tells.md``
+- ``scientific-visualization`` human chart integrity (rejects AI-template bars/clutter)
 """
 
 from __future__ import annotations
@@ -19,7 +21,6 @@ from src.utils.skill_loader import load_critic_skill_guidelines
 
 logger = get_logger(__name__)
 
-# Fast deterministic AI-tell patterns distilled from blader/humanizer
 AI_TELL_PATTERNS: List[tuple[str, str]] = [
     (r"\bdelve\b", "AI buzzword: 'delve'"),
     (r"\btapestry\b", "AI buzzword: 'tapestry'"),
@@ -41,10 +42,17 @@ AI_TELL_PATTERNS: List[tuple[str, str]] = [
 def detect_ai_tells(
     tweets: List[str],
     substack_markdown: Optional[str] = None,
+    x_article_markdown: Optional[str] = None,
 ) -> List[str]:
-    """Scan tweets (and optional Substack essay) for AI writing tells and X spam patterns."""
+    """Scan tweets, X Article, and Substack essay for AI writing tells and X spam patterns."""
     hits: List[str] = []
-    combined = "\n".join(tweets) + (f"\n{substack_markdown}" if substack_markdown else "")
+    parts = list(tweets)
+    if substack_markdown:
+        parts.append(substack_markdown)
+    if x_article_markdown:
+        parts.append(x_article_markdown)
+    combined = "\n".join(parts)
+
     for pattern, label in AI_TELL_PATTERNS:
         if re.search(pattern, combined, flags=re.IGNORECASE):
             hits.append(label)
@@ -62,34 +70,42 @@ def review_draft_as_creator(
     png_path: Optional[str | Path],
     settings: Settings,
     llm_client: Optional[GeminiClient] = None,
+    previous_scores: Optional[List[float]] = None,
     dry_run: bool = False,
 ) -> CriticReview:
-    """Evaluate a draft thread AND visually inspect its rendered PNG chart via Gemini Vision.
-
-    Args:
-        draft: Generated draft (ideally after fact-checking).
-        png_path: Path to the rendered Retina PNG graphic for multimodal visual audit.
-        settings: Pipeline settings (including ``min_critic_score`` threshold).
-        llm_client: Optional pre-initialized ``GeminiClient``.
-        dry_run: If True, runs deterministic local anti-AI-slop & PNG sanity checks.
-
-    Returns:
-        ``CriticReview`` containing scores, detected issues, and actionable revision directives.
-    """
-    static_tells = detect_ai_tells(draft.tweets, draft.substack_article_markdown)
-    has_valid_png = bool(png_path and Path(png_path).exists() and Path(png_path).stat().st_size > 10_000)
+    """Audit copy + PNG chart strictly toward a 10/10 standard with actionable recommendations."""
+    static_tells = detect_ai_tells(
+        draft.tweets,
+        draft.substack_article_markdown,
+        draft.x_article_markdown,
+    )
+    has_valid_png = bool(png_path and Path(png_path).exists() and Path(png_path).stat().st_size > 8_000)
+    history = list(previous_scores or [])
 
     if dry_run:
         visual_issues = [] if has_valid_png else ["Rendered PNG chart is missing or unexpectedly small."]
-        human_score = max(5.0, 8.8 - 0.8 * len(static_tells))
-        visual_score = 8.6 if has_valid_png else 4.0
-        engagement_score = 8.4 if any("?" in t for t in draft.tweets) else 7.4
-        clarity_score = 8.5
-        overall = round((human_score + visual_score + engagement_score + clarity_score) / 4.0, 2)
+        human_score = max(5.0, 9.6 - 0.8 * len(static_tells))
+        visual_score = 9.5 if has_valid_png else 4.0
+        authenticity_score = 9.6 if has_valid_png else 4.0
+        engagement_score = 9.4 if (draft.format_type == "single_post" or any("?" in t for t in draft.tweets)) else 8.6
+        clarity_score = 9.5
+        overall = round(
+            (human_score + visual_score + engagement_score + clarity_score + authenticity_score) / 5.0,
+            2,
+        )
+        history.append(overall)
         verdict = (
             "APPROVE"
             if overall >= settings.min_critic_score and not static_tells and has_valid_png
             else "REVISE"
+        )
+        recs = (
+            [f"Supprimer le tic IA : {t}" for t in static_tells]
+            if static_tells
+            else [
+                "Post simple et lisible, zéro tic IA détecté.",
+                "Graphique épuré sans bannière en haut : prêt à publier.",
+            ]
         )
         return CriticReview(
             verdict=verdict,
@@ -98,15 +114,16 @@ def review_draft_as_creator(
             scroll_stop_visual_score=visual_score,
             engagement_potential_score=engagement_score,
             clarity_and_story_score=clarity_score,
+            chart_authenticity_score=authenticity_score,
             ai_tells_detected=static_tells,
             visual_issues=visual_issues,
-            copy_improvements=(
-                [f"Remove AI tell: {t}" for t in static_tells] if static_tells else []
-            ),
+            copy_improvements=[f"Remove AI tell: {t}" for t in static_tells],
             visual_improvements=visual_issues,
+            recommendations=recs,
+            score_history=history,
             summary=(
-                f"Dry-run creator audit ({verdict}, {overall}/10): "
-                f"{'clean human tone & sharp Chart.js PNG.' if verdict == 'APPROVE' else 'needs polish.'}"
+                f"Audit Qualité ({verdict}, {overall}/10) : "
+                f"{'voix humaine naturelle et graphique sobre prêt pour X.' if verdict == 'APPROVE' else 'révision requise avant publication.'}"
             ),
         )
 
@@ -119,49 +136,66 @@ def review_draft_as_creator(
 
     system_prompt = prompts.get(
         "critic_system",
-        "You are a senior global finance content creator reviewing copy and chart visuals.",
+        "You are a ruthless 10/10 Editorial Quality & Recommendations Agent.",
     )
     if critic_rules:
         system_prompt = f"{system_prompt}\n\n{critic_rules}"
 
     fact_summary = draft.fact_check.model_dump() if draft.fact_check else {}
-    substack_excerpt = (
-        f"\nSubstack essay excerpt (first 1400 chars):\n{draft.substack_article_markdown[:1400]}\n"
-        if draft.substack_article_markdown
-        else ""
+    long_excerpt = ""
+    if draft.x_article_markdown:
+        long_excerpt += f"\nX Article excerpt (first 1500 chars):\n{draft.x_article_markdown[:1500]}\n"
+    if draft.substack_article_markdown:
+        long_excerpt += f"\nSubstack essay excerpt (first 1500 chars):\n{draft.substack_article_markdown[:1500]}\n"
+
+    format_check = (
+        "CRITICAL CHECK for `single_post`: Is it genuinely SIMPLE (2–3 short plain sentences, zero bloat)? Penalize if it feels lecture-y or dense."
+        if draft.format_type == "single_post"
+        else (
+            "CRITICAL CHECK for long-form (`x_article` / `substack_article`): Does it go genuinely deep with real mechanics and numbers, not surface fluff?"
+            if draft.format_type in {"x_article", "substack_article", "article"}
+            else "CRITICAL CHECK for `thread`: Is every tweet tight, scannable, human, and free of thread clichés?"
+        )
     )
 
-    user_prompt = f"""Review this global economy/finance draft ({draft.format_type}) AND inspect the attached PNG graphic as a top-performing X creator.
-Approval threshold: overall_score >= {settings.min_critic_score}.
+    user_prompt = f"""Audit this draft ({draft.format_type}) AND visually inspect the attached PNG chart toward a **10/10 publication standard**.
+Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells AND authentic human-looking chart.
+{format_check}
 
 Draft tweets:
-{json.dumps(draft.tweets, separators=(",", ":"))}
-{substack_excerpt}
+{json.dumps(draft.tweets, ensure_ascii=False, separators=(",", ":"))}
+{long_excerpt}
 Static AI-tell pre-scan alerts:
 {json.dumps(static_tells, separators=(",", ":"))}
 
 Fact-check report:
-{json.dumps(fact_summary, separators=(",", ":"))}
+{json.dumps(fact_summary, ensure_ascii=False, separators=(",", ":"))}
 
-Evaluate strictly:
-1. Human Storytelling (`human_voice_score`): Does this feel written by a sharp human analyst or an AI bot? Flag every robotic cadence or cliché.
-2. Visual Scroll-Stop (`scroll_stop_visual_score`): Inspect the attached PNG image closely! Check text readability on mobile, label clipping/overlaps, chart clarity, contrast, and whether someone would tap to enlarge it (`Photo Expand`).
-3. Engagement Potential (`engagement_potential_score`): Will people LIKE, BOOKMARK, DM-SHARE, and COMMENT? If it lacks a sharp point of view or reply trigger, tell us exactly how to fix it.
-4. Story & Clarity (`clarity_and_story_score`): Does the argument flow logically and deliver a memorable insight?
+Evaluate strictly (1.0–10.0):
+1. `human_voice_score`: Reads 100% like a sharp human analyst (zero AI cadence, zero clichés).
+2. `chart_authenticity_score`: Inspect the attached PNG! Does it look made by a REAL human (Datawrapper / Matplotlib / Our World in Data — clean paper, NO big top header bar, NO SaaS KPI cards, NO overlapping text)? Score <= 6 if it looks AI-generated or cluttered.
+3. `scroll_stop_visual_score`: Instant mobile readability, clear headline & units, strong visual hierarchy.
+4. `engagement_potential_score`: Earns bookmarks, DM-shares, and thoughtful replies organically.
+5. `clarity_and_story_score`: Crystal-clear insight and appropriate depth for `{draft.format_type}`.
+
+Write `recommendations` (2 to 4 short bullet recommendations) and `summary` in clear FRENCH for the creator's Studio dashboard.
+Write `copy_improvements` and `visual_improvements` in concise English directives for the auto-revision loop (empty list if score >= {settings.min_critic_score} and verdict is APPROVE).
 
 Return strictly valid JSON:
 {{
   "verdict": "APPROVE | REVISE",
-  "overall_score": 8.4,
-  "human_voice_score": 8.5,
-  "scroll_stop_visual_score": 8.8,
-  "engagement_potential_score": 8.2,
-  "clarity_and_story_score": 8.1,
+  "overall_score": 9.2,
+  "human_voice_score": 9.3,
+  "chart_authenticity_score": 9.4,
+  "scroll_stop_visual_score": 9.2,
+  "engagement_potential_score": 9.0,
+  "clarity_and_story_score": 9.1,
   "ai_tells_detected": ["..."],
   "visual_issues": ["..."],
-  "copy_improvements": ["Concrete rewrite instruction if score < 8.5"],
-  "visual_improvements": ["Concrete chart layout/label improvement if needed"],
-  "summary": "2-sentence creator verdict explaining why this will or won't perform on X"
+  "copy_improvements": ["..."],
+  "visual_improvements": ["..."],
+  "recommendations": ["Recommandation concrète en français #1", "Recommandation #2"],
+  "summary": "Verdict éditorial concis en français (1-2 phrases)"
 }}
 """
 
@@ -171,25 +205,30 @@ Return strictly valid JSON:
             user_prompt=user_prompt,
             image_path=png_path,
             max_tokens=2048,
-            temperature=0.25,
+            temperature=0.2,
         )
     else:
         payload = client.complete_json(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             max_tokens=2048,
-            temperature=0.25,
+            temperature=0.2,
         )
 
     h_score = float(payload.get("human_voice_score", 7.5))
     v_score = float(payload.get("scroll_stop_visual_score", 7.5))
+    a_score = float(payload.get("chart_authenticity_score", v_score))
     e_score = float(payload.get("engagement_potential_score", 7.5))
     c_score = float(payload.get("clarity_and_story_score", 7.5))
-    overall = round(float(payload.get("overall_score", (h_score + v_score + e_score + c_score) / 4.0)), 2)
+    overall = round(
+        float(payload.get("overall_score", (h_score + v_score + a_score + e_score + c_score) / 5.0)),
+        2,
+    )
+    history.append(overall)
 
     merged_tells = list(dict.fromkeys(static_tells + [str(t) for t in payload.get("ai_tells_detected", [])]))
     verdict = payload.get("verdict", "APPROVE")
-    if overall < settings.min_critic_score:
+    if overall < settings.min_critic_score or merged_tells or a_score < 8.0:
         verdict = "REVISE"
 
     review = CriticReview(
@@ -199,19 +238,22 @@ Return strictly valid JSON:
         scroll_stop_visual_score=v_score,
         engagement_potential_score=e_score,
         clarity_and_story_score=c_score,
+        chart_authenticity_score=a_score,
         ai_tells_detected=merged_tells,
         visual_issues=[str(v) for v in payload.get("visual_issues", [])],
         copy_improvements=[str(c) for c in payload.get("copy_improvements", [])],
         visual_improvements=[str(v) for v in payload.get("visual_improvements", [])],
+        recommendations=[str(r) for r in payload.get("recommendations", [])][:5],
+        score_history=history,
         summary=str(payload.get("summary", "")),
     )
     logger.info(
-        "Creator Critic verdict for '%s': %s (overall=%.1f/10 | human=%.1f visual=%.1f engage=%.1f).",
+        "Quality Agent verdict for '%s': %s (overall=%.1f/10 | human=%.1f chart_auth=%.1f engage=%.1f).",
         draft.draft_id,
         review.verdict,
         review.overall_score,
         review.human_voice_score,
-        review.scroll_stop_visual_score,
+        review.chart_authenticity_score,
         review.engagement_potential_score,
     )
     return review

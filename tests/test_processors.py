@@ -54,32 +54,51 @@ def _sample_posts() -> list[RawPost]:
 
 def test_github_skills_installed_and_loaded() -> None:
     installed = list_installed_skills()
-    for required in ("last30days", "humanizer", "social", "copywriting", "ui-ux-pro-max", "yfinance-data"):
+    for required in (
+        "last30days",
+        "humanizer",
+        "social",
+        "copywriting",
+        "copy-editing",
+        "content-strategy",
+        "emails",
+        "paywalls",
+        "x-article-publisher",
+        "scientific-visualization",
+        "matplotlib",
+        "ui-ux-pro-max",
+        "yfinance-data",
+    ):
         assert installed[required] is True
 
     writing = load_writing_skill_guidelines()
-    assert "X Algorithm" in writing or "Humanizer" in writing
+    assert "X Algorithm" in writing
 
-    # Verify surgical section extraction actually reaches X rules, Second-Gen tells, and Humanizer patterns
     writer_thread = load_writer_skill_guidelines("thread")
-    assert "X Algorithm" in writer_thread
     assert "The 10 rules" in writer_thread
     assert "Second-Generation" in writer_thread
-    assert "Drafting Protocol" in writer_thread
+    assert "Sweep 1: Clarity" in writer_thread
+
+    writer_x_art = load_writer_skill_guidelines("x_article")
+    assert "Shareable" in writer_x_art
+    assert "x-article-publisher" in writer_x_art
 
     writer_substack = load_writer_skill_guidelines("substack_article")
     assert "Humanizer" in writer_substack
-    assert "Second-Generation" in writer_substack
+    assert "Newsletter & Substack Craft" in writer_substack
+    assert "Paywall" in writer_substack
 
     critic_rules = load_critic_skill_guidelines("thread")
     assert "Self-Check" in critic_rules
-    assert "No AI Tells" in critic_rules
+    assert "Seven Sweeps" in critic_rules
+    assert "scientific-visualization" in critic_rules
 
     fc_rules = load_fact_checker_skill_guidelines()
     assert "Supportable Claims" in fc_rules or "Factual Integrity" in fc_rules
 
     design = load_design_skill_guidelines()
-    assert "UI/UX Pro Max" in design
+    assert "scientific-visualization" in design
+    assert "matplotlib" in design
 
 
 def test_rank_auto_gemini_models_prefers_newest_stable_flash_lite() -> None:
@@ -190,7 +209,7 @@ def test_writer_adapts_to_monetization_stage(
     assert (draft.substack_article_markdown is not None) is expect_substack
 
 
-def test_writer_respects_format_override_single_and_substack() -> None:
+def test_writer_respects_format_override_single_x_article_and_substack() -> None:
     settings = Settings(monetization_stage="growth")
     posts = _sample_posts()
     topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
@@ -198,7 +217,14 @@ def test_writer_respects_format_override_single_and_substack() -> None:
     single = generate_draft(topic, posts, settings, format_override="single_post", dry_run=True)
     assert single.format_type == "single_post"
     assert len(single.tweets) == 1
+    assert single.x_article_markdown is None
     assert single.substack_article_markdown is None
+
+    x_art = generate_draft(topic, posts, settings, format_override="x_article", dry_run=True)
+    assert x_art.format_type == "x_article"
+    assert len(x_art.tweets) == 1
+    assert x_art.x_article_markdown is not None
+    assert "## " in x_art.x_article_markdown
 
     sub = generate_draft(topic, posts, settings, format_override="substack_article", dry_run=True)
     assert sub.format_type == "substack_article"
@@ -206,7 +232,7 @@ def test_writer_respects_format_override_single_and_substack() -> None:
     assert sub.substack_article_markdown is not None
 
 
-def test_visual_generator_builds_proprietary_stone_and_night_specs() -> None:
+def test_visual_generator_builds_human_zero_top_bar_styles() -> None:
     settings = Settings(monetization_stage="growth")
     posts = _sample_posts()
     topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
@@ -215,8 +241,7 @@ def test_visual_generator_builds_proprietary_stone_and_night_specs() -> None:
     mock_client = MagicMock()
     mock_client.complete_json.return_value = {
         "chart_type": "bar",
-        "theme": "stone_paper",
-        "badge": "GLOBAL EQUITIES",
+        "theme": "datawrapper_clean",
         "headline": "Top-10 S&P 500 Share: 2000 vs Today",
         "subtitle": "Share of index weight vs share of net income, %",
         "labels": ["2000 Peak", "Today Weight", "Today Earnings"],
@@ -225,31 +250,30 @@ def test_visual_generator_builds_proprietary_stone_and_night_specs() -> None:
         "unit_suffix": "%",
         "reference_value": 27.0,
         "reference_label": "2000 Peak (27%)",
-        "kpis": [{"label": "Top-10 Weight", "value": "35%", "delta": "+8 pts"}],
         "takeaway_note": "Earnings concentration tracks market-cap concentration.",
-        "design_notes": "Clean Stone Paper 3-bar ECharts layout.",
+        "design_notes": "Clean Datawrapper white 3-bar layout.",
     }
     visual = generate_visual_asset(
         draft,
         topic,
         settings=settings,
         llm_client=mock_client,
-        visual_style="stone_paper",
+        visual_style="datawrapper_clean",
     )
     assert "<!DOCTYPE html>" in visual.full_html
     assert "editorialChart" in visual.full_html
     assert "echarts.init(" in visual.full_html
-    assert "#F6F3EC" in visual.full_html
-    assert "#0F5C5C" in visual.full_html
+    assert "masthead-bar" not in visual.full_html
+    assert "masthead-block" not in visual.full_html
+    assert "#FFFFFF" in visual.full_html
     assert visual.chart_spec is not None
-    assert visual.chart_spec.theme == "stone_paper"
+    assert visual.chart_spec.theme == "datawrapper_clean"
     assert dimensions_for_spec(visual.chart_spec) == (1200, 675)
 
-    # Legacy theme aliases map cleanly to proprietary themes & 7+ horiz bars upgrade to 4:5
+    # 7+ horizontal bars auto-upgrade to 4:5 and analyst_note framed research plot works
     mock_client.complete_json.return_value = {
         "chart_type": "horizontal_bar",
-        "theme": "bloomberg",
-        "badge": "SEMICONDUCTORS",
+        "theme": "analyst_note",
         "headline": "Top 8 AI Capex Spenders in 2026",
         "subtitle": "Annual capital expenditure, $B",
         "labels": ["MSFT", "AMZN", "GOOGL", "META", "ORCL", "TSM", "NVDA", "INTC"],
@@ -257,19 +281,18 @@ def test_visual_generator_builds_proprietary_stone_and_night_specs() -> None:
         "unit_prefix": "$",
         "unit_suffix": "B",
     }
-    night_visual = generate_visual_asset(
+    note_visual = generate_visual_asset(
         draft,
         topic,
         settings=settings,
         llm_client=mock_client,
-        visual_style="night_desk",
+        visual_style="analyst_note",
     )
-    assert night_visual.chart_spec is not None
-    assert night_visual.chart_spec.theme == "night_desk"
-    assert night_visual.chart_spec.aspect_ratio == "4:5"
-    assert dimensions_for_spec(night_visual.chart_spec) == (1080, 1350)
-    assert "#111315" in night_visual.full_html
-    assert "#2DD4BF" in night_visual.full_html
+    assert note_visual.chart_spec is not None
+    assert note_visual.chart_spec.theme == "analyst_note"
+    assert note_visual.chart_spec.aspect_ratio == "4:5"
+    assert dimensions_for_spec(note_visual.chart_spec) == (1080, 1350)
+    assert "#FBFBFC" in note_visual.full_html
 
 
 def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
@@ -310,18 +333,23 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
     mock_critic = MagicMock()
     mock_critic.complete_json_with_image.return_value = {
         "verdict": "APPROVE",
-        "overall_score": 8.7,
-        "human_voice_score": 8.8,
-        "scroll_stop_visual_score": 9.0,
-        "engagement_potential_score": 8.5,
-        "clarity_and_story_score": 8.5,
+        "overall_score": 9.6,
+        "human_voice_score": 9.7,
+        "chart_authenticity_score": 9.8,
+        "scroll_stop_visual_score": 9.5,
+        "engagement_potential_score": 9.5,
+        "clarity_and_story_score": 9.5,
         "ai_tells_detected": [],
         "visual_issues": [],
         "copy_improvements": [],
         "visual_improvements": [],
-        "summary": "Crisp Chart.js visual and genuine human storytelling voice.",
+        "recommendations": ["Prêt à publier : graphique sobre et voix naturelle."],
+        "summary": "Graphique sobre type Datawrapper et voix humaine 9.6/10.",
     }
     review = review_draft_as_creator(draft, fake_png, settings=settings, llm_client=mock_critic)
     assert review.verdict == "APPROVE"
-    assert review.overall_score == 8.7
+    assert review.overall_score == 9.6
+    assert review.chart_authenticity_score == 9.8
+    assert len(review.recommendations) == 1
+    assert review.score_history == [9.6]
     assert mock_critic.complete_json_with_image.called
