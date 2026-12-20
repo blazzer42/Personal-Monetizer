@@ -1,0 +1,104 @@
+"""Reddit RSS scraper module (resilient against Reddit JSON 403 blocking)."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List
+
+import feedparser
+import requests
+from bs4 import BeautifulSoup
+
+from src.scrapers.models import RawPost
+from src.utils.config import load_sources_config
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    )
+}
+
+
+def load_reddit_sources() -> List[Dict[str, Any]]:
+    """Load Subreddit sources from ``config/sources.json``."""
+    return load_sources_config().get("subreddits", [])
+
+
+def scrape_reddit(lookback_days: int = 14) -> List[RawPost]:
+    """Scrape configured Reddit subreddits via RSS feeds.
+
+    Args:
+        lookback_days: Number of days in the past to retain posts from.
+
+    Returns:
+        List of ``RawPost`` objects collected across all configured subreddits.
+    """
+    sources = load_reddit_sources()
+    posts: List[RawPost] = []
+    cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+
+    for source in sources:
+        sub_name = source.get("name")
+        if not sub_name:
+            continue
+
+        url = source.get("url") or f"https://www.reddit.com/r/{sub_name}/top/.rss?t=week"
+        limit = int(source.get("limit", 10))
+        category = source.get("category", "finance")
+
+        try:
+            response = requests.get(url, headers=DEFAULT_HEADERS, timeout=12)
+            if response.status_code != 200:
+                logger.warning("Reddit RSS returned status %s for r/%s", response.status_code, sub_name)
+                continue
+
+            feed = feedparser.parse(response.content)
+            for entry in feed.entries[:limit]:
+                pub_date = None
+                for field_name in ("published_parsed", "updated_parsed"):
+                    parsed = getattr(entry, field_name, None)
+                    if parsed:
+                        try:
+                            pub_date = datetime(*parsed[:6], tzinfo=timezone.utc)
+                            break
+                        except Exception:
+                            continue
+
+                if pub_date and pub_date < cutoff_time:
+                    continue
+
+                post_url = entry.get("link", "").strip()
+                if not post_url:
+                    continue
+
+                post_title = entry.get("title", "No Title").strip()
+                raw_summary = entry.get("summary", entry.get("description", ""))
+                soup = BeautifulSoup(raw_summary, "html.parser")
+                clean_content = soup.get_text(separator=" ", strip=True)[:1500]
+                post_id = hashlib.md5(post_url.encode("utf-8")).hexdigest()
+
+                posts.append(
+                    RawPost(
+                        id=post_id,
+                        source="reddit",
+                        author_or_subreddit=f"r/{sub_name}",
+                        title=post_title,
+                        url=post_url,
+                        published_at=(
+                            pub_date.isoformat() if pub_date else datetime.now(timezone.utc).isoformat()
+                        ),
+                        content=clean_content,
+                        score=0,
+                        category=category,
+                    )
+                )
+        except Exception as exc:
+            logger.error("Error scraping Reddit r/%s: %s", sub_name, exc)
+
+    logger.info("Scraped %d Reddit posts across %d subreddits.", len(posts), len(sources))
+    return posts

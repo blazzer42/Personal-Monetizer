@@ -1,0 +1,136 @@
+{
+  "substacks": [
+    {
+      "name": "Of Dollars and Data",
+      "url": "https://ofdollarsanddata.com/feed/",
+      "category": "investing_data"
+    },
+    {
+      "name": "The Diff",
+      "url": "https://www.thediff.co/feed/",
+      "category": "markets_tech"
+    },
+    {
+      "name": "A Wealth of Common Sense",
+      "url": "https://awealthofcommonsense.com/feed/",
+      "category": "investing_psychology"
+    },
+    {
+      "name": "Kyla's Newsletter",
+      "url": "https://kyla.substack.com/feed",
+      "category": "macro_culture"
+    },
+    {
+      "name": "Apricitas Economics",
+      "url": "https://www.apricitas.io/feed",
+      "category": "macro_data"
+    },
+    {
+      "name": "Net Interest",
+      "url": "https://www.netinterest.co/feed",
+      "category": "fintech_banking"
+    },
+    {
+      "name": "Doomberg",
+      "url": "https://newsletter.doomberg.com/feed",
+      "category": "energy_markets"
+    },
+    {
+      "name": "TKer by Sam Ro",
+      "url": "https://www.tker.co/feed",
+      "category": "stock_market"
+    }
+  ],
+  "subreddits": [
+    {
+      "name": "investing",
+      "url": "https://www.reddit.com/r/investing/top/.rss?t=week",
+      "limit": 15,
+      "category": "investing"
+    },
+    {
+      "name": "stocks",
+      "url": "https://www.reddit.com/r/stocks/top/.rss?t=week",
+      "limit": 15,
+      "category": "stocks"
+    },
+    {
+      "name": "SecurityAnalysis",
+      "url": "https://www.reddit.com/r/SecurityAnalysis/top/.rss?t=week",
+      "limit": 10,
+      "category": "deep_value"
+    },
+    {
+      "name": "ValueInvesting",
+      "url": "https://www.reddit.com/r/ValueInvesting/top/.rss?t=week",
+      "limit": 10,
+      "category": "value_investing"
+    },
+    {
+      "name": "Economics",
+      "url": "https://www.reddit.com/r/Economics/top/.rss?t=week",
+      "limit": 10,
+      "category": "macro"
+    },
+    {
+      "name": "personalfinance",
+      "url": "https://www.reddit.com/r/personalfinance/top/.rss?t=week",
+      "limit": 10,
+      "category": "personal_finance"
+    }
+  ],
+  "x_accounts": [
+    {
+      "handle": "charliebilello",
+      "name": "Charlie Bilello",
+      "category": "market_charts",
+      "rss_url": ""
+    },
+    {
+      "handle": "KobeissiLetter",
+      "name": "The Kobeissi Letter",
+      "category": "macro_breaking",
+      "rss_url": ""
+    },
+    {
+      "handle": "Compound248",
+      "name": "Compound248",
+      "category": "compounders",
+      "rss_url": ""
+    },
+    {
+      "handle": "BrianFeroldi",
+      "name": "Brian Feroldi",
+      "category": "investing_education",
+      "rss_url": ""
+    },
+    {
+      "handle": "MacroAlf",
+      "name": "Alfonso Peccatiello",
+      "category": "macro_strategy",
+      "rss_url": ""
+    }
+  ],
+  "last30days_queries": [
+    {
+      "query": "US stock market valuation earnings trends",
+      "category": "stock_market",
+      "sources": "reddit,x,hackernews,polymarket,fxmacrodata,grounding"
+    },
+    {
+      "query": "Federal Reserve interest rates inflation bond yields",
+      "category": "macro_data",
+      "sources": "reddit,x,polymarket,fxmacrodata,grounding"
+    },
+    {
+      "query": "AI stocks semiconductor capex investing",
+      "category": "markets_tech",
+      "sources": "reddit,x,hackernews,grounding"
+    },
+    {
+      "query": "retail investing ETF flows buybacks dividends",
+      "category": "investing_data",
+      "sources": "reddit,x,grounding"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "brand": {
+    "name": "Market Signal Lab",
+    "handle": "@MarketSignalLab",
+    "tagline": "Data-backed stock market & macro insights for curious retail investors",
+    "language": "en",
+    "disclaimer": "Not financial advice. For educational and informational purposes only."
+  },
+  "editorial_pillars": [
+    "Hidden stock market mechanics explained simply with real numbers",
+    "Contrarian or under-discussed US macro & sector trends",
+    "Visual breakdowns of valuation, earnings, cash flow, and historical parallels",
+    "Behavioral finance & portfolio math that beats conventional wisdom"
+  ],
+  "monetization_stages": {
+    "growth": {
+      "description": "Phase 1: Build audience & reach X Subscriptions eligibility (500+ followers, high bookmarks & replies).",
+      "publish_free_content": true,
+      "generate_subscriber_bonus": false,
+      "generate_substack_article": false,
+      "cta_style": "Soft growth CTA inviting bookmarks, thoughtful replies, or a follow for daily data-backed breakdowns."
+    },
+    "x_subscriptions": {
+      "description": "Phase 2: Convert engaged followers into paying X Subscribers using free viral teasers + subscriber-only alpha.",
+      "publish_free_content": true,
+      "generate_subscriber_bonus": true,
+      "generate_substack_article": false,
+      "cta_style": "Value-first free insight followed by a specific preview of the Subscriber-Only deep dive (exact tickers, valuation table, or playbook)."
+    },
+    "substack_bundle": {
+      "description": "Phase 3: Full funnel from X posts/threads to X Subscriptions AND a paid Substack newsletter.",
+      "publish_free_content": true,
+      "generate_subscriber_bonus": true,
+      "generate_substack_article": true,
+      "cta_style": "High-signal X thread that builds curiosity for both X Subscriber-only updates and the full weekly Substack deep dive."
+    }
+  },
+  "visual_defaults": {
+    "theme": "editorial_dark",
+    "width": 1200,
+    "height": 675,
+    "device_scale_factor": 2,
+    "accent_primary": "#38BDF8",
+    "accent_secondary": "#34D399",
+    "accent_negative": "#F87171",
+    "background": "#0B1120",
+    "surface": "#111827",
+    "text_primary": "#F8FAFC",
+    "text_muted": "#94A3B8"
+  },
+  "pipeline": {
+    "lookback_days": 14,
+    "max_raw_posts_for_curation": 45,
+    "daily_topics_to_select": 2
+  }
+}

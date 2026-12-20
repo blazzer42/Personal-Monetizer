@@ -1,0 +1,85 @@
+# Personal Monetizer — Automated US Finance Content Engine for X
+
+Automated Python pipeline powered **100% by Google Gemini (`google-genai`)** and top-starred open-source GitHub skills & libraries. It monitors US finance trends, writes human-sounding storytelling threads, plots real **Chart.js** data visualizations rendered as Retina PNGs via Playwright, verifies numbers with **`yfinance`**, and audits every draft + PNG visually through a **Gemini Vision Content Creator Critic**.
+
+Built to scale smoothly across 3 monetization phases (`MONETIZATION_STAGE`):
+1. **`growth`** — Free high-engagement X posts & charts to grow followers and reach X Subscriptions eligibility.
+2. **`x_subscriptions`** — Paired free viral threads + **X Subscriber-Only Deep Dives**.
+3. **`substack_bundle`** — Adds full **Substack Markdown articles** (free intro + `<!-- PAYWALL -->` paid deep dive).
+
+---
+
+## Reused Open-Source GitHub Repos & Skills
+
+Instead of reinventing prompts and charting engines from scratch, this repo integrates battle-tested open-source projects:
+
+| Area | GitHub Repo | Role in Pipeline |
+|---|---|---|
+| **Trend Discovery** | [`mvanhorn/last30days-skill`](https://github.com/mvanhorn/last30days-skill) | Multi-source 30-day trend mining (Reddit, X, HN, Polymarket, FXMacroData, Web) in `.agents/skills/last30days/` |
+| **Human Voice** | [`blader/humanizer`](https://github.com/blader/humanizer) | Strips 24+ AI writing tells and enforces natural human cadence (`.agents/skills/humanizer/`) |
+| **X Growth & Copy** | [`coreyhaines31/marketingskills`](https://github.com/coreyhaines31/marketingskills) | X algorithm ranking mechanics (`x-algorithm.md`) & copywriting frameworks (`.agents/skills/social/`, `copywriting/`) |
+| **Design & Charts** | [`nextlevelbuilder/ui-ux-pro-max-skill`](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) + [`chartjs/Chart.js`](https://github.com/chartjs/Chart.js) | UI/UX contrast/typography rules (`.agents/skills/ui-ux-pro-max/`) + offline vendored Chart.js v4 (`config/templates/vendor/chart.umd.min.js`) |
+| **Finance Fact-Check** | [`ranaroussi/yfinance`](https://github.com/ranaroussi/yfinance) + [`himself65/finance-skills`](https://github.com/himself65/finance-skills) | Free live Yahoo Finance stock/ETF metrics for automatic Fact-Checking (`.agents/skills/yfinance-data/`, `company-valuation/`, `earnings-recap/`) |
+
+---
+
+## Multi-Agent Pipeline Flow
+
+1. **Multi-Source Ingestion**: Substack RSS + Reddit `top/week` RSS + X scraper + `last30days` finance trend queries, deduplicated via `data/history.json`.
+2. **Gemini Curator**: Picks the highest-signal, chart-ready US market angles and extracts referenced tickers.
+3. **Live Market Grounding (`yfinance`)**: Fetches real Yahoo Finance price, YTD/1Y returns, market cap, P/E, and margins for mentioned tickers.
+4. **Human Storytelling Writer**: Uses Gemini + `humanizer` + `x-algorithm.md` guidelines to craft scroll-stopping, authentic English threads with reply triggers.
+5. **Chart.js Data Designer + Playwright Retina Renderer**: Generates structured Chart.js v4 specs rendered offline at `1200x675 @2x` (`2400x1350` PNG).
+6. **Fact-Checker Agent**: Audits every claim and plotted number against primary sources and live `yfinance` snapshots.
+7. **Multimodal Content Creator Critic (Gemini Vision)**: Visually inspects the **actual rendered PNG** alongside the copy (scoring Human Voice, Visual Scroll-Stop, Engagement Potential, and Clarity) and automatically triggers a revision loop if `overall_score < MIN_CRITIC_SCORE` or AI tells/visual glitches are detected.
+8. **Human-in-the-Loop Delivery**: Exports JSON, Markdown, Retina PNGs, and a 1-click Copy interactive review dashboard (`data/drafts/YYYY-MM-DD/index.html`) + Discord/Telegram notifications.
+
+---
+
+## Quick Start (Local)
+
+### 1. Setup virtual environment
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium
+```
+
+### 2. Configure `.env`
+```bash
+cp .env.example .env
+# Add your GEMINI_API_KEY (and optional Discord/Telegram webhook)
+```
+
+### 3. Preview Chart.js Retina PNGs & Dashboard offline (zero API credits)
+```bash
+python src/main.py --demo-visual
+```
+Open `data/drafts/YYYY-MM-DD/index.html` in your browser to inspect the rendered Chart.js PNGs, Fact-Check badges, Critic scores, and copy tweets in 1 click.
+
+### 4. Run the live Gemini pipeline
+```bash
+# Phase 1: Free growth posts
+python src/main.py --stage growth
+
+# Phase 2: Free teaser + X Subscriber-Only bonus
+python src/main.py --stage x_subscriptions
+
+# Phase 3: X posts + X Subscriber bonus + Substack paid article draft
+python src/main.py --stage substack_bundle
+```
+
+---
+
+## GitHub Actions Automation
+
+`.github/workflows/pipeline.yml` runs Monday–Friday at **11:30 UTC** (before US market open) on **Python 3.12**:
+- Add `GEMINI_API_KEY` (required) and `WEBHOOK_URL` (recommended Discord webhook) in **Settings → Secrets and variables → Actions**.
+- Every run caches `data/history.json`, publishes a Markdown summary with Fact-Check & Critic scores, and uploads `data/drafts/` (PNGs + `index.html`) as a downloadable artifact.
+
+## Running Tests
+
+```bash
+pytest -v
+```

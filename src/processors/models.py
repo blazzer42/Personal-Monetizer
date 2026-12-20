@@ -1,0 +1,137 @@
+"""Pydantic models for curated topics, charts, fact-checking, critic reviews, and drafts."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+ContentFormat = Literal["single_post", "thread", "article"]
+VisualType = Literal[
+    "bar_chart",
+    "horizontal_bar",
+    "line_chart",
+    "doughnut",
+    "comparison_card",
+    "stat_spotlight",
+    "framework_diagram",
+]
+
+
+class CuratedTopic(BaseModel):
+    """High-potential finance topic selected by Gemini from scraped multi-source posts."""
+
+    topic_id: str
+    title: str
+    angle: str
+    why_it_works: str
+    recommended_format: ContentFormat = "thread"
+    novelty_score: int = Field(default=8, ge=1, le=10)
+    visual_type: VisualType = "bar_chart"
+    visual_idea: str
+    tickers: List[str] = Field(default_factory=list)
+    key_facts: List[str] = Field(default_factory=list)
+    source_post_ids: List[str] = Field(default_factory=list)
+    source_urls: List[str] = Field(default_factory=list)
+    source_names: List[str] = Field(default_factory=list)
+
+
+class ChartDataset(BaseModel):
+    """Single data series for a Chart.js visualization."""
+
+    label: str
+    values: List[float]
+    color: str = "#38BDF8"
+
+
+class KPIHighlight(BaseModel):
+    """Top-level metric callout displayed above or beside a chart."""
+
+    label: str
+    value: str
+    delta: str = ""
+    tone: Literal["neutral", "positive", "negative", "accent"] = "accent"
+
+
+class ChartDataSpec(BaseModel):
+    """Structured Chart.js specification rendered deterministically offline."""
+
+    chart_type: Literal["bar", "horizontal_bar", "line", "doughnut", "editorial_cards"] = "bar"
+    headline: str
+    subtitle: str
+    badge: str = "MARKET DATA"
+    labels: List[str] = Field(default_factory=list)
+    datasets: List[ChartDataset] = Field(default_factory=list)
+    unit_prefix: str = ""
+    unit_suffix: str = ""
+    kpis: List[KPIHighlight] = Field(default_factory=list)
+    takeaway_note: str = ""
+
+
+class VisualAsset(BaseModel):
+    """Rendered HTML/Chart.js visual asset and output file paths."""
+
+    title: str
+    subtitle: str
+    visual_type: str = "bar_chart"
+    source_attribution: str
+    chart_spec: Optional[ChartDataSpec] = None
+    html_fragment: str = ""
+    full_html: str
+    design_notes: str = ""
+    html_path: Optional[str] = None
+    png_path: Optional[str] = None
+
+
+class FactCheckReport(BaseModel):
+    """Output of the automated Fact-Checker Agent (sources + live yfinance verification)."""
+
+    status: Literal["VERIFIED", "CORRECTED", "WARNING"] = "VERIFIED"
+    tickers_checked: List[str] = Field(default_factory=list)
+    market_snapshots: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    verified_claims: List[str] = Field(default_factory=list)
+    issues_found: List[str] = Field(default_factory=list)
+    corrections_applied: List[str] = Field(default_factory=list)
+    summary: str = ""
+
+
+class CriticReview(BaseModel):
+    """Output of the multimodal Content Creator Critic Agent reviewing copy + PNG."""
+
+    verdict: Literal["APPROVE", "REVISE"] = "APPROVE"
+    overall_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    human_voice_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    scroll_stop_visual_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    engagement_potential_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    clarity_and_story_score: float = Field(default=8.0, ge=1.0, le=10.0)
+    ai_tells_detected: List[str] = Field(default_factory=list)
+    visual_issues: List[str] = Field(default_factory=list)
+    copy_improvements: List[str] = Field(default_factory=list)
+    visual_improvements: List[str] = Field(default_factory=list)
+    summary: str = ""
+
+
+class GeneratedDraft(BaseModel):
+    """Complete fact-checked, critic-reviewed content package ready for review/publishing."""
+
+    draft_id: str
+    created_at: str
+    monetization_stage: str
+    format_type: ContentFormat
+    topic_title: str
+    angle: str
+    hook: str
+    tweets: List[str] = Field(default_factory=list)
+    x_article_markdown: Optional[str] = None
+    subscriber_only_bonus: Optional[str] = None
+    substack_article_markdown: Optional[str] = None
+    cta: str = ""
+    hashtags: List[str] = Field(default_factory=list)
+    tickers: List[str] = Field(default_factory=list)
+    source_urls: List[str] = Field(default_factory=list)
+    source_names: List[str] = Field(default_factory=list)
+    visual: Optional[VisualAsset] = None
+    fact_check: Optional[FactCheckReport] = None
+    critic_review: Optional[CriticReview] = None
+    revision_count: int = 0
+    editorial_notes: str = ""

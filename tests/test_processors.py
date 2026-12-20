@@ -1,0 +1,201 @@
+"""Unit tests for Gemini processors, Fact-Checker, Vision Critic, and installed skills."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.processors.critic import detect_ai_tells, review_draft_as_creator
+from src.processors.curator import curate_topics
+from src.processors.fact_checker import fact_check_draft
+from src.processors.llm_client import extract_json_payload
+from src.processors.visual_generator import generate_visual_asset
+from src.processors.writer import generate_draft
+from src.scrapers.models import RawPost
+from src.utils.config import Settings
+from src.utils.skill_loader import (
+    list_installed_skills,
+    load_design_skill_guidelines,
+    load_writing_skill_guidelines,
+)
+
+
+def _sample_posts() -> list[RawPost]:
+    return [
+        RawPost(
+            id="post_1",
+            source="substack",
+            author_or_subreddit="Of Dollars and Data",
+            title="S&P 500 Concentration vs Earnings Power",
+            url="https://ofdollarsanddata.com/sp500-concentration",
+            published_at="2026-12-19T12:00:00+00:00",
+            content="Top 10 stocks in $SPY represent 35% of index market cap and 26% of net income.",
+            score=100,
+            category="investing_data",
+        ),
+        RawPost(
+            id="post_2",
+            source="reddit",
+            author_or_subreddit="r/SecurityAnalysis",
+            title="Net Buyback Yield Breakdown",
+            url="https://reddit.com/r/SecurityAnalysis/comments/xyz",
+            published_at="2026-12-19T10:00:00+00:00",
+            content="Comparing gross buybacks vs share-based compensation dilution.",
+            score=210,
+            category="deep_value",
+        ),
+    ]
+
+
+def test_github_skills_installed_and_loaded() -> None:
+    installed = list_installed_skills()
+    for required in ("last30days", "humanizer", "social", "copywriting", "ui-ux-pro-max", "yfinance-data"):
+        assert installed[required] is True
+
+    writing = load_writing_skill_guidelines()
+    assert "X Algorithm" in writing or "Humanizer" in writing
+
+    design = load_design_skill_guidelines()
+    assert "UI/UX Pro Max" in design
+
+
+def test_extract_json_payload_handles_fences_and_prose() -> None:
+    raw = 'Here is the JSON:\n```json\n{"topics": [{"title": "Alpha"}]}\n```\nDone.'
+    parsed = extract_json_payload(raw)
+    assert parsed["topics"][0]["title"] == "Alpha"
+
+    with pytest.raises(ValueError):
+        extract_json_payload("Not json at all")
+
+
+def test_curator_with_mock_gemini() -> None:
+    mock_client = MagicMock()
+    mock_client.complete_json.return_value = {
+        "topics": [
+            {
+                "topic_id": "topic_01",
+                "title": "Why S&P 500 Concentration Isn't 2000",
+                "angle": "Compare market cap share vs actual net income share.",
+                "why_it_works": "Contrarian chart-driven take retail investors bookmark.",
+                "recommended_format": "thread",
+                "novelty_score": 9,
+                "visual_type": "bar_chart",
+                "visual_idea": "Two-bar comparison of 2000 vs today.",
+                "tickers": ["SPY"],
+                "key_facts": ["Top 10 = 35% market cap", "Top 10 = 26% net income"],
+                "source_post_ids": ["post_1"],
+            }
+        ]
+    }
+    settings = Settings(monetization_stage="growth")
+    topics = curate_topics(_sample_posts(), settings=settings, max_topics=1, llm_client=mock_client)
+
+    assert len(topics) == 1
+    assert topics[0].tickers == ["SPY"]
+    assert topics[0].source_urls == ["https://ofdollarsanddata.com/sp500-concentration"]
+
+
+@pytest.mark.parametrize(
+    ("stage", "expect_sub_bonus", "expect_substack"),
+    [
+        ("growth", False, False),
+        ("x_subscriptions", True, False),
+        ("substack_bundle", True, True),
+    ],
+)
+def test_writer_adapts_to_monetization_stage(
+    stage: str,
+    expect_sub_bonus: bool,
+    expect_substack: bool,
+) -> None:
+    settings = Settings(monetization_stage=stage)  # type: ignore[arg-type]
+    posts = _sample_posts()
+    topics = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)
+    draft = generate_draft(topics[0], source_posts=posts, settings=settings, dry_run=True)
+
+    assert draft.monetization_stage == stage
+    assert len(draft.tweets) >= 1
+    assert (draft.subscriber_only_bonus is not None) is expect_sub_bonus
+    assert (draft.substack_article_markdown is not None) is expect_substack
+
+
+def test_visual_generator_builds_chartjs_spec() -> None:
+    settings = Settings(monetization_stage="growth")
+    posts = _sample_posts()
+    topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
+    draft = generate_draft(topic, source_posts=posts, settings=settings, dry_run=True)
+
+    mock_client = MagicMock()
+    mock_client.complete_json.return_value = {
+        "chart_type": "bar",
+        "badge": "US EQUITIES",
+        "headline": "Top-10 S&P 500 Share: 2000 vs Today",
+        "subtitle": "Weight rose to 35%, backed by 26% of index earnings.",
+        "labels": ["2000 Peak", "Today Weight", "Today Earnings"],
+        "datasets": [{"label": "Share (%)", "values": [27, 35, 26], "color": "#38BDF8"}],
+        "unit_prefix": "",
+        "unit_suffix": "%",
+        "kpis": [{"label": "Top-10 Weight", "value": "35%", "delta": "+8 pts", "tone": "accent"}],
+        "takeaway_note": "Earnings concentration tracks market-cap concentration.",
+        "design_notes": "Clean 3-bar Chart.js layout.",
+    }
+    visual = generate_visual_asset(draft, topic, settings=settings, llm_client=mock_client)
+    assert "<!DOCTYPE html>" in visual.full_html
+    assert "editorialChart" in visual.full_html
+    assert "new Chart(" in visual.full_html
+    assert visual.chart_spec is not None
+    assert visual.chart_spec.chart_type == "bar"
+
+
+def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
+    settings = Settings(monetization_stage="growth", min_critic_score=7.5)
+    posts = _sample_posts()
+    topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
+    draft = generate_draft(topic, source_posts=posts, settings=settings, dry_run=True)
+
+    # AI-tell static detector catches common clichés
+    tells = detect_ai_tells(["Let's dive in! It's not just a game-changer, it's a tapestry 🚀"])
+    assert len(tells) >= 3
+
+    mock_fact = MagicMock()
+    mock_fact.complete_json.return_value = {
+        "status": "VERIFIED",
+        "verified_claims": ["Top 10 market cap share is ~35%"],
+        "issues_found": [],
+        "corrections_applied": [],
+        "summary": "All claims match primary sources.",
+    }
+    fc = fact_check_draft(
+        draft,
+        topic,
+        posts,
+        settings=settings,
+        llm_client=mock_fact,
+        market_snapshots={"SPY": {"price_usd": 595.0, "ytd_return_pct": 18.2}},
+    )
+    assert fc.status == "VERIFIED"
+    assert "SPY" in fc.market_snapshots
+
+    fake_png = tmp_path / "chart.png"
+    fake_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 15000)
+
+    mock_critic = MagicMock()
+    mock_critic.complete_json_with_image.return_value = {
+        "verdict": "APPROVE",
+        "overall_score": 8.7,
+        "human_voice_score": 8.8,
+        "scroll_stop_visual_score": 9.0,
+        "engagement_potential_score": 8.5,
+        "clarity_and_story_score": 8.5,
+        "ai_tells_detected": [],
+        "visual_issues": [],
+        "copy_improvements": [],
+        "visual_improvements": [],
+        "summary": "Crisp Chart.js visual and genuine human storytelling voice.",
+    }
+    review = review_draft_as_creator(draft, fake_png, settings=settings, llm_client=mock_critic)
+    assert review.verdict == "APPROVE"
+    assert review.overall_score == 8.7
+    assert mock_critic.complete_json_with_image.called

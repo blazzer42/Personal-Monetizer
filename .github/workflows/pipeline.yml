@@ -1,0 +1,93 @@
+name: "Financial Content Pipeline"
+
+on:
+  schedule:
+    # Mon-Fri at 11:30 UTC (before US market open)
+    - cron: '30 11 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      monetization_stage:
+        description: "Monetization stage override"
+        required: false
+        default: "growth"
+        type: choice
+        options:
+          - growth
+          - x_subscriptions
+          - substack_bundle
+      max_posts:
+        description: "Number of daily drafts to generate"
+        required: false
+        default: "2"
+        type: string
+      dry_run:
+        description: "Run without calling Gemini API (smoke test)"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Restore deduplication history cache
+        uses: actions/cache@v4
+        with:
+          path: data/history.json
+          key: history-${{ github.run_id }}
+          restore-keys: |
+            history-
+
+      - name: Install dependencies and Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run content pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          GEMINI_CRITIC_MODEL: ${{ secrets.GEMINI_CRITIC_MODEL || 'gemini-2.5-flash' }}
+          MONETIZATION_STAGE: ${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}
+          DAILY_TOPICS_TO_SELECT: ${{ github.event.inputs.max_posts || '2' }}
+          ENABLE_LIVE_FACT_CHECK: ${{ secrets.ENABLE_LIVE_FACT_CHECK || 'true' }}
+          MIN_CRITIC_SCORE: ${{ secrets.MIN_CRITIC_SCORE || '7.5' }}
+          MAX_REVISION_ROUNDS: ${{ secrets.MAX_REVISION_ROUNDS || '1' }}
+          HUMAN_VALIDATION_REQUIRED: ${{ secrets.HUMAN_VALIDATION_REQUIRED || 'true' }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          ENABLE_LAST30DAYS: ${{ secrets.ENABLE_LAST30DAYS || 'true' }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python src/main.py --dry-run
+          else
+            python src/main.py
+          fi
+
+      - name: Upload daily drafts & PNG charts artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-drafts-${{ github.run_number }}
+          path: data/drafts/
+          retention-days: 14
+          if-no-files-found: ignore
