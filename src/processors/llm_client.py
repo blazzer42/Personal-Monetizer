@@ -59,7 +59,14 @@ def extract_json_payload(raw_text: str) -> Dict[str, Any]:
 class GeminiClient:
     """Thin wrapper around the official ``google-genai`` SDK for text + multimodal Vision."""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
+    FALLBACK_MODELS = (
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+    )
+
+    def __init__(self, api_key: str, model: str = "gemini-3.5-flash-lite") -> None:
         """Initialize the Gemini client.
 
         Args:
@@ -107,13 +114,40 @@ class GeminiClient:
         else:
             config_kwargs["response_mime_type"] = "application/json"
 
-        response = self.client.models.generate_content(
-            model=self.model,
+        response = self._generate_with_fallback(
             contents=user_prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
         raw_text = response.text or ""
         return extract_json_payload(raw_text)
+
+    def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
+        """Invoke Gemini and automatically fall back if a model returns 404 NOT_FOUND."""
+        candidates = [self.model] + [m for m in self.FALLBACK_MODELS if m != self.model]
+        last_exc: Optional[Exception] = None
+        for idx, candidate_model in enumerate(candidates):
+            try:
+                response = self.client.models.generate_content(
+                    model=candidate_model,
+                    contents=contents,
+                    config=config,
+                )
+                if candidate_model != self.model:
+                    logger.info("Switched active Gemini model to '%s'.", candidate_model)
+                    self.model = candidate_model
+                return response
+            except Exception as exc:
+                err_str = str(exc)
+                if ("404" in err_str or "NOT_FOUND" in err_str) and idx < len(candidates) - 1:
+                    logger.warning(
+                        "Gemini model '%s' unavailable (404); trying fallback '%s'.",
+                        candidate_model,
+                        candidates[idx + 1],
+                    )
+                    last_exc = exc
+                    continue
+                raise
+        raise last_exc or RuntimeError("All candidate Gemini models failed.")
 
     def complete_json_with_image(
         self,
@@ -144,8 +178,7 @@ class GeminiClient:
         else:
             logger.warning("Image not found at %s; running text-only critique.", img_file)
 
-        response = self.client.models.generate_content(
-            model=self.model,
+        response = self._generate_with_fallback(
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt,

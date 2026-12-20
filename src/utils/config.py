@@ -51,8 +51,8 @@ class Settings(BaseModel):
 
     # Google Gemini API (zero Anthropic/Claude token usage)
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_critic_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_critic_model: str = "gemini-3.5-flash-lite"
 
     # Strategy & quality gates
     monetization_stage: MonetizationStage = "growth"
@@ -110,7 +110,7 @@ def load_settings(stage_override: Optional[MonetizationStage] = None) -> Setting
         os.getenv("DAILY_TOPICS_TO_SELECT", str(pipeline_cfg.get("daily_topics_to_select", 2)))
     )
     gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None
-    default_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    default_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     return Settings(
         gemini_api_key=gemini_key,

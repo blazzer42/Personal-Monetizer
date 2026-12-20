@@ -2,7 +2,7 @@
 
 ## Architecture & Design
 - **Langage** : Python 3.12+ avec typage statique (`typing`, Pydantic).
-- **Moteur IA** : Exclusivement **Google Gemini API** (`google-genai`, `gemini-2.5-flash` texte + Vision multimodale). Aucune dépendance Anthropic/Claude.
+- **Moteur IA** : Exclusivement **Google Gemini API** (`google-genai`, `gemini-3.5-flash-lite` texte + Vision multimodale). Aucune dépendance Anthropic/Claude.
 - **Style** : Code modulaire, propre, documenté (docstrings au format Google/Sphinx).
 - **Sécurité** : Aucun secret en dur. Utilisation exclusive de variables d'environnement (`.env` en local, GitHub Secrets en CI/CD).
 - **Gestion des données** : Suivi de l'historique et déduplication via `data/history.json`.

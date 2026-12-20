@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
@@ -17,10 +18,8 @@ from src.utils.logger import get_logger
 logger = get_logger(__name__)
 
 DEFAULT_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-    )
+    "User-Agent": "PersonalMonetizer/1.0 (+https://github.com/blazzer42/Personal-Monetizer)",
+    "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
 }
 
 
@@ -42,10 +41,13 @@ def scrape_reddit(lookback_days: int = 14) -> List[RawPost]:
     posts: List[RawPost] = []
     cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
 
-    for source in sources:
+    for idx, source in enumerate(sources):
         sub_name = source.get("name")
         if not sub_name:
             continue
+
+        if idx > 0:
+            time.sleep(1.2)
 
         url = source.get("url") or f"https://www.reddit.com/r/{sub_name}/top/.rss?t=week"
         limit = int(source.get("limit", 10))
@@ -53,6 +55,9 @@ def scrape_reddit(lookback_days: int = 14) -> List[RawPost]:
 
         try:
             response = requests.get(url, headers=DEFAULT_HEADERS, timeout=12)
+            if response.status_code in {404, 429}:
+                fallback_url = f"https://old.reddit.com/r/{sub_name}/.rss"
+                response = requests.get(fallback_url, headers=DEFAULT_HEADERS, timeout=12)
             if response.status_code != 200:
                 logger.warning("Reddit RSS returned status %s for r/%s", response.status_code, sub_name)
                 continue
