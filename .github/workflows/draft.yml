@@ -1,0 +1,52 @@
+name: Draft on demand
+# Triggered from the control panel: draft one curated idea or a free-form topic.
+on:
+  workflow_dispatch:
+    inputs:
+      idea_id: {description: "Curated idea id", required: false, default: ""}
+      topic: {description: "Free-form topic", required: false, default: ""}
+      format: {description: "post | thread | article", required: false, default: "post"}
+      paid: {description: "Paid newsletter article (true/false)", required: false, default: "false"}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: content-writer
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      IDEA_ID: ${{ inputs.idea_id }}
+      TOPIC: ${{ inputs.topic }}
+      FORMAT: ${{ inputs.format }}
+      PAID: ${{ inputs.paid }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Draft
+        run: |
+          args=()
+          if [ -n "$IDEA_ID" ]; then args+=(--idea-id "$IDEA_ID"); fi
+          if [ -n "$TOPIC" ]; then args+=(--topic "$TOPIC" --fmt "$FORMAT"); fi
+          if [ "$PAID" = "true" ]; then args+=(--paid); fi
+          pm draft "${args[@]}"
+      - name: Save ideas and spend on main
+        run: scripts/push_main.sh "Draft on demand: bookkeeping" content/ideas content/analytics
+      - id: meta
+        run: echo "branch=drafts/$(date -u +%F)-ondemand-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+      - run: pm pr-body "${{ steps.meta.outputs.branch }}"
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: ${{ steps.meta.outputs.branch }}
+          base: main
+          add-paths: content/drafts/**
+          commit-message: "On-demand draft for review"
+          title: "On-demand draft"
+          body-path: pr-body.md
+          labels: review

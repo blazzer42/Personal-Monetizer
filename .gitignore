@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.cache/
+.pm-*.json
+pr-body.md
+.env
+*.egg-info/
+.pytest_cache/

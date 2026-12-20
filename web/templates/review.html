@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Review{% endblock %}
+{% block body %}
+<section class="actions sticky">
+  <form method="post" action="/review/{{ batch.branch }}/approve" data-confirm="Approve every draft in this batch and queue them?"><button class="primary">Approve all ({{ drafts|length }})</button></form>
+  <form method="post" action="/review/{{ batch.branch }}/reject" data-confirm="Reject the whole batch?"><button class="danger">Reject all</button></form>
+  {% if batch.url %}<a class="button" href="{{ batch.url }}" target="_blank" rel="noopener">Open PR</a>{% endif %}
+</section>
+
+{% for d in drafts %}
+<section class="card">
+  <h2>{{ d.title }}</h2>
+  <p class="muted">{{ d.kind }}{% if d.paid %} · PAID newsletter{% endif %}{% if d.status == 'hold' %} · on hold{% endif %}</p>
+
+  {% for c in d.charts if c.file %}
+    <img class="chart" src="{{ imgs[d.id][c.file] }}" alt="{{ c.title }}" loading="lazy">
+  {% endfor %}
+
+  {% if d.checks %}
+    <div class="checks">
+      <strong>Check before approving</strong>
+      <ul>{% for c in d.checks %}<li>{{ c }}</li>{% endfor %}</ul>
+    </div>
+  {% endif %}
+
+  <form method="post" action="/review/{{ batch.branch }}/edit/{{ d.id }}" class="stack">
+    <label>X posts <span class="muted">(separate thread posts with a line containing only ===)</span></label>
+    <textarea name="posts" rows="{{ 6 + d.posts|length * 4 }}" data-count="cnt-{{ d.id }}">{{ d.posts|join('\n===\n') }}</textarea>
+    <div class="muted small" id="cnt-{{ d.id }}"></div>
+    {% if d.kind == 'article' %}
+      <label>Newsletter article (Markdown)</label>
+      <textarea name="article_md" rows="18">{{ d.article_md }}</textarea>
+    {% endif %}
+    <div class="inline">
+      <select name="status">
+        <option value="queued" {{ 'selected' if d.status == 'queued' }}>Publish when approved</option>
+        <option value="hold" {{ 'selected' if d.status == 'hold' }}>Keep on hold</option>
+      </select>
+      <button class="primary">Save edits</button>
+    </div>
+  </form>
+  <form method="post" action="/review/{{ batch.branch }}/drop/{{ d.id }}" data-confirm="Remove this draft from the batch?">
+    <button class="small danger">Remove this draft</button>
+  </form>
+
+  {% if d.sources %}
+    <p class="muted small">Sources: {% for s in d.sources %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title or s.url }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if d.research_notes %}
+    <details><summary>Research notes</summary><pre>{{ d.research_notes }}</pre></details>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

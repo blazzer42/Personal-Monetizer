@@ -1,0 +1,35 @@
+# Pipeline knobs. Times are in the `timezone` below (US audience).
+timezone: "America/New_York"
+
+models:
+  # Claude Opus 5.5 everywhere by default. Change per step if you want to trade quality for cost.
+  research: "claude-opus-5-5"
+  curate: "claude-opus-5-5"
+  write: "claude-opus-5-5"
+  effort:
+    research: "medium"
+    curate: "medium"
+    write: "high"
+
+daily:
+  ideas_to_keep: 8          # ideas saved per day (shown in the control panel)
+  drafts_per_day: 3         # drafts opened for review by the daily run
+  article_every_n_days: 2   # one long-form newsletter article every N days
+  use_web_research: true    # Claude verifies facts with web search before writing (about $0.01 per search)
+  max_web_searches: 5
+
+breaking:
+  # The "breaking" job runs every 2 hours during market hours and opens an extra
+  # review PR only if an idea scores above this threshold (0-100).
+  min_score: 85
+
+schedule:
+  # Publishing slots (local time in `timezone`). Approved drafts take the next free slot.
+  slots: ["08:15", "12:30", "16:45", "20:00"]
+  min_gap_minutes: 90
+
+budget:
+  # Hard monthly caps checked before each paid call. Spend is logged in content/analytics/spend.json.
+  monthly_usd_cap: 60
+  anthropic_usd_cap: 35
+  x_api_usd_cap: 20

@@ -1,0 +1,52 @@
+name: Publish
+# Assigns slots to approved drafts (merged review PRs) and publishes the ones that are due.
+on:
+  schedule:
+    - cron: "*/30 12-23 * * *"
+    - cron: "*/30 0-2 * * *"
+  push:
+    branches: [main]
+    paths: ["content/drafts/**"]   # a review PR was merged: schedule right away
+  workflow_dispatch:
+    inputs:
+      draft_id: {description: "Publish this draft now", required: false, default: ""}
+      mode: {description: "publish | schedule-only", required: false, default: "publish"}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: content-writer
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      X_API_SECRET: ${{ secrets.X_API_SECRET }}
+      X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+      X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+      GHOST_URL: ${{ secrets.GHOST_URL }}
+      GHOST_ADMIN_API_KEY: ${{ secrets.GHOST_ADMIN_API_KEY }}
+      GHOST_NEWSLETTER_SLUG: ${{ secrets.GHOST_NEWSLETTER_SLUG }}
+      DRAFT_ID: ${{ inputs.draft_id }}
+      MODE: ${{ inputs.mode }}
+      PUBLISHING_ENABLED: ${{ vars.PUBLISHING_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pm schedule
+      - name: Publish
+        if: env.MODE != 'schedule-only' && github.event_name != 'push'
+        run: |
+          if [ "$PUBLISHING_ENABLED" != "true" ]; then
+            echo "Repository variable PUBLISHING_ENABLED is not 'true': dry run only."
+            pm publish --dry-run
+          elif [ -n "$DRAFT_ID" ]; then
+            pm publish --draft-id "$DRAFT_ID"
+          else
+            pm publish
+          fi
+      - run: scripts/push_main.sh "Publish run $(date -u +%FT%H:%M)" content/drafts content/analytics

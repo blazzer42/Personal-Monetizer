@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block body %}
+<section class="actions">
+  <form method="post" action="/run/daily"><button class="primary">Run daily pipeline</button></form>
+  <form method="post" action="/run/breaking"><button>Check breaking topics</button></form>
+  <form method="post" action="/run/publish"><button>Publish due posts</button></form>
+  <form method="post" action="/run/stats"><button>Refresh stats</button></form>
+</section>
+
+<section class="card">
+  <h2>To review <span class="pill">{{ batches|map(attribute='draft_ids')|map('length')|sum }}</span></h2>
+  {% for b in batches %}
+    <a class="row link" href="/review/{{ b.branch }}">
+      <div><strong>{{ b.title }}</strong><div class="muted">{{ b.draft_ids|length }} drafts</div></div>
+      <span class="chev">›</span>
+    </a>
+  {% else %}
+    <p class="muted">Nothing waiting. The daily run opens a batch every morning.</p>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>Queue</h2>
+  {% for d in upcoming %}
+    <div class="row">
+      <div>
+        <strong>{{ d.title }}</strong>
+        <div class="muted">{{ d.kind }}{% if d.paid %} · paid{% endif %} · {{ d.scheduled_for|local }}</div>
+      </div>
+      <div class="btns">
+        <form method="post" action="/queue/{{ d.id }}/now" data-confirm="Publish this now on X?"><button class="small">Now</button></form>
+        <form method="post" action="/queue/{{ d.id }}/hold"><button class="small">Hold</button></form>
+      </div>
+    </div>
+  {% else %}
+    <p class="muted">No approved posts scheduled.</p>
+  {% endfor %}
+</section>
+
+{% if failed %}
+<section class="card warn">
+  <h2>Failed</h2>
+  {% for d in failed %}
+    <div class="row"><div><strong>{{ d.title }}</strong><div class="muted">{{ d.error }}</div></div></div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="grid2">
+  <div class="card">
+    <h2>Recent posts</h2>
+    {% for d in published %}
+      <div class="row"><div><strong>{{ d.title }}</strong>
+        <div class="muted">{{ d.published_at|local }}
+          {% if d.metrics %} · {{ d.metrics.get('impression_count', 0) }} views · {{ d.metrics.get('like_count', 0) }} likes{% endif %}</div></div></div>
+    {% else %}<p class="muted">Nothing published yet.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Spend this month <span class="pill">${{ '%.2f'|format(spend_total) }}</span></h2>
+    {% for k, v in spend.items() %}<div class="row"><span>{{ k }}</span><span>${{ '%.2f'|format(v) }}</span></div>{% endfor %}
+    <h2 class="mt">Pipeline runs</h2>
+    {% for r in runs %}
+      <a class="row link" href="{{ r.url }}" target="_blank" rel="noopener">
+        <span>{{ r.name }}</span>
+        <span class="status {{ r.conclusion or r.status }}">{{ r.conclusion or r.status }}</span>
+      </a>
+    {% else %}<p class="muted">No runs to show.</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

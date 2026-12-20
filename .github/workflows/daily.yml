@@ -1,0 +1,47 @@
+name: Daily pipeline
+# Every morning: collect signals, curate ideas, write drafts, open a review PR.
+on:
+  schedule:
+    - cron: "0 11 * * *"   # 11:00 UTC = 6:00 New York (winter) / 12:00 Paris
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: content-writer
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Ingest
+        run: pm ingest
+      - name: Curate
+        run: pm curate
+      - name: Draft
+        run: pm draft
+      - name: Save signals, ideas and spend on main
+        run: scripts/push_main.sh "Daily signals and ideas $(date -u +%F)" content/signals content/ideas content/analytics
+      - id: meta
+        run: echo "branch=drafts/$(date -u +%F)-daily-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+      - name: PR body
+        run: pm pr-body "${{ steps.meta.outputs.branch }}"
+      - name: Open review PR
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: ${{ steps.meta.outputs.branch }}
+          base: main
+          add-paths: content/drafts/**
+          commit-message: "Drafts for review"
+          title: "Daily drafts"
+          body-path: pr-body.md
+          labels: review

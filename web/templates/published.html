@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block body %}
+<section class="card">
+  <h2>History</h2>
+  {% for d in drafts %}
+    <div class="row">
+      <div>
+        <strong>{{ d.title }}</strong>
+        <div class="muted">
+          <span class="status {{ d.status }}">{{ d.status }}</span>
+          {{ d.kind }}{% if d.paid %} · paid{% endif %} · {{ (d.published_at or d.created_at)|local }}
+          {% if d.metrics %} · {{ d.metrics.get('impression_count', 0) }} views · {{ d.metrics.get('like_count', 0) }} likes · {{ d.metrics.get('retweet_count', 0) }} reposts{% endif %}
+          {% if d.error %} · {{ d.error }}{% endif %}
+        </div>
+      </div>
+      <div class="btns">
+        {% if d.x_post_ids %}<a class="button small" href="https://x.com/i/status/{{ d.x_post_ids[0] }}" target="_blank" rel="noopener">X</a>{% endif %}
+        {% if d.newsletter_url and d.newsletter_url.startswith('http') %}<a class="button small" href="{{ d.newsletter_url }}" target="_blank" rel="noopener">Article</a>{% endif %}
+        {% if d.status == 'hold' %}<form method="post" action="/queue/{{ d.id }}/hold"><button class="small">Release</button></form>{% endif %}
+      </div>
+    </div>
+  {% else %}<p class="muted">Nothing here yet.</p>{% endfor %}
+</section>
+{% endblock %}

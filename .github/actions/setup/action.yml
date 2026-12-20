@@ -1,0 +1,20 @@
+name: Setup pipeline
+description: Python, fonts and the pm package
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+    - name: Fonts
+      shell: bash
+      run: sudo apt-get install -y -qq fonts-inter > /dev/null 2>&1 || echo "fonts-inter unavailable, using DejaVu"
+    - name: Install
+      shell: bash
+      run: pip install -q -e .
+    - name: Git identity
+      shell: bash
+      run: |
+        git config user.name "pm-bot"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,0 +1,57 @@
+# Where the pipeline looks for trending topics. Every source is optional:
+# a failing or disabled source is skipped and logged, it never stops the run.
+
+rss:
+  enabled: true
+  max_age_hours: 72
+  feeds:
+    # Finance / macro Substacks and blogs (public RSS). Add or remove freely.
+    - {name: "Apricitas Economics", url: "https://www.apricitas.io/feed"}
+    - {name: "Net Interest", url: "https://www.netinterest.co/feed"}
+    - {name: "The Overshoot", url: "https://theovershoot.co/feed"}
+    - {name: "Noahpinion", url: "https://www.noahpinion.blog/feed"}
+    - {name: "Kyla Scanlon", url: "https://kyla.substack.com/feed"}
+    - {name: "The Diff", url: "https://www.thediff.co/feed"}
+    - {name: "Doomberg", url: "https://doomberg.substack.com/feed"}
+    - {name: "Concoda", url: "https://concoda.substack.com/feed"}
+    - {name: "Calculated Risk", url: "https://www.calculatedriskblog.com/feeds/posts/default"}
+    - {name: "Abnormal Returns", url: "https://abnormalreturns.com/feed/"}
+
+hackernews:
+  enabled: true
+  min_points: 40
+  lookback_hours: 48
+  queries: ["stock", "market", "Fed", "inflation", "earnings", "IPO", "Nvidia", "bank", "recession", "tariff", "bond"]
+
+last30days:
+  # https://github.com/mvanhorn/last30days-skill (MIT). Cloned in CI, run in discovery mode.
+  enabled: true
+  repo: "https://github.com/mvanhorn/last30days-skill.git"
+  domains: ["stock market", "personal finance", "macro economy"]
+  # Sources last30days may query. Reddit access goes through Reddit's public
+  # endpoints and is subject to Reddit's terms: we only read titles/engagement
+  # to spot topics and never republish Reddit content.
+  search: "reddit,hackernews,polymarket"
+  shallow: true
+  timeout_seconds: 600
+
+x:
+  # Pay-per-use: about $0.005 per post read. The cap below bounds daily spend.
+  enabled: false           # turn on once X_BEARER_TOKEN is set
+  max_reads_per_day: 100
+  min_likes: 200
+  queries:
+    - "(stocks OR \"stock market\" OR earnings) lang:en -is:retweet -is:reply"
+  accounts: []             # e.g. ["unusual_whales", "charliebilello"] -> from:handle queries
+
+market:
+  enabled: true
+  # Daily movers become topic signals when they move more than this.
+  mover_threshold_pct: 4.0
+  watchlist: ["SPY", "QQQ", "IWM", "TLT", "GLD", "USO", "NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "BRK-B", "LLY", "UNH", "XOM", "COST", "PLTR", "AMD", "NFLX", "COIN"]
+  macro_series:            # FRED series ids, used for chart context and surprise detection
+    - {id: "DGS10", name: "10-year Treasury yield"}
+    - {id: "CPIAUCSL", name: "CPI"}
+    - {id: "UNRATE", name: "Unemployment rate"}
+    - {id: "FEDFUNDS", name: "Fed funds rate"}
+    - {id: "T10Y2Y", name: "10y-2y spread"}

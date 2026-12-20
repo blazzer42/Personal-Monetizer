@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1116">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css">
+  <title>{% block title %}Studio{% endblock %} · Personal Monetizer</title>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">PM<span>studio</span></a>
+    <nav>
+      <a href="/" class="{{ 'on' if request.url.path == '/' }}">Home</a>
+      <a href="/ideas" class="{{ 'on' if request.url.path.startswith('/ideas') }}">Ideas</a>
+      <a href="/published" class="{{ 'on' if request.url.path.startswith('/published') }}">History</a>
+      <a href="/settings" class="{{ 'on' if request.url.path.startswith('/settings') }}">Settings</a>
+    </nav>
+  </header>
+  {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+  {% if backend_name == 'local' %}<div class="flash muted">Local mode: working on this checkout. Set GITHUB_TOKEN and GITHUB_REPOSITORY to drive the GitHub repo.</div>{% endif %}
+  <main>{% block body %}{% endblock %}</main>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => {
+      if (!confirm(f.dataset.confirm)) e.preventDefault();
+    }));
+    document.querySelectorAll('textarea[data-count]').forEach(t => {
+      const out = document.getElementById(t.dataset.count);
+      const upd = () => {
+        const parts = t.value.split(/^\s*===\s*$/m).map(p => p.trim().length);
+        out.textContent = parts.map((n, i) => `${i + 1}: ${n}`).join(' · ') + ' chars';
+      };
+      t.addEventListener('input', upd); upd();
+    });
+  </script>
+</body>
+</html>

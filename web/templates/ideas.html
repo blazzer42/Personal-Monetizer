@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Ideas{% endblock %}
+{% macro idea_card(i, saved=True) %}
+  <div class="idea">
+    <div class="idea-head">
+      <span class="score">{{ i.score }}</span>
+      <div>
+        <strong>{{ i.title }}</strong>
+        <div class="muted">{{ i.format }}{% if i.paid %} · paid{% endif %}{% if i.pillar %} · {{ i.pillar }}{% endif %}{% if i.status != 'new' %} · {{ i.status }}{% endif %}</div>
+      </div>
+    </div>
+    <p>{{ i.angle }}</p>
+    <p class="muted">Why now: {{ i.why_now }}</p>
+    {% if i.chart_idea %}<p class="muted">Chart: {{ i.chart_idea }}</p>{% endif %}
+    <form method="post" action="/ideas/draft">
+      {% if saved %}
+        <input type="hidden" name="idea_id" value="{{ i.id }}">
+      {% else %}
+        <input type="hidden" name="topic" value="{{ i.title }}. Angle: {{ i.angle }}">
+        <input type="hidden" name="format" value="{{ i.format }}">
+        {% if i.paid %}<input type="hidden" name="paid" value="true">{% endif %}
+      {% endif %}
+      <button class="small primary">Draft it</button>
+    </form>
+  </div>
+{% endmacro %}
+{% block body %}
+<section class="card">
+  <h2>Brainstorm with Claude</h2>
+  <form method="post" action="/ideas/brainstorm" class="stack">
+    <textarea name="prompt" rows="3" placeholder="e.g. Contrarian takes on the AI capex boom that a regular investor can understand" required>{{ prompt or '' }}</textarea>
+    <label class="check"><input type="checkbox" name="use_signals" value="true" checked> Use today's trending signals</label>
+    <button class="primary">Generate ideas</button>
+  </form>
+  {% for i in brainstormed %}{{ idea_card(i, False) }}{% endfor %}
+</section>
+
+<section class="card">
+  <h2>Write about anything</h2>
+  <form method="post" action="/ideas/draft" class="stack">
+    <input name="topic" placeholder="Topic or angle" required>
+    <div class="inline">
+      <select name="format"><option>post</option><option>thread</option><option>article</option></select>
+      <label class="check"><input type="checkbox" name="paid" value="true"> Paid article</label>
+      <button class="primary">Draft</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Today's curated ideas {% if day %}<span class="pill">{{ day }}</span>{% endif %}</h2>
+  {% if by_source %}<p class="muted">Signals {{ sig_day }}: {% for k, v in by_source.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% for i in ideas %}{{ idea_card(i) }}{% else %}<p class="muted">No ideas yet. Run the daily pipeline.</p>{% endfor %}
+</section>
+{% endblock %}

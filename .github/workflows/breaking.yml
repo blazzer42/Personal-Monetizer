@@ -1,0 +1,48 @@
+name: Breaking topics
+# During US market hours: quick scan, opens a PR only if an idea scores above breaking.min_score.
+on:
+  schedule:
+    - cron: "30 14,16,18,20 * * 1-5"   # 9:30, 11:30, 13:30, 15:30 New York (winter)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: content-writer
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pm ingest --only rss,hackernews,market,x
+      - run: pm curate --n 4
+      - id: draft
+        run: |
+          min=$(python -c "import yaml;print(yaml.safe_load(open('config/pipeline.yaml'))['breaking']['min_score'])")
+          pm draft --count 1 --min-score "$min"
+          echo "count=$(python -c 'import json;print(len(json.load(open(".pm-new-drafts.json"))))')" >> "$GITHUB_OUTPUT"
+      - run: scripts/push_main.sh "Breaking scan $(date -u +%FT%H:%M)" content/signals content/ideas content/analytics
+      - id: meta
+        if: steps.draft.outputs.count != '0'
+        run: echo "branch=drafts/$(date -u +%F)-breaking-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+      - if: steps.draft.outputs.count != '0'
+        run: pm pr-body "${{ steps.meta.outputs.branch }}"
+      - if: steps.draft.outputs.count != '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: ${{ steps.meta.outputs.branch }}
+          base: main
+          add-paths: content/drafts/**
+          commit-message: "Breaking draft for review"
+          title: "BREAKING draft (time-sensitive)"
+          body-path: pr-body.md
+          labels: review,breaking
