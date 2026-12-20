@@ -2,8 +2,8 @@ name: "Financial Content Pipeline"
 
 on:
   schedule:
-    # Mon-Fri at 11:30 UTC (before US market open)
-    - cron: '30 11 * * 1-5'
+    # 3x/day Mon-Fri: 11:00 UTC (pre-market US), 15:00 UTC (midday US), 19:00 UTC (near close US)
+    - cron: '0 11,15,19 * * 1-5'
   workflow_dispatch:
     inputs:
       monetization_stage:
@@ -16,9 +16,19 @@ on:
           - x_subscriptions
           - substack_bundle
       max_posts:
-        description: "Number of daily drafts to generate"
+        description: "Stop early once this many top ideas are found"
         required: false
         default: "2"
+        type: string
+      min_score:
+        description: "Minimum Topic Quality Judge score (10 = perfect only)"
+        required: false
+        default: "10"
+        type: string
+      freshness_days:
+        description: "Freshness lookback window in days (1-7)"
+        required: false
+        default: "3"
         type: string
       dry_run:
         description: "Run without calling Gemini API (smoke test)"
@@ -77,10 +87,12 @@ jobs:
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: |
+          MIN_SCORE="${{ github.event.inputs.min_score || '10' }}"
+          FRESHNESS="${{ github.event.inputs.freshness_days || '3' }}"
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python src/main.py --dry-run
+            python src/main.py --dry-run --min-score "$MIN_SCORE" --freshness-days "$FRESHNESS"
           else
-            python src/main.py
+            python src/main.py --min-score "$MIN_SCORE" --freshness-days "$FRESHNESS"
           fi
 
       - name: Upload daily drafts & PNG charts artifact

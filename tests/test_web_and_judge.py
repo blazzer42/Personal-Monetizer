@@ -1,0 +1,175 @@
+"""Tests for Early-Stop 10/10 Topic Quality Judge, PipelineStore, and FastAPI Workflow Studio."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from unittest.mock import MagicMock
+
+from fastapi.testclient import TestClient
+
+from src.processors.topic_judge import judge_topics_early_stop
+from src.scrapers.models import RawPost
+from src.utils.config import Settings
+from src.utils.pipeline_store import PipelineStore
+from src.web.app import create_app
+
+
+def _many_fresh_posts(count: int = 20) -> list[RawPost]:
+    return [
+        RawPost(
+            id=f"post_{i:02d}",
+            source="substack" if i % 2 == 0 else "reddit",
+            author_or_subreddit="Of Dollars and Data" if i % 2 == 0 else "r/investing",
+            title=f"Market Signal #{i}: S&P 500 Earnings Gap",
+            url=f"https://example.com/post-{i}",
+            published_at=f"2026-12-20T{10 + (i % 10):02d}:00:00+00:00",
+            content=f"Concrete financial data point #{i} showing a 35% vs 25% market gap.",
+            score=100 + i,
+            category="stock_market",
+        )
+        for i in range(count)
+    ]
+
+
+def test_topic_judge_stops_early_after_first_batch_of_two_10s() -> None:
+    posts = _many_fresh_posts(24)  # Would be 3 batches of 8 without early stopping
+    mock_client = MagicMock()
+    mock_client.complete_json.return_value = {
+        "evaluated_ideas": [
+            {
+                "quality_score": 10,
+                "timeliness_score": 10,
+                "viral_potential_score": 10,
+                "chart_potential_score": 10,
+                "judge_rationale": "Timely contrarian S&P 500 earnings angle with exact chart numbers.",
+                "title": "S&P 500 Concentration vs Cash Flow",
+                "angle": "Why today's top-10 weights are backed by real net income.",
+                "why_it_works": "Sparks huge debate among index investors.",
+                "recommended_format": "thread",
+                "visual_type": "bar_chart",
+                "visual_idea": "Bar chart comparing 2000 vs today.",
+                "tickers": ["SPY"],
+                "key_facts": ["Top 10 = 35% weight", "Top 10 = 25% net income"],
+                "source_post_ids": ["post_00"],
+            },
+            {
+                "quality_score": 10,
+                "timeliness_score": 10,
+                "viral_potential_score": 10,
+                "chart_potential_score": 10,
+                "judge_rationale": "Surprising net buyback yield math after SBC dilution.",
+                "title": "Net Buyback Yield Beats Dividends",
+                "angle": "Gross buybacks hide massive employee stock dilution.",
+                "why_it_works": "High bookmark and DM-share ratio.",
+                "recommended_format": "single_post",
+                "visual_type": "horizontal_bar",
+                "visual_idea": "Gross vs net buyback yield bars.",
+                "tickers": ["AAPL"],
+                "key_facts": ["Net buybacks outperform dividends"],
+                "source_post_ids": ["post_01"],
+            },
+        ]
+    }
+
+    settings = Settings()
+    ideas = judge_topics_early_stop(
+        posts=posts,
+        settings=settings,
+        target_ideas=2,
+        min_quality_score=10,
+        batch_size=8,
+        max_batches=4,
+        llm_client=mock_client,
+    )
+
+    assert len(ideas) == 2
+    assert all(i.quality_score == 10 for i in ideas)
+    # CRITICAL: stopped immediately after batch 1 — never called Gemini for batch 2 or 3!
+    assert mock_client.complete_json.call_count == 1
+
+
+def test_pipeline_store_deduplicates_and_persists_config(tmp_path: Path) -> None:
+    store = PipelineStore(tmp_path / "store.json")
+    cfg = store.update_config({"enabled": True, "interval_minutes": 120, "target_ideas": 2})
+    assert cfg.enabled is True
+    assert cfg.interval_minutes == 120
+
+    ideas = judge_topics_early_stop(_many_fresh_posts(4), Settings(), target_ideas=2, dry_run=True)
+    added_first = store.add_ideas(ideas)
+    added_second = store.add_ideas(ideas)
+    assert len(added_first) == 2
+    assert len(added_second) == 0
+
+
+def test_workflow_studio_web_api_end_to_end(tmp_path: Path) -> None:
+    settings = Settings(
+        drafts_dir=tmp_path / "drafts",
+        history_file=tmp_path / "history.json",
+        monetization_stage="growth",
+    )
+    app = create_app(
+        store_path=tmp_path / "pipeline_store.json",
+        settings=settings,
+        enable_scheduler=False,
+    )
+    client = TestClient(app)
+
+    # 1. Serves HTML control center
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Workflow Studio" in home.text
+
+    # 2. Updates Auto-Hunt config
+    cfg_resp = client.put(
+        "/api/config",
+        json={"enabled": True, "interval_minutes": 180, "target_ideas": 2, "min_quality_score": 10},
+    )
+    assert cfg_resp.status_code == 200
+    assert cfg_resp.json()["config"]["enabled"] is True
+
+    # 3. Triggers Stage 1 Idea Hunt in demo mode (early-stops at 2 ideas)
+    hunt_resp = client.post("/api/hunt", json={"demo_mode": True, "target_ideas": 2})
+    assert hunt_resp.status_code == 200
+
+    # Wait briefly for background hunt thread
+    state_data = {}
+    for _ in range(40):
+        state_data = client.get("/api/state").json()
+        if not state_data["runtime"]["hunt_running"] and len(state_data["ideas"]) >= 2:
+            break
+        time.sleep(0.1)
+
+    assert len(state_data["ideas"]) == 2
+    idea_id = state_data["ideas"][0]["idea_id"]
+
+    # 4. Triggers Stage 2 single-idea generation (dry_run renders real Chart.js PNG!)
+    gen_resp = client.post(
+        f"/api/ideas/{idea_id}/generate",
+        json={"monetization_stage": "x_subscriptions", "dry_run": True},
+    )
+    assert gen_resp.status_code == 200
+
+    ready_idea = None
+    for _ in range(80):
+        st = client.get("/api/state").json()
+        match = next((i for i in st["ideas"] if i["idea_id"] == idea_id), None)
+        if match and match["status"] == "ready":
+            ready_idea = match
+            break
+        time.sleep(0.15)
+
+    assert ready_idea is not None
+    assert ready_idea["draft"] is not None
+    assert ready_idea["draft"]["subscriber_only_bonus"] is not None
+    assert ready_idea["media_url"] is not None
+
+    # 5. Verifies the Chart.js PNG is served cleanly by /media/...
+    media_resp = client.get(ready_idea["media_url"])
+    assert media_resp.status_code == 200
+    assert media_resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # 6. Marks as published
+    pub_resp = client.post(f"/api/ideas/{idea_id}/status", json={"status": "published"})
+    assert pub_resp.status_code == 200
+    assert pub_resp.json()["idea"]["status"] == "published"

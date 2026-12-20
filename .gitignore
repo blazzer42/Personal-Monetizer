@@ -33,5 +33,7 @@ wheels/
 
 # Generated runtime data (keep folder structure via .gitkeep)
 data/history.json
+data/pipeline_store.json
+data/pipeline_store.tmp
 data/drafts/
 !data/.gitkeep

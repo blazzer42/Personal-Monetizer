@@ -52,7 +52,17 @@ cp .env.example .env
 # Add your GEMINI_API_KEY (and optional Discord/Telegram webhook)
 ```
 
-### 3. Preview Chart.js Retina PNGs & Dashboard offline (zero API credits)
+### 3. Launch the Interactive Workflow Studio (Recommended)
+```bash
+./start_studio.sh
+# Then open http://127.0.0.1:8000 in your browser
+```
+From the **Workflow Studio** web interface you can:
+- Toggle **Auto-Hunt ON/OFF** (automatically hunts fresh 10/10 ideas every 1h–6h whenever your computer is open).
+- Click **Chasser des idées (10/10)** (parallel scraping + Topic Quality Judge that **stops immediately** once 2 perfect 10/10 ideas are found, with a live **Stop** button).
+- Click **Générer Texte + Chart PNG** individually on any queued idea to run `yfinance` + Human Writer + Chart.js Retina PNG + Fact-Checker + Gemini Vision Critic on demand.
+
+### 4. Preview Chart.js Retina PNGs offline via CLI (zero API credits)
 ```bash
 python src/main.py --demo-visual
 ```

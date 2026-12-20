@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Monetizer · Workflow Studio</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --surface: #10182b;
+      --surface-2: #162038;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.38);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --coral: #f87171;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background:
+        radial-gradient(circle at 85% -10%, rgba(56, 189, 248, 0.12), transparent 38%),
+        radial-gradient(circle at 10% 100%, rgba(52, 211, 153, 0.08), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 13, 26, 0.86);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--sky);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .status-chip.ok { color: var(--emerald); border-color: rgba(52, 211, 153, 0.32); }
+    .status-chip.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+    .status-chip.live { color: var(--sky); border-color: var(--border-strong); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #38bdf8, #22d3ee);
+      color: #06101f;
+      border: none;
+    }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #34d399, #10b981);
+      color: #04150f;
+      border: none;
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.16);
+      color: var(--coral);
+      border-color: rgba(248, 113, 113, 0.4);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .layout {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 22px 24px 60px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 22px;
+    }
+
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .control-bar {
+      grid-column: 1 / -1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .toggle-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 10px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+    }
+
+    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #334155;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+
+    .slider:before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    input:checked + .slider { background: var(--emerald); }
+    input:checked + .slider:before { transform: translateX(18px); }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .tab {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--sky);
+      border-color: var(--border-strong);
+    }
+
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      transition: border-color 0.2s;
+    }
+
+    .card:hover { border-color: rgba(148, 163, 184, 0.32); }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .badge.perfect { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
+    .badge.sky { background: rgba(56, 189, 248, 0.15); color: var(--sky); border-color: rgba(56, 189, 248, 0.3); }
+    .badge.amber { background: rgba(251, 191, 36, 0.16); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+    .badge.coral { background: rgba(248, 113, 113, 0.15); color: var(--coral); border-color: rgba(248, 113, 113, 0.35); }
+
+    .card h2 {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      margin-bottom: 6px;
+    }
+
+    .angle {
+      color: #cbd5e1;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .judge-box {
+      background: rgba(52, 211, 153, 0.07);
+      border: 1px solid rgba(52, 211, 153, 0.2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #d1fae5;
+      margin-bottom: 14px;
+    }
+
+    .facts-list {
+      margin: 0 0 14px 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .facts-list li { margin-bottom: 4px; }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .chart-preview {
+      margin: 14px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #050914;
+    }
+
+    .chart-preview img {
+      width: 100%;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .qa-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .qa-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .tweet-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .tweet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .tweet-text {
+      white-space: pre-wrap;
+      font-family: inherit;
+      font-size: 14px;
+      color: #f1f5f9;
+      line-height: 1.5;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .panel h3 {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    .log-item {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border-left: 3px solid var(--sky);
+      color: #cbd5e1;
+    }
+
+    .log-item.warning { border-left-color: var(--amber); }
+    .log-item.error { border-left-color: var(--coral); color: #fecaca; }
+    .log-time { color: var(--muted); font-size: 11px; display: block; margin-bottom: 2px; }
+
+    .empty-state {
+      text-align: center;
+      padding: 46px 24px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+
+    .empty-state h3 { color: var(--text); margin-bottom: 8px; }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      display: inline-block;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-banner {
+      background: rgba(248, 113, 113, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fecaca;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1 id="brandTitle">Personal Monetizer · Workflow Studio</h1>
+        <div class="brand-sub">Veille 10/10 avec arrêt anticipé · Génération à la demande · Chart.js + Gemini Vision</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <span id="geminiStatus" class="status-chip">Gemini: chargement...</span>
+      <button id="huntBtn" class="btn btn-primary" onclick="startHunt(false)">
+        Chasser des idées (10/10)
+      </button>
+      <button id="stopHuntBtn" class="btn btn-danger" style="display:none;" onclick="stopHunt()">
+        Stop
+      </button>
+      <button id="demoBtn" class="btn" onclick="startHunt(true)" title="Tester le flux complet sans clé API">
+        Test Démo
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="control-bar">
+      <div class="control-group">
+        <div class="toggle-wrap">
+          <label class="switch">
+            <input type="checkbox" id="autoHuntToggle" onchange="saveConfig()" />
+            <span class="slider"></span>
+          </label>
+          <div>
+            <div style="font-size:13px; font-weight:800;">Auto-Hunt (PC ouvert)</div>
+            <div id="autoHuntMeta" style="font-size:11px; color:var(--muted);">Désactivé</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="intervalSelect">Fréquence Auto</label>
+          <select id="intervalSelect" onchange="saveConfig()">
+            <option value="60">Toutes les 1h</option>
+            <option value="120">Toutes les 2h</option>
+            <option value="180" selected>Toutes les 3h</option>
+            <option value="240">Toutes les 4h</option>
+            <option value="360">Toutes les 6h</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="targetSelect">Stop dès X idées</label>
+          <select id="targetSelect" onchange="saveConfig()">
+            <option value="1">1 idée</option>
+            <option value="2" selected>2 idées (rapide)</option>
+            <option value="3">3 idées</option>
+            <option value="4">4 idées</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="scoreSelect">Note Juge min.</label>
+          <select id="scoreSelect" onchange="saveConfig()">
+            <option value="10" selected>10/10 Parfait</option>
+            <option value="9">9/10 Excellent</option>
+            <option value="8">8/10 Solide</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="freshnessSelect">Fraîcheur</label>
+          <select id="freshnessSelect" onchange="saveConfig()">
+            <option value="1">Dernières 24h</option>
+            <option value="3" selected>3 derniers jours</option>
+            <option value="7">7 derniers jours</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="stageSelect">Phase Monétisation</label>
+          <select id="stageSelect" onchange="saveConfig()">
+            <option value="growth" selected>Phase 1 · Growth (Gratuit)</option>
+            <option value="x_subscriptions">Phase 2 · X Subscriptions</option>
+            <option value="substack_bundle">Phase 3 · X + Substack Payant</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="tabs" id="tabsBar">
+        <button class="tab active" data-tab="queued" onclick="setTab('queued')">À générer (0)</button>
+        <button class="tab" data-tab="ready" onclick="setTab('ready')">Prêts à poster (0)</button>
+        <button class="tab" data-tab="published" onclick="setTab('published')">Publiés (0)</button>
+        <button class="tab" data-tab="all" onclick="setTab('all')">Tout voir (0)</button>
+      </div>
+
+      <div id="cardsContainer" class="cards"></div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="panel">
+        <h3>
+          <span>Activité en direct</span>
+          <span id="liveIndicator" style="font-size:11px; color:var(--emerald);">Prêt</span>
+        </h3>
+        <div id="activityLog" class="log-list">
+          <div class="log-item">En attente d'une chasse aux idées...</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Rappel Workflow</h3>
+        <ol style="font-size:12px; color:var(--muted); padding-left:16px; display:flex; flex-direction:column; gap:6px;">
+          <li>Cliquez sur <strong>Chasser des idées (10/10)</strong> ou activez <strong>Auto-Hunt</strong>.</li>
+          <li>L'agent collecte en parallèle et <strong>s'arrête dès que 2 idées parfaites 10/10</strong> sont validées.</li>
+          <li>Cliquez sur <strong>Générer Texte + Chart PNG</strong> sur l'idée de votre choix : <code>yfinance</code> + rédaction humaine + Chart.js + Fact-Check + Gemini Vision.</li>
+          <li>Copiez le thread + téléchargez le PNG Retina pour poster sur X.</li>
+        </ol>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    let currentTab = 'queued';
+    let lastState = null;
+    let pollTimer = null;
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      try {
+        return new Date(iso).toLocaleString('fr-FR', {
+          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+        });
+      } catch { return iso; }
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab').forEach(el => {
+        el.classList.toggle('active', el.dataset.tab === tab);
+      });
+      if (lastState) renderCards(lastState);
+    }
+
+    async function fetchState() {
+      try {
+        const res = await fetch('/api/state');
+        if (!res.ok) return;
+        const data = await res.json();
+        lastState = data;
+        syncControls(data);
+        renderTabs(data);
+        renderCards(data);
+        renderLogs(data);
+
+        const busy = data.runtime.hunt_running || (data.runtime.generating_ids || []).length > 0;
+        scheduleNextPoll(busy ? 1500 : 7000);
+      } catch (err) {
+        scheduleNextPoll(5000);
+      }
+    }
+
+    function scheduleNextPoll(ms) {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(fetchState, ms);
+    }
+
+    function syncControls(data) {
+      const cfg = data.config;
+      const rt = data.runtime;
+
+      document.getElementById('autoHuntToggle').checked = !!cfg.enabled;
+      document.getElementById('intervalSelect').value = String(cfg.interval_minutes);
+      document.getElementById('targetSelect').value = String(cfg.target_ideas);
+      document.getElementById('scoreSelect').value = String(cfg.min_quality_score);
+      document.getElementById('freshnessSelect').value = String(cfg.freshness_days);
+      document.getElementById('stageSelect').value = cfg.monetization_stage;
+
+      const meta = document.getElementById('autoHuntMeta');
+      if (cfg.enabled) {
+        meta.textContent = rt.next_auto_hunt_at
+          ? `Actif · Prochaine chasse: ${fmtTime(rt.next_auto_hunt_at)}`
+          : 'Actif dès maintenant';
+        meta.style.color = '#34d399';
+      } else {
+        meta.textContent = cfg.last_hunt_at
+          ? `Inactif · Dernière chasse: ${fmtTime(cfg.last_hunt_at)}`
+          : 'Désactivé';
+        meta.style.color = '#94a3b8';
+      }
+
+      const geminiChip = document.getElementById('geminiStatus');
+      if (rt.gemini_configured) {
+        geminiChip.className = 'status-chip ok';
+        geminiChip.textContent = `Gemini (${rt.gemini_model}) connecté`;
+      } else {
+        geminiChip.className = 'status-chip warn';
+        geminiChip.textContent = 'GEMINI_API_KEY manquant (.env) — mode Démo disponible';
+      }
+
+      const huntBtn = document.getElementById('huntBtn');
+      const stopBtn = document.getElementById('stopHuntBtn');
+      const liveInd = document.getElementById('liveIndicator');
+
+      if (rt.hunt_running) {
+        huntBtn.disabled = true;
+        huntBtn.innerHTML = '<span class="spinner"></span> Chasse en cours...';
+        stopBtn.style.display = 'inline-flex';
+        liveInd.textContent = 'Chasse active';
+        liveInd.style.color = '#38bdf8';
+      } else {
+        huntBtn.disabled = false;
+        huntBtn.textContent = `Chasser ${cfg.target_ideas} idées (${cfg.min_quality_score}/10)`;
+        stopBtn.style.display = 'none';
+        liveInd.textContent = (rt.generating_ids || []).length ? 'Génération active' : 'Prêt';
+        liveInd.style.color = (rt.generating_ids || []).length ? '#fbbf24' : '#34d399';
+      }
+    }
+
+    function renderTabs(data) {
+      const ideas = data.ideas || [];
+      const counts = {
+        queued: ideas.filter(i => i.status === 'queued' || i.status === 'generating').length,
+        ready: ideas.filter(i => i.status === 'ready').length,
+        published: ideas.filter(i => i.status === 'published').length,
+        all: ideas.filter(i => i.status !== 'archived').length,
+      };
+      const labels = {
+        queued: `À générer (${counts.queued})`,
+        ready: `Prêts à poster (${counts.ready})`,
+        published: `Publiés (${counts.published})`,
+        all: `Tout voir (${counts.all})`,
+      };
+      document.querySelectorAll('.tab').forEach(el => {
+        el.textContent = labels[el.dataset.tab];
+      });
+    }
+
+    function renderCards(data) {
+      const container = document.getElementById('cardsContainer');
+      const generatingSet = new Set(data.runtime.generating_ids || []);
+      const stage = data.config.monetization_stage;
+      const canPublishX = data.runtime.x_publish_configured;
+
+      let items = (data.ideas || []).filter(i => i.status !== 'archived');
+      if (currentTab === 'queued') {
+        items = items.filter(i => i.status === 'queued' || i.status === 'generating');
+      } else if (currentTab === 'ready') {
+        items = items.filter(i => i.status === 'ready');
+      } else if (currentTab === 'published') {
+        items = items.filter(i => i.status === 'published');
+      }
+
+      if (!items.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>Aucune idée dans cet onglet</h3>
+            <p>Cliquez sur <strong>Chasser des idées (10/10)</strong> (ou <strong>Test Démo</strong>) pour remplir votre pipeline en quelques secondes.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = items.map(item => {
+        const t = item.topic;
+        const isGenerating = item.status === 'generating' || generatingSet.has(item.idea_id);
+        const tickers = (t.tickers || []).map(sym => `<span class="badge sky">$${esc(sym)}</span>`).join('');
+        const sources = (t.source_urls || []).map((u, idx) =>
+          `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((t.source_names || [])[idx] || 'Source')}</a>`
+        ).join(' · ');
+
+        const factsHtml = (t.key_facts || []).length
+          ? `<ul class="facts-list">${t.key_facts.slice(0, 3).map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
+          : '';
+
+        let generatedBlock = '';
+        if (item.draft) {
+          const d = item.draft;
+          const imgHtml = item.media_url
+            ? `<div class="chart-preview">
+                 <a href="${esc(item.media_url)}" target="_blank" title="Ouvrir le PNG Retina">
+                   <img src="${esc(item.media_url)}?t=${Date.now()}" alt="${esc(t.title)}" />
+                 </a>
+               </div>`
+            : '';
+
+          const fc = d.fact_check;
+          const cr = d.critic_review;
+          const qaHtml = `
+            <div class="qa-strip">
+              ${fc ? `<div class="qa-card"><strong>Fact-Check (${esc(fc.status)})</strong><br/>${esc(fc.summary || 'Vérifié')}</div>` : ''}
+              ${cr ? `<div class="qa-card"><strong>Creator Critic (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong><br/>Humain ${cr.human_voice_score} · Visuel ${cr.scroll_stop_visual_score} · Engage ${cr.engagement_potential_score}</div>` : ''}
+            </div>
+          `;
+
+          const tweetsHtml = (d.tweets || []).map((tw, idx) => `
+            <div class="tweet-box">
+              <div class="tweet-head">
+                <span>Tweet ${idx + 1}/${d.tweets.length} · <strong style="color:${tw.length <= 280 ? '#34d399' : '#f87171'}">${tw.length}/280</strong></span>
+                <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(tw))})">Copier</button>
+              </div>
+              <div class="tweet-text">${esc(tw)}</div>
+            </div>
+          `).join('');
+
+          const paidHtml = (d.subscriber_only_bonus || d.substack_article_markdown)
+            ? `
+              ${d.subscriber_only_bonus ? `
+                <div class="tweet-box" style="border-left:3px solid var(--amber);">
+                  <div class="tweet-head">
+                    <span style="color:var(--amber); font-weight:700;">X Subscriber-Only Bonus</span>
+                    <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(d.subscriber_only_bonus))})">Copier</button>
+                  </div>
+                  <div class="tweet-text">${esc(d.subscriber_only_bonus)}</div>
+                </div>` : ''}
+              ${d.substack_article_markdown ? `
+                <div class="tweet-box" style="border-left:3px solid var(--sky);">
+                  <div class="tweet-head">
+                    <span style="color:var(--sky); font-weight:700;">Article Substack (Markdown + Paywall)</span>
+                    <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(d.substack_article_markdown))})">Copier</button>
+                  </div>
+                  <div class="tweet-text">${esc(d.substack_article_markdown)}</div>
+                </div>` : ''}
+            ` : '';
+
+          const fullThreadText = (d.tweets || []).join('\n\n---\n\n');
+          generatedBlock = `
+            ${imgHtml}
+            ${qaHtml}
+            ${tweetsHtml}
+            ${paidHtml}
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+              <button class="btn btn-sm" onclick="copyLiteral(this, ${esc(JSON.stringify(fullThreadText))})">Copier tout le thread</button>
+              ${item.media_url ? `<a class="btn btn-sm" href="${esc(item.media_url)}" download="${esc(d.draft_id)}.png">Télécharger PNG Retina</a>` : ''}
+            </div>
+          `;
+        }
+
+        const errHtml = item.error_message
+          ? `<div class="error-banner">Erreur : ${esc(item.error_message)}</div>`
+          : '';
+
+        const primaryAction = isGenerating
+          ? `<button class="btn btn-emerald" disabled><span class="spinner"></span> Génération (Texte + Chart.js + Vision)...</button>`
+          : item.draft
+            ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', false)">Régénérer (${esc(stage)})</button>`
+            : `<button class="btn btn-emerald" onclick="generateIdea('${esc(item.idea_id)}', false)">Générer Texte + Chart PNG</button>
+               ${!data.runtime.gemini_configured ? `<button class="btn btn-sm" onclick="generateIdea('${esc(item.idea_id)}', true)">Générer (Démo)</button>` : ''}`;
+
+        return `
+          <article class="card">
+            <div class="card-top">
+              <div>
+                <div class="badges">
+                  <span class="badge perfect">Juge ${item.quality_score}/10</span>
+                  <span class="badge">${esc(t.recommended_format)}</span>
+                  <span class="badge">${esc(item.status)}</span>
+                  ${tickers}
+                </div>
+                <h2>${esc(t.title)}</h2>
+              </div>
+              <span style="font-size:11px; color:var(--muted); white-space:nowrap;">${fmtTime(item.created_at)}</span>
+            </div>
+
+            <p class="angle">${esc(t.angle)}</p>
+            <div class="judge-box">
+              <strong>Contrôle Qualité (${item.quality_score}/10)</strong> · Actualité ${item.timeliness_score} · Viral ${item.viral_potential_score} · Chart ${item.chart_potential_score}<br/>
+              ${esc(item.judge_rationale || t.why_it_works)}
+            </div>
+
+            ${factsHtml}
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+              Sources : ${sources || 'N/A'}
+            </div>
+
+            ${generatedBlock}
+            ${errHtml}
+
+            <div class="card-actions">
+              ${primaryAction}
+              ${item.draft && item.status !== 'published' ? `<button class="btn btn-sm btn-primary" onclick="markStatus('${esc(item.idea_id)}', 'published')">Marquer Publié</button>` : ''}
+              ${item.draft && canPublishX && item.status !== 'published' ? `<button class="btn btn-sm" onclick="publishToX('${esc(item.idea_id)}')">Publier sur X</button>` : ''}
+              <button class="btn btn-sm" style="margin-left:auto;" onclick="deleteIdea('${esc(item.idea_id)}')">Supprimer</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderLogs(data) {
+      const el = document.getElementById('activityLog');
+      const logs = data.activity_log || [];
+      if (!logs.length) {
+        el.innerHTML = '<div class="log-item">Aucune activité enregistrée.</div>';
+        return;
+      }
+      el.innerHTML = logs.slice(0, 30).map(ev => `
+        <div class="log-item ${esc(ev.level)}">
+          <span class="log-time">${fmtTime(ev.timestamp)}</span>
+          ${esc(ev.message)}
+        </div>
+      `).join('');
+    }
+
+    async function saveConfig() {
+      const payload = {
+        enabled: document.getElementById('autoHuntToggle').checked,
+        interval_minutes: Number(document.getElementById('intervalSelect').value),
+        target_ideas: Number(document.getElementById('targetSelect').value),
+        min_quality_score: Number(document.getElementById('scoreSelect').value),
+        freshness_days: Number(document.getElementById('freshnessSelect').value),
+        monetization_stage: document.getElementById('stageSelect').value,
+      };
+      await fetch('/api/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      await fetchState();
+    }
+
+    async function startHunt(demoMode) {
+      const payload = {
+        target_ideas: Number(document.getElementById('targetSelect').value),
+        min_quality_score: Number(document.getElementById('scoreSelect').value),
+        freshness_days: Number(document.getElementById('freshnessSelect').value),
+        demo_mode: demoMode,
+        dry_run: demoMode,
+      };
+      const res = await fetch('/api/hunt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Impossible de lancer la chasse.');
+      }
+      setTab('queued');
+      await fetchState();
+    }
+
+    async function stopHunt() {
+      await fetch('/api/hunt/stop', { method: 'POST' });
+      await fetchState();
+    }
+
+    async function generateIdea(ideaId, dryRun) {
+      const stage = document.getElementById('stageSelect').value;
+      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monetization_stage: stage, dry_run: dryRun }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Impossible de lancer la génération.');
+      }
+      await fetchState();
+    }
+
+    async function markStatus(ideaId, status) {
+      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      await fetchState();
+    }
+
+    async function deleteIdea(ideaId) {
+      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
+      await fetchState();
+    }
+
+    async function publishToX(ideaId) {
+      if (!confirm('Publier ce thread + PNG directement sur X maintenant ?')) return;
+      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-x`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Échec de publication X.');
+      }
+      await fetchState();
+    }
+
+    function copyLiteral(btn, text) {
+      navigator.clipboard.writeText(text).then(() => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copié !';
+        setTimeout(() => btn.textContent = prev, 1300);
+      });
+    }
+
+    fetchState();
+  </script>
+</body>
+</html>

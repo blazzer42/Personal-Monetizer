@@ -1,0 +1,167 @@
+"""Thread-safe JSON persistence for the interactive Idea Queue, Drafts, and Auto-Hunt settings."""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+from src.processors.models import GeneratedDraft, IdeaItem, IdeaStatus
+from src.utils.config import DATA_DIR, MonetizationStage
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+DEFAULT_STORE_PATH = DATA_DIR / "pipeline_store.json"
+
+
+class AutoHuntConfig(BaseModel):
+    """Persistent user configuration for the Idea Hunter and local Auto-Hunt scheduler."""
+
+    enabled: bool = False
+    interval_minutes: int = Field(default=180, ge=15, le=1440)
+    target_ideas: int = Field(default=2, ge=1, le=6)
+    min_quality_score: int = Field(default=10, ge=6, le=10)
+    freshness_days: int = Field(default=3, ge=1, le=14)
+    monetization_stage: MonetizationStage = "growth"
+    enable_last30days: bool = True
+    last_hunt_at: Optional[str] = None
+
+
+class ActivityEvent(BaseModel):
+    """Timestamped log entry displayed live in the Control Center UI."""
+
+    timestamp: str
+    level: str = "info"
+    message: str
+
+
+class PipelineState(BaseModel):
+    """Root persistent state saved in ``data/pipeline_store.json``."""
+
+    updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    config: AutoHuntConfig = Field(default_factory=AutoHuntConfig)
+    ideas: List[IdeaItem] = Field(default_factory=list)
+    activity_log: List[ActivityEvent] = Field(default_factory=list)
+
+
+class PipelineStore:
+    """Thread-safe JSON-backed repository for ideas, generated drafts, and UI activity logs."""
+
+    def __init__(self, store_path: str | Path = DEFAULT_STORE_PATH) -> None:
+        self.path = Path(store_path)
+        self._lock = threading.RLock()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def _load_unlocked(self) -> PipelineState:
+        if not self.path.exists():
+            return PipelineState()
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            return PipelineState.model_validate(raw)
+        except Exception as exc:
+            logger.warning("Could not parse pipeline store %s (%s); starting fresh.", self.path, exc)
+            return PipelineState()
+
+    def _save_unlocked(self, state: PipelineState) -> None:
+        state.updated_at = datetime.now(timezone.utc).isoformat()
+        tmp_path = self.path.with_suffix(".tmp")
+        tmp_path.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+        tmp_path.replace(self.path)
+
+    def get_state(self) -> PipelineState:
+        """Return a snapshot of the complete pipeline state."""
+        with self._lock:
+            return self._load_unlocked()
+
+    def update_config(self, updates: Dict[str, Any]) -> AutoHuntConfig:
+        """Merge partial updates into ``AutoHuntConfig`` and persist."""
+        with self._lock:
+            state = self._load_unlocked()
+            merged = state.config.model_dump()
+            merged.update({k: v for k, v in updates.items() if v is not None})
+            state.config = AutoHuntConfig.model_validate(merged)
+            self._save_unlocked(state)
+            return state.config
+
+    def add_activity(self, message: str, level: str = "info") -> None:
+        """Append a live activity log line (capped to latest 60 entries)."""
+        with self._lock:
+            state = self._load_unlocked()
+            state.activity_log.insert(
+                0,
+                ActivityEvent(
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                    level=level,
+                    message=message,
+                ),
+            )
+            state.activity_log = state.activity_log[:60]
+            self._save_unlocked(state)
+
+    def add_ideas(self, new_ideas: List[IdeaItem]) -> List[IdeaItem]:
+        """Insert newly discovered ideas at the top of the queue, avoiding duplicate URLs/titles."""
+        with self._lock:
+            state = self._load_unlocked()
+            existing_titles = {item.topic.title.strip().lower() for item in state.ideas}
+            existing_urls = {url for item in state.ideas for url in item.topic.source_urls}
+            added: List[IdeaItem] = []
+
+            for idea in new_ideas:
+                title_key = idea.topic.title.strip().lower()
+                url_overlap = any(u in existing_urls for u in idea.topic.source_urls)
+                if title_key in existing_titles or url_overlap:
+                    continue
+                state.ideas.insert(0, idea)
+                existing_titles.add(title_key)
+                existing_urls.update(idea.topic.source_urls)
+                added.append(idea)
+
+            state.ideas = state.ideas[:120]
+            self._save_unlocked(state)
+            return added
+
+    def get_idea(self, idea_id: str) -> Optional[IdeaItem]:
+        """Look up a single ``IdeaItem`` by its identifier."""
+        with self._lock:
+            state = self._load_unlocked()
+            for item in state.ideas:
+                if item.idea_id == idea_id:
+                    return item
+            return None
+
+    def update_idea_status(
+        self,
+        idea_id: str,
+        status: IdeaStatus,
+        draft: Optional[GeneratedDraft] = None,
+        error_message: Optional[str] = None,
+    ) -> Optional[IdeaItem]:
+        """Update an idea's lifecycle status and optionally attach its generated draft."""
+        with self._lock:
+            state = self._load_unlocked()
+            for idx, item in enumerate(state.ideas):
+                if item.idea_id == idea_id:
+                    item.status = status
+                    if draft is not None:
+                        item.draft = draft
+                    item.error_message = error_message
+                    state.ideas[idx] = item
+                    self._save_unlocked(state)
+                    return item
+            return None
+
+    def delete_idea(self, idea_id: str) -> bool:
+        """Permanently remove an idea card from the queue."""
+        with self._lock:
+            state = self._load_unlocked()
+            before = len(state.ideas)
+            state.ideas = [item for item in state.ideas if item.idea_id != idea_id]
+            if len(state.ideas) < before:
+                self._save_unlocked(state)
+                return True
+            return False

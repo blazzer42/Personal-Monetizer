@@ -1,0 +1,274 @@
+"""High-level decoupled workflow engine shared by the Web Control Center and CLI.
+
+Stage 1 (``hunt_ideas``): Fast parallel multi-source scrape -> recency sort ->
+batch Quality Gate Agent with immediate early-stopping once target 10/10 ideas are found.
+
+Stage 2 (``generate_content_for_idea``): On-demand single-idea generation running
+yfinance -> human storytelling writer -> Chart.js PNG -> Fact-Checker -> Gemini Vision Critic.
+"""
+
+from __future__ import annotations
+
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
+
+from src.processors.llm_client import GeminiClient
+from src.processors.models import GeneratedDraft, IdeaItem
+from src.processors.topic_judge import judge_topics_early_stop
+from src.publishers.draft_exporter import export_drafts
+from src.publishers.webhook import notify_drafts
+from src.scrapers.last30days_scraper import scrape_last30days
+from src.scrapers.models import RawPost
+from src.scrapers.reddit import scrape_reddit
+from src.scrapers.substack import scrape_substack
+from src.scrapers.x_scraper import scrape_x
+from src.utils.config import MonetizationStage, Settings
+from src.utils.db import load_history, save_history
+from src.utils.logger import get_logger
+from src.utils.pipeline_store import PipelineStore
+
+logger = get_logger(__name__)
+
+ProgressCallback = Callable[[str], None]
+
+
+def scrape_fresh_posts_parallel(
+    settings: Settings,
+    freshness_days: int = 3,
+    enable_last30days: bool = True,
+    on_progress: Optional[ProgressCallback] = None,
+) -> List[RawPost]:
+    """Run all configured scrapers concurrently and sort newest-first for multi-daily posting."""
+    def emit(msg: str) -> None:
+        logger.info(msg)
+        if on_progress:
+            on_progress(msg)
+
+    emit(f"Scraping Substack, Reddit, X, and last30days in parallel (window: {freshness_days}d)...")
+
+    tasks: Dict[str, Callable[[], List[RawPost]]] = {
+        "Substack": lambda: scrape_substack(lookback_days=freshness_days),
+        "Reddit": lambda: scrape_reddit(lookback_days=freshness_days),
+        "X": lambda: scrape_x(
+            bearer_token=settings.x_bearer_token,
+            lookback_days=freshness_days,
+        ),
+    }
+    if enable_last30days and settings.enable_last30days:
+        tasks["last30days"] = lambda: scrape_last30days(
+            lookback_days=freshness_days,
+            max_queries=min(2, settings.last30days_max_queries),
+            timeout_seconds=35,
+        )
+
+    all_posts: List[RawPost] = []
+    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        future_map = {pool.submit(fn): name for name, fn in tasks.items()}
+        for future in as_completed(future_map):
+            src_name = future_map[future]
+            try:
+                result = future.result()
+                all_posts.extend(result)
+                emit(f"Source {src_name}: {len(result)} fresh item(s).")
+            except Exception as exc:
+                emit(f"Source {src_name} failed gracefully: {exc}")
+
+    # Sort newest-first so Batch 1 of the Quality Gate always evaluates today's hottest topics
+    all_posts.sort(key=lambda p: p.published_at or "", reverse=True)
+    return all_posts
+
+
+def hunt_ideas(
+    store: PipelineStore,
+    settings: Settings,
+    target_ideas: int = 2,
+    min_quality_score: int = 10,
+    freshness_days: int = 3,
+    enable_last30days: bool = True,
+    dry_run: bool = False,
+    demo_posts: Optional[List[RawPost]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    on_progress: Optional[ProgressCallback] = None,
+) -> List[IdeaItem]:
+    """Run Stage 1: parallel fresh scrape + early-stop 10/10 Quality Gate -> save to PipelineStore."""
+    def emit(msg: str) -> None:
+        logger.info(msg)
+        store.add_activity(msg)
+        if on_progress:
+            on_progress(msg)
+
+    if not dry_run and not settings.gemini_api_key:
+        raise ValueError("GEMINI_API_KEY is missing. Set it in .env or use dry-run/demo mode.")
+
+    if demo_posts is not None:
+        raw_posts = list(demo_posts)
+    else:
+        raw_posts = scrape_fresh_posts_parallel(
+            settings=settings,
+            freshness_days=freshness_days,
+            enable_last30days=enable_last30days,
+            on_progress=emit,
+        )
+
+    if cancel_event and cancel_event.is_set():
+        emit("Hunt cancelled before judging.")
+        return []
+
+    # Deduplicate against both history.json and ideas already sitting in PipelineStore
+    history = load_history(settings.history_file)
+    existing_state = store.get_state()
+    queued_post_ids = {
+        pid
+        for item in existing_state.ideas
+        for pid in item.topic.source_post_ids
+    }
+    blocked_ids = history.union(queued_post_ids)
+
+    seen: set[str] = set()
+    fresh_candidates: List[RawPost] = []
+    for post in raw_posts:
+        if post.id in blocked_ids or post.id in seen:
+            continue
+        seen.add(post.id)
+        fresh_candidates.append(post)
+
+    # If tight freshness window yielded too few unseen items, relax to 14 days once
+    if len(fresh_candidates) < target_ideas and demo_posts is None and freshness_days < 14:
+        emit(
+            f"Only {len(fresh_candidates)} unseen post(s) in {freshness_days}d window; "
+            "widening search to 14d..."
+        )
+        wider = scrape_fresh_posts_parallel(
+            settings=settings,
+            freshness_days=14,
+            enable_last30days=False,
+            on_progress=emit,
+        )
+        for post in wider:
+            if post.id not in blocked_ids and post.id not in seen:
+                seen.add(post.id)
+                fresh_candidates.append(post)
+
+    emit(f"{len(fresh_candidates)} unseen fresh candidate(s) ready for Quality Gate.")
+    if not fresh_candidates:
+        return []
+
+    shared_llm: Optional[GeminiClient] = None
+    if not dry_run:
+        shared_llm = GeminiClient(
+            api_key=settings.gemini_api_key or "",
+            model=settings.gemini_model,
+        )
+
+    approved = judge_topics_early_stop(
+        posts=fresh_candidates,
+        settings=settings,
+        target_ideas=target_ideas,
+        min_quality_score=min_quality_score,
+        llm_client=shared_llm,
+        dry_run=dry_run,
+        cancel_event=cancel_event,
+        on_progress=emit,
+    )
+
+    added = store.add_ideas(approved)
+    store.update_config({"last_hunt_at": datetime.now(timezone.utc).isoformat()})
+    emit(f"Queued {len(added)} new idea(s) into the pipeline.")
+    return added
+
+
+def generate_content_for_idea(
+    idea_id: str,
+    store: PipelineStore,
+    settings: Settings,
+    stage_override: Optional[MonetizationStage] = None,
+    dry_run: bool = False,
+    skip_render: bool = False,
+    on_progress: Optional[ProgressCallback] = None,
+) -> GeneratedDraft:
+    """Run Stage 2 on a single queued idea: Write -> Chart.js PNG -> Fact-Check -> Vision Critic."""
+    from src.main import _produce_verified_draft
+
+    def emit(msg: str) -> None:
+        logger.info(msg)
+        store.add_activity(msg)
+        if on_progress:
+            on_progress(msg)
+
+    idea = store.get_idea(idea_id)
+    if not idea:
+        raise KeyError(f"Idea not found: {idea_id}")
+
+    if not dry_run and not settings.gemini_api_key:
+        raise ValueError("GEMINI_API_KEY is missing. Set it in .env before live generation.")
+
+    effective_settings = settings.model_copy(
+        update={"monetization_stage": stage_override or settings.monetization_stage}
+    )
+
+    store.update_idea_status(idea_id, "generating", error_message=None)
+    emit(
+        f"Generating content & Chart.js visual for '{idea.topic.title}' "
+        f"(stage={effective_settings.monetization_stage})..."
+    )
+
+    try:
+        source_posts = [RawPost.model_validate(raw) for raw in idea.source_posts]
+        date_slug = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day_dir = effective_settings.drafts_dir / date_slug
+        day_dir.mkdir(parents=True, exist_ok=True)
+
+        shared_llm: Optional[GeminiClient] = None
+        shared_critic: Optional[GeminiClient] = None
+        if not dry_run:
+            shared_llm = GeminiClient(
+                api_key=effective_settings.gemini_api_key or "",
+                model=effective_settings.gemini_model,
+            )
+            shared_critic = (
+                shared_llm
+                if effective_settings.gemini_critic_model == effective_settings.gemini_model
+                else GeminiClient(
+                    api_key=effective_settings.gemini_api_key or "",
+                    model=effective_settings.gemini_critic_model,
+                )
+            )
+
+        draft = _produce_verified_draft(
+            topic=idea.topic,
+            source_posts=source_posts,
+            day_dir=day_dir,
+            settings=effective_settings,
+            effective_dry_run=dry_run,
+            skip_render=skip_render,
+            llm_client=shared_llm,
+            critic_client=shared_critic,
+        )
+
+        # Export standalone JSON/MD/HTML alongside the PNG
+        export_drafts([draft], drafts_root=effective_settings.drafts_dir, run_date=date_slug)
+        store.update_idea_status(idea_id, "ready", draft=draft, error_message=None)
+
+        if not dry_run:
+            history = load_history(effective_settings.history_file)
+            save_history(
+                history.union(idea.topic.source_post_ids),
+                history_path=effective_settings.history_file,
+            )
+            if effective_settings.human_validation_required:
+                notify_drafts([draft], effective_settings)
+
+        score_txt = (
+            f" | Critic {draft.critic_review.overall_score}/10"
+            if draft.critic_review
+            else ""
+        )
+        emit(f"Ready! Generated {len(draft.tweets)} tweet(s) + PNG for '{idea.topic.title}'{score_txt}.")
+        return draft
+    except Exception as exc:
+        store.update_idea_status(idea_id, "queued", error_message=str(exc))
+        emit(f"Generation failed for '{idea.topic.title}': {exc}")
+        raise

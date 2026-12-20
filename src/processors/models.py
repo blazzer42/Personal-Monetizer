@@ -135,3 +135,24 @@ class GeneratedDraft(BaseModel):
     critic_review: Optional[CriticReview] = None
     revision_count: int = 0
     editorial_notes: str = ""
+
+
+IdeaStatus = Literal["queued", "generating", "ready", "published", "archived"]
+
+
+class IdeaItem(BaseModel):
+    """A high-scoring topic sitting in the interactive pipeline queue awaiting generation/publishing."""
+
+    idea_id: str
+    created_at: str
+    status: IdeaStatus = "queued"
+    quality_score: int = Field(default=10, ge=1, le=10)
+    timeliness_score: int = Field(default=10, ge=1, le=10)
+    viral_potential_score: int = Field(default=10, ge=1, le=10)
+    chart_potential_score: int = Field(default=10, ge=1, le=10)
+    judge_rationale: str = ""
+    topic: CuratedTopic
+    source_posts: List[Dict[str, Any]] = Field(default_factory=list)
+    draft: Optional[GeneratedDraft] = None
+    error_message: Optional[str] = None
+

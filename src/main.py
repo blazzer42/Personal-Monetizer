@@ -28,6 +28,7 @@ from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, GeneratedDraft
+from src.processors.topic_judge import judge_topics_early_stop
 from src.processors.visual_generator import generate_visual_asset
 from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
@@ -268,8 +269,13 @@ def run_pipeline(
     max_posts: Optional[int] = None,
     save_to_history: bool = True,
     skip_render: bool = False,
+    min_quality_score: int = 10,
+    ideas_only: bool = False,
 ) -> List[GeneratedDraft]:
-    """Execute the full end-to-end daily financial content pipeline."""
+    """Execute the end-to-end financial content pipeline with parallel scraping & early stopping."""
+    from src.engine import scrape_fresh_posts_parallel
+    from src.utils.pipeline_store import PipelineStore
+
     effective_dry_run = dry_run or demo_visual
     if not effective_dry_run and not settings.gemini_api_key:
         raise ValueError(
@@ -278,14 +284,32 @@ def run_pipeline(
         )
 
     logger.info(
-        "Starting Personal Monetizer pipeline (engine=Gemini:%s, stage=%s, dry_run=%s, validation=%s)",
+        "Starting Personal Monetizer pipeline (engine=Gemini:%s, stage=%s, target=%s >=%d/10, dry_run=%s)",
         settings.gemini_model,
         settings.monetization_stage,
+        max_posts or settings.daily_topics_to_select,
+        min_quality_score,
         effective_dry_run,
-        settings.human_validation_required,
     )
 
-    new_posts, history = collect_new_posts(settings, use_demo_posts=demo_visual)
+    if demo_visual:
+        new_posts, history = _build_demo_posts(), set()
+    else:
+        history = load_history(settings.history_file)
+        raw_posts = scrape_fresh_posts_parallel(
+            settings=settings,
+            freshness_days=settings.lookback_days,
+            enable_last30days=settings.enable_last30days,
+        )
+        seen_in_run: set[str] = set()
+        new_posts = []
+        for post in raw_posts:
+            if post.id in history or post.id in seen_in_run:
+                continue
+            seen_in_run.add(post.id)
+            new_posts.append(post)
+        logger.info("Collected %d fresh posts (%d unseen).", len(raw_posts), len(new_posts))
+
     if not new_posts:
         logger.info("No new posts found since last run. Pipeline exiting cleanly.")
         return []
@@ -306,15 +330,25 @@ def run_pipeline(
             )
         )
 
-    topics: List[CuratedTopic] = curate_topics(
+    target_count = max_posts or settings.daily_topics_to_select
+    judged_ideas = judge_topics_early_stop(
         posts=new_posts,
         settings=settings,
-        max_topics=max_posts or settings.daily_topics_to_select,
+        target_ideas=target_count,
+        min_quality_score=min_quality_score,
         llm_client=shared_llm,
         dry_run=effective_dry_run,
     )
+
+    if ideas_only:
+        store = PipelineStore()
+        added = store.add_ideas(judged_ideas)
+        logger.info("Ideas-only mode: queued %d fresh idea(s) into PipelineStore.", len(added))
+        return []
+
+    topics: List[CuratedTopic] = [idea.topic for idea in judged_ideas]
     if not topics:
-        logger.warning("Curator selected 0 topics. Pipeline exiting cleanly.")
+        logger.warning("Quality Gate approved 0 topics meeting >= %d/10. Exiting cleanly.", min_quality_score)
         return []
 
     date_slug = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -427,6 +461,23 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Disable last30days trend discovery for this run.",
     )
     parser.add_argument(
+        "--min-score",
+        type=int,
+        default=10,
+        help="Minimum Topic Quality Judge score required before early-stopping (default: 10).",
+    )
+    parser.add_argument(
+        "--freshness-days",
+        type=int,
+        default=None,
+        help="Override LOOKBACK_DAYS for fresher multi-daily topics (e.g. 1 or 3).",
+    )
+    parser.add_argument(
+        "--ideas-only",
+        action="store_true",
+        help="Only run Stage 1 (find 10/10 ideas & save to data/pipeline_store.json).",
+    )
+    parser.add_argument(
         "--publish-draft",
         type=str,
         default=None,
@@ -442,6 +493,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     settings = load_settings(stage_override=stage_override)
     if args.skip_last30days:
         settings.enable_last30days = False
+    if args.freshness_days:
+        settings.lookback_days = args.freshness_days
 
     if args.publish_draft:
         publish_single_draft_file(args.publish_draft, settings)
@@ -454,6 +507,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         max_posts=args.max_posts,
         save_to_history=not args.no_save_history,
         skip_render=args.skip_render,
+        min_quality_score=args.min_score,
+        ideas_only=args.ideas_only,
     )
 
 
