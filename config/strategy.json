@@ -2,14 +2,15 @@
   "brand": {
     "name": "Market Signal Lab",
     "handle": "@MarketSignalLab",
-    "tagline": "Data-backed stock market & macro insights for curious retail investors",
+    "tagline": "Data-backed global economy, stock market & macro insights for curious investors",
     "language": "en",
     "disclaimer": "Not financial advice. For educational and informational purposes only."
   },
   "editorial_pillars": [
-    "Hidden stock market mechanics explained simply with real numbers",
-    "Contrarian or under-discussed US macro & sector trends",
-    "Visual breakdowns of valuation, earnings, cash flow, and historical parallels",
+    "Global economy & central bank shifts (Fed, ECB, BoJ, China, inflation, currencies, energy) explained simply",
+    "Hidden stock market mechanics & corporate economics across US, European, and global markets",
+    "Contrarian or under-discussed global macro, commodities, and sector trends with real numbers",
+    "Visual breakdowns of valuation, earnings, cash flow, and historical economic parallels",
     "Behavioral finance & portfolio math that beats conventional wisdom"
   ],
   "monetization_stages": {

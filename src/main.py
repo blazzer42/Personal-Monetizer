@@ -34,6 +34,7 @@ from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
 from src.publishers.webhook import notify_drafts
 from src.publishers.x_publisher import publish_draft_to_x
+from src.scrapers.comments import fetch_comments_for_posts
 from src.scrapers.last30days_scraper import scrape_last30days
 from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
@@ -132,12 +133,19 @@ def _produce_verified_draft(
     skip_render: bool,
     llm_client: Optional[GeminiClient] = None,
     critic_client: Optional[GeminiClient] = None,
+    draft_id_override: Optional[str] = None,
 ) -> GeneratedDraft:
-    """Run Write -> Chart -> Render -> Fact-Check -> Vision Critic (+ auto-revision loop)."""
-    # 1. Pre-fetch live yfinance data for referenced tickers so both copy & chart use verified numbers
+    """Run Comments -> yfinance -> Write -> Chart -> Render -> Fact-Check -> Vision Critic."""
+    # 1. Pre-fetch live yfinance data + real community comments from source posts
     market_snapshots: Dict[str, Dict[str, Any]] = {}
     if settings.enable_live_fact_check and not effective_dry_run and topic.tickers:
         market_snapshots = fetch_market_snapshots(topic.tickers)
+
+    community_comments: List[Dict[str, str]] = []
+    if not effective_dry_run:
+        posts_by_id = {p.id: p for p in source_posts}
+        referenced = [posts_by_id[pid] for pid in topic.source_post_ids if pid in posts_by_id]
+        community_comments = fetch_comments_for_posts(referenced or source_posts[:2])
 
     draft = generate_draft(
         topic=topic,
@@ -145,6 +153,8 @@ def _produce_verified_draft(
         settings=settings,
         llm_client=llm_client,
         market_snapshots=market_snapshots,
+        community_comments=community_comments,
+        draft_id_override=draft_id_override,
         dry_run=effective_dry_run,
     )
     visual = generate_visual_asset(
@@ -219,6 +229,8 @@ def _produce_verified_draft(
                 settings=settings,
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
+                community_comments=community_comments,
+                draft_id_override=draft_id_override,
                 revision_feedback=copy_feedback,
                 previous_draft=draft,
                 dry_run=False,

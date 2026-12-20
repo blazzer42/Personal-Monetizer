@@ -94,6 +94,8 @@ def generate_draft(
     settings: Settings,
     llm_client: Optional[GeminiClient] = None,
     market_snapshots: Optional[Dict[str, Dict[str, Any]]] = None,
+    community_comments: Optional[List[Dict[str, str]]] = None,
+    draft_id_override: Optional[str] = None,
     revision_feedback: Optional[List[str]] = None,
     previous_draft: Optional[GeneratedDraft] = None,
     dry_run: bool = False,
@@ -115,6 +117,9 @@ def generate_draft(
     """
     if dry_run:
         draft = build_fallback_draft(topic, settings)
+        if draft_id_override:
+            draft.draft_id = draft_id_override
+        draft.source_comments_used = len(community_comments or [])
         if previous_draft:
             draft.revision_count = previous_draft.revision_count + 1
         return draft
@@ -164,11 +169,20 @@ Live verified Yahoo Finance (yfinance) market data (SAFE to cite directly):
 {json.dumps(market_snapshots, indent=2)}
 """
 
-    system_prompt = prompts.get("writer_system", "You are a sharp human US finance writer on X.")
+    comments_block = ""
+    if community_comments:
+        comments_block = f"""
+Real community comments & debates from the source post(s) (USE THESE!):
+Weave the sharpest reader objections, real-world counter-arguments, or overlooked nuances from these comments into your storytelling (without quoting usernames verbatim unless helpful) so your post captures the live debate and sparks replies:
+{json.dumps(community_comments, indent=2, ensure_ascii=False)}
+"""
+
+    system_prompt = prompts.get("writer_system", "You are a sharp human global finance writer on X.")
     if skill_guidelines:
         system_prompt = f"{system_prompt}\n\n{skill_guidelines}"
 
-    user_prompt = f"""Write publish-ready English financial content for X for our brand {brand.name} ({brand.handle}).
+    user_prompt = f"""Write publish-ready English economy & finance content for X for our brand {brand.name} ({brand.handle}).
+Note: The curated topic brief may be in French for internal review, while the final X posts/articles MUST be written in crisp, natural English for a global economy & markets audience.
 
 Active monetization stage: "{stage}"
 Stage objective: {stage_cfg.get("description", "")}
@@ -179,6 +193,7 @@ Curated topic brief:
 
 Original source excerpts (for factual grounding ONLY—never copy phrasing):
 {json.dumps(referenced_context, indent=2, ensure_ascii=False)}
+{comments_block}
 {market_block}
 {revision_block}
 
@@ -217,8 +232,14 @@ Return strictly valid JSON:
     tweets = [str(t).strip() for t in payload.get("tweets", []) if str(t).strip()]
     hook = str(payload.get("hook", "")).strip() or (tweets[0] if tweets else topic.title)
 
+    resolved_draft_id = (
+        previous_draft.draft_id
+        if previous_draft
+        else (draft_id_override or f"{now.strftime('%Y%m%d')}_{topic.topic_id}")
+    )
+
     draft = GeneratedDraft(
-        draft_id=previous_draft.draft_id if previous_draft else f"{now.strftime('%Y%m%d')}_{topic.topic_id}",
+        draft_id=resolved_draft_id,
         created_at=previous_draft.created_at if previous_draft else now.isoformat(),
         monetization_stage=stage,
         format_type=payload.get("format_type", topic.recommended_format),
@@ -236,6 +257,7 @@ Return strictly valid JSON:
         tickers=topic.tickers,
         source_urls=topic.source_urls,
         source_names=topic.source_names,
+        source_comments_used=len(community_comments or []),
         revision_count=(previous_draft.revision_count + 1) if previous_draft else 0,
         editorial_notes=str(payload.get("editorial_notes", "")),
     )

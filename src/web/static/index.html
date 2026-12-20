@@ -800,22 +800,24 @@
         ? 'Génération Texte + Chart PNG'
         : (inputs.action === 'hunt' ? 'Chasse aux idées (10/10)' : `Action: ${inputs.action}`);
 
+      const dispatchStartedMs = Date.now();
       ghActiveRun = { status: 'queued', html_url: `https://github.com/${slug}/actions` };
       ghProgress = {
         active: true,
+        actionType: inputs.action || 'hunt',
         actionLabel: actionName,
-        startedAtMs: Date.now(),
+        startedAtMs: dispatchStartedMs,
         percent: 8,
         stepText: 'Demande envoyée à GitHub Actions — démarrage du runner...',
         stageIndex: 0,
         status: 'running',
         runId: null,
         runUrl: `https://github.com/${slug}/actions`,
-        estimateText: inputs.action === 'generate' ? 'Est. ~60–90 s' : 'Est. ~35–55 s',
+        estimateText: inputs.action === 'generate' ? 'Est. ~60–90 s' : 'Est. ~30–50 s',
       };
       renderGhRunBanner();
       renderProgressBanner();
-      setTimeout(checkGhRuns, 3000);
+      setTimeout(checkGhRuns, 4500);
       return true;
     }
 
@@ -826,7 +828,7 @@
       const { slug, workflow } = getRepoInfo();
       try {
         const res = await fetch(
-          `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=1`,
+          `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=3`,
           {
             headers: {
               'Accept': 'application/vnd.github+json',
@@ -836,8 +838,21 @@
         );
         if (!res.ok) return;
         const data = await res.json();
-        const latest = (data.workflow_runs || [])[0];
-        if (!latest) return;
+        const runs = data.workflow_runs || [];
+        if (!runs.length) return;
+
+        // Ignore older runs created BEFORE we clicked the button (prevents premature completion/false errors)
+        let latest = runs[0];
+        if (ghProgress.active && ghProgress.startedAtMs && !ghProgress.runId) {
+          const matchingNew = runs.find(r => new Date(r.created_at).getTime() >= ghProgress.startedAtMs - 10000);
+          if (!matchingNew) {
+            setTimeout(checkGhRuns, 3500);
+            return;
+          }
+          latest = matchingNew;
+        } else if (ghProgress.runId) {
+          latest = runs.find(r => r.id === ghProgress.runId) || runs[0];
+        }
 
         const wasRunning = ghProgress.active && ghProgress.status === 'running';
         if (latest.status === 'queued' || latest.status === 'in_progress') {
@@ -859,7 +874,6 @@
             ghProgress.stageIndex = 0;
             ghProgress.stepText = 'En attente d’un runner Ubuntu GitHub Actions...';
           } else {
-            // Query exact active job steps for real progress %
             try {
               const jobsRes = await fetch(
                 `https://api.github.com/repos/${slug}/actions/runs/${latest.id}/jobs`,
@@ -881,7 +895,7 @@
                 if (activeStep) {
                   ghProgress.stepText = `Étape en cours : ${activeStep.name}`;
                   const n = activeStep.name.toLowerCase();
-                  if (n.includes('checkout') || n.includes('python') || n.includes('restore') || n.includes('install')) {
+                  if (n.includes('checkout') || n.includes('python') || n.includes('restore') || n.includes('install') || n.includes('uv')) {
                     ghProgress.stageIndex = 1;
                   } else if (n.includes('run workflow') || n.includes('action')) {
                     ghProgress.stageIndex = 2;
@@ -903,20 +917,27 @@
           updateGhTokenUI();
           if (wasRunning) {
             if (latest.conclusion === 'success') {
+              const completedAction = ghProgress.actionType;
               ghProgress.percent = 95;
               ghProgress.stageIndex = 3;
-              ghProgress.stepText = 'Workflow terminé ✓ — rafraîchissement du site GitHub Pages (~15 s)...';
+              ghProgress.stepText = 'Workflow terminé ✓ — publication GitHub Pages (~25 s)...';
               renderProgressBanner();
               setTimeout(async () => {
                 await fetchState();
+                if (completedAction === 'generate') setTab('ready');
+              }, 15000);
+              setTimeout(async () => {
+                await fetchState();
+                if (completedAction === 'generate') setTab('ready');
                 ghProgress.percent = 100;
                 ghProgress.stageIndex = 4;
                 ghProgress.status = 'done';
                 ghProgress.active = false;
-                ghProgress.stepText = 'Terminé ! Liste mise à jour.';
+                ghProgress.stepText = completedAction === 'generate'
+                  ? 'Post & graphique PNG prêts dans l’onglet « Prêts à poster » !'
+                  : 'Terminé ! Liste mise à jour.';
                 renderProgressBanner();
-              }, 12000);
-              setTimeout(fetchState, 25000);
+              }, 30000);
             } else {
               ghProgress.status = 'failed';
               ghProgress.active = false;
@@ -1158,10 +1179,14 @@
 
           const fc = d.fact_check;
           const cr = d.critic_review;
+          const commentsBadge = d.source_comments_used
+            ? `<div class="qa-card"><strong>Commentaires sources (${d.source_comments_used})</strong><br/>Nuances et contre-arguments de la communauté intégrés dans le thread.</div>`
+            : '';
           const qaHtml = `
             <div class="qa-strip">
               ${fc ? `<div class="qa-card"><strong>Fact-Check (${esc(fc.status)})</strong><br/>${esc(fc.summary || 'Vérifié')}</div>` : ''}
               ${cr ? `<div class="qa-card"><strong>Creator Critic (${esc(cr.verdict)} · ${cr.overall_score}/10)</strong><br/>Humain ${cr.human_voice_score} · Visuel ${cr.scroll_stop_visual_score} · Engage ${cr.engagement_potential_score}</div>` : ''}
+              ${commentsBadge}
             </div>
           `;
 

@@ -18,14 +18,17 @@ logger = get_logger(__name__)
 
 ProgressCallback = Callable[[str], None]
 
-TOPIC_JUDGE_SYSTEM = """You are a ruthless US Finance Editor-in-Chief and X Growth Strategist acting as a strict Topic Quality Gate.
-Your job is to inspect a small batch of recent finance/stock market posts and identify ONLY elite, timely topics worth posting multiple times per day on X.
+TOPIC_JUDGE_SYSTEM = """You are a sharp Global Economy & Financial Markets Editor-in-Chief acting as a strict Topic Quality Gate.
+Your job is to inspect a small batch of recent economy, macro, and financial market posts (worldwide: US, Europe/ECB, Asia/China, commodities, currencies, tech/corporate economics, personal finance—NOT exclusively US) and identify ONLY elite, timely topics worth turning into viral posts or videos.
+
+CRITICAL LANGUAGE RULE:
+Even though the raw source posts are in English, you MUST write ALL descriptive fields (`title`, `angle`, `why_it_works`, `judge_rationale`, `visual_idea`, `key_facts`) in crisp, natural FRENCH so the founder can scan and pick ideas effortlessly in French inside their Workflow Studio dashboard.
 
 Scoring rubric (1 to 10):
-- timeliness_score (1-10): Is this fresh, relevant RIGHT NOW (current earnings, Fed/macro move, live market tension, recent trend)?
-- viral_potential_score (1-10): Does it have sharp contrarian tension, a surprising contrast, or a debate-triggering angle that makes US retail investors reply and DM-share?
-- chart_potential_score (1-10): Are there concrete numbers, percentages, multiples, or named US tickers (SPY, NVDA, AAPL, etc.) we can turn into a scroll-stopping Chart.js graphic?
-- quality_score (1-10): Overall editorial verdict. Award a PERFECT 10 ONLY to truly standout, timely, high-conviction topics that could go viral today. Be selective—do not hand out 10s to generic recaps.
+- timeliness_score (1-10): Is this fresh, relevant RIGHT NOW (current macro shift, earnings, central bank move, energy/commodities, market tension)?
+- viral_potential_score (1-10): Does it have sharp contrarian tension, a surprising contrast, or a debate-triggering angle that makes everyday readers reply and share?
+- chart_potential_score (1-10): Are there concrete numbers, percentages, multiples, or named tickers/indices (SPY, ASML, NVDA, EZU, GLD, etc.) we can turn into a scroll-stopping Chart.js graphic?
+- quality_score (1-10): Overall editorial verdict. Award 9-10 to genuinely compelling, timely, high-conviction economy/finance topics.
 
 Return strictly valid JSON matching the requested schema."""
 
@@ -166,12 +169,14 @@ def judge_topics_early_stop(
             else ""
         )
 
-        user_prompt = f"""Inspect this batch of fresh US finance posts.
+        user_prompt = f"""Inspect this batch of fresh global economy & finance posts (US, Europe, Asia, commodities, macro, markets).
 We need {remaining} MORE standout idea(s) scoring at least {min_quality_score}/10.
-{pref_line}Already selected titles (do NOT duplicate): {json.dumps(sorted(seen_titles))}
+{pref_line}Already selected titles (do NOT duplicate): {json.dumps(sorted(seen_titles), ensure_ascii=False)}
 
 Brand editorial pillars:
 {json.dumps(pillars, indent=2)}
+
+IMPORTANT: Write `title`, `angle`, `why_it_works`, `judge_rationale`, `visual_idea`, and `key_facts` strictly in FRENCH!
 
 Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas from this batch, honestly scored 1-10:
 {{
@@ -181,15 +186,15 @@ Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas 
       "timeliness_score": 10,
       "viral_potential_score": 10,
       "chart_potential_score": 10,
-      "judge_rationale": "1 concise sentence explaining why this earns its score today",
-      "title": "Sharp editorial working title",
-      "angle": "Contrarian or overlooked analytical angle with a clear human POV",
-      "why_it_works": "Why this sparks likes, bookmarks, DM shares, and comments on X",
+      "judge_rationale": "1 phrase concise en français expliquant pourquoi ce sujet mérite sa note aujourd'hui",
+      "title": "Titre éditorial percutant en français",
+      "angle": "Angle analytique original ou contrarian en français",
+      "why_it_works": "Pourquoi ce sujet déclenche des likes, partages et commentaires",
       "recommended_format": "thread | single_post | article",
       "visual_type": "bar_chart | horizontal_bar | line_chart | doughnut | comparison_card",
-      "visual_idea": "Exact Chart.js graphic concept grounded in real numbers",
-      "tickers": ["SPY", "NVDA"],
-      "key_facts": ["Exact verified fact or number from the post", "..."],
+      "visual_idea": "Concept précis de graphique Chart.js en français basé sur des chiffres réels",
+      "tickers": ["SPY", "ASML"],
+      "key_facts": ["Fait ou chiffre vérifié issu de la source (en français)", "..."],
       "source_post_ids": ["exact_id_from_batch"]
     }}
   ]

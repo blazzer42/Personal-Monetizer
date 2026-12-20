@@ -284,6 +284,7 @@ def generate_content_for_idea(
             skip_render=skip_render,
             llm_client=shared_llm,
             critic_client=shared_critic,
+            draft_id_override=idea.idea_id,
         )
 
         # Export standalone JSON/MD/HTML alongside the PNG

@@ -133,6 +133,7 @@ class GeneratedDraft(BaseModel):
     visual: Optional[VisualAsset] = None
     fact_check: Optional[FactCheckReport] = None
     critic_review: Optional[CriticReview] = None
+    source_comments_used: int = 0
     revision_count: int = 0
     editorial_notes: str = ""
 

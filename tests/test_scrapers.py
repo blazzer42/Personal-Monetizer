@@ -5,8 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from src.scrapers.comments import fetch_comments_for_posts
 from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import resolve_last30days_script, scrape_last30days
+from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
 from src.scrapers.x_scraper import scrape_x
@@ -110,6 +112,35 @@ def test_scrape_hackernews_parses_algolia_hits(mock_queries: MagicMock, mock_get
     assert len(posts) == 1
     assert posts[0].source == "hackernews"
     assert posts[0].score == 185 + 2 * 92
+
+
+@patch("src.scrapers.comments.requests.get")
+def test_fetch_comments_extracts_hackernews_discussion(mock_get: MagicMock) -> None:
+    mock_get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: {
+            "children": [
+                {
+                    "author": "macro_dev",
+                    "text": "<p>European industrial energy costs explain half the valuation gap vs US peers.</p>",
+                },
+                {"author": "short", "text": "lol"},
+            ]
+        },
+    )
+    post = RawPost(
+        id="hn_1",
+        source="hackernews",
+        author_or_subreddit="Hacker News",
+        title="Europe vs US Equity Valuation Gap",
+        url="https://example.com/europe-stocks",
+        published_at="2026-12-20T12:00:00Z",
+        content="Discussion: https://news.ycombinator.com/item?id=998877",
+    )
+    comments = fetch_comments_for_posts([post])
+    assert len(comments) == 1
+    assert comments[0]["platform"] == "Hacker News"
+    assert "European industrial energy costs" in comments[0]["text"]
 
 
 def test_last30days_skill_installed_and_mock_scrape_works() -> None:

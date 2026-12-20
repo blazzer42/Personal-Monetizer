@@ -54,6 +54,21 @@
       "name": "CNBC Markets",
       "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
       "category": "stock_market"
+    },
+    {
+      "name": "CNBC World Economy",
+      "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362",
+      "category": "global_macro"
+    },
+    {
+      "name": "CNBC Europe News",
+      "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19794221",
+      "category": "europe_economy"
+    },
+    {
+      "name": "Marginal Revolution",
+      "url": "https://marginalrevolution.com/feed",
+      "category": "global_economics"
     }
   ],
   "subreddits": [
@@ -127,34 +142,36 @@
     }
   ],
   "hackernews_queries": [
-    "stocks",
-    "market",
     "economy",
-    "Nvidia",
+    "market",
+    "stocks",
     "inflation",
-    "earnings",
-    "investing",
-    "Fed"
+    "Europe",
+    "China",
+    "Nvidia",
+    "central bank",
+    "energy",
+    "investing"
   ],
   "last30days_queries": [
     {
-      "query": "US stock market valuation earnings trends",
+      "query": "global stock market valuation earnings trends",
       "category": "stock_market",
       "sources": "hackernews,polymarket,fxmacrodata,reddit,x"
     },
     {
-      "query": "Federal Reserve interest rates inflation bond yields",
+      "query": "central banks Fed ECB interest rates inflation currencies",
       "category": "macro_data",
       "sources": "polymarket,fxmacrodata,hackernews,reddit,x"
     },
     {
-      "query": "AI stocks semiconductor capex investing",
-      "category": "markets_tech",
-      "sources": "hackernews,polymarket,reddit,x"
+      "query": "global economy Europe China trade tariffs commodities",
+      "category": "global_macro",
+      "sources": "hackernews,polymarket,fxmacrodata,reddit,x"
     },
     {
-      "query": "retail investing ETF flows buybacks dividends",
-      "category": "investing_data",
+      "query": "AI semiconductors energy capex global markets",
+      "category": "markets_tech",
       "sources": "hackernews,polymarket,reddit,x"
     }
   ]
