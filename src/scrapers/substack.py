@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
@@ -42,76 +43,81 @@ def _extract_entry_text(entry: Any, max_chars: int = 1800) -> str:
     return clean_text[:max_chars]
 
 
-def scrape_substack(lookback_days: int = 14) -> List[RawPost]:
-    """Scrape configured Substack RSS feeds for recent posts.
+def _fetch_single_feed(source: Dict[str, Any], cutoff_time: datetime) -> List[RawPost]:
+    """Fetch and parse one RSS feed with a short timeout."""
+    name = source.get("name", "Unknown Substack")
+    url = source.get("url")
+    category = source.get("category", "finance")
+    if not url:
+        return []
 
-    Args:
-        lookback_days: Number of days in the past to retain posts from.
+    feed_posts: List[RawPost] = []
+    try:
+        response = requests.get(url, headers=DEFAULT_HEADERS, timeout=7)
+        if response.status_code != 200:
+            logger.warning("Substack RSS returned status %s for %s", response.status_code, name)
+            return []
 
-    Returns:
-        List of ``RawPost`` objects collected across all configured Substacks.
-    """
-    sources = load_substack_sources()
-    posts: List[RawPost] = []
-    cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+        feed = feedparser.parse(response.content)
+        if feed.bozo and not feed.entries:
+            logger.warning("Failed to parse RSS for %s: %s", name, feed.bozo_exception)
+            return []
 
-    for source in sources:
-        name = source.get("name", "Unknown Substack")
-        url = source.get("url")
-        category = source.get("category", "finance")
-        if not url:
-            continue
+        for entry in feed.entries[:10]:
+            pub_date = None
+            for field_name in ("published_parsed", "updated_parsed"):
+                parsed = getattr(entry, field_name, None)
+                if parsed:
+                    try:
+                        pub_date = datetime(*parsed[:6], tzinfo=timezone.utc)
+                        break
+                    except Exception:
+                        continue
 
-        try:
-            response = requests.get(url, headers=DEFAULT_HEADERS, timeout=12)
-            if response.status_code != 200:
-                logger.warning("Substack RSS returned status %s for %s", response.status_code, name)
+            if pub_date and pub_date < cutoff_time:
                 continue
 
-            feed = feedparser.parse(response.content)
-            if feed.bozo and not feed.entries:
-                logger.warning("Failed to parse RSS for %s: %s", name, feed.bozo_exception)
+            post_url = entry.get("link", "").strip()
+            if not post_url:
                 continue
 
-            for entry in feed.entries[:10]:
-                pub_date = None
-                for field_name in ("published_parsed", "updated_parsed"):
-                    parsed = getattr(entry, field_name, None)
-                    if parsed:
-                        try:
-                            pub_date = datetime(*parsed[:6], tzinfo=timezone.utc)
-                            break
-                        except Exception:
-                            continue
+            post_title = entry.get("title", "No Title").strip()
+            clean_content = _extract_entry_text(entry)
+            post_id = hashlib.md5(post_url.encode("utf-8")).hexdigest()
 
-                if pub_date and pub_date < cutoff_time:
-                    continue
-
-                post_url = entry.get("link", "").strip()
-                if not post_url:
-                    continue
-
-                post_title = entry.get("title", "No Title").strip()
-                clean_content = _extract_entry_text(entry)
-                post_id = hashlib.md5(post_url.encode("utf-8")).hexdigest()
-
-                posts.append(
-                    RawPost(
-                        id=post_id,
-                        source="substack",
-                        author_or_subreddit=name,
-                        title=post_title,
-                        url=post_url,
-                        published_at=(
-                            pub_date.isoformat() if pub_date else datetime.now(timezone.utc).isoformat()
-                        ),
-                        content=clean_content,
-                        score=0,
-                        category=category,
-                    )
+            feed_posts.append(
+                RawPost(
+                    id=post_id,
+                    source="substack",
+                    author_or_subreddit=name,
+                    title=post_title,
+                    url=post_url,
+                    published_at=(
+                        pub_date.isoformat() if pub_date else datetime.now(timezone.utc).isoformat()
+                    ),
+                    content=clean_content,
+                    score=0,
+                    category=category,
                 )
-        except Exception as exc:
-            logger.error("Error scraping Substack %s (%s): %s", name, url, exc)
+            )
+    except Exception as exc:
+        logger.error("Error scraping Substack %s (%s): %s", name, url, exc)
 
-    logger.info("Scraped %d Substack posts across %d sources.", len(posts), len(sources))
+    return feed_posts
+
+
+def scrape_substack(lookback_days: int = 14) -> List[RawPost]:
+    """Scrape configured Substack & Finance RSS feeds concurrently for recent posts."""
+    sources = load_substack_sources()
+    if not sources:
+        return []
+
+    cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+    posts: List[RawPost] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(sources))) as pool:
+        futures = [pool.submit(_fetch_single_feed, src, cutoff_time) for src in sources]
+        for fut in as_completed(futures):
+            posts.extend(fut.result())
+
+    logger.info("Scraped %d Substack/RSS posts across %d sources.", len(posts), len(sources))
     return posts

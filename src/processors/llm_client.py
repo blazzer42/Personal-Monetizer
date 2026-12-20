@@ -97,8 +97,8 @@ def rank_auto_gemini_models(model_names: List[str]) -> List[str]:
         is_lite = 1 if "flash-lite" in lower else 0
         is_stable = 0 if any(tag in lower for tag in ("preview", "exp", "alpha", "beta")) else 1
 
-        # Prefer: flash models > highest version > stable > flash-lite (lowest token cost)
-        score = (is_flash, major, minor, is_stable, is_lite)
+        # Prefer: flash-lite (ultra-fast & lowest cost) > stable > highest version
+        score = (is_flash, is_lite, is_stable, major, minor)
         scored.append((score, name))
 
     scored.sort(key=lambda item: item[0], reverse=True)
@@ -126,7 +126,10 @@ class GeminiClient:
         """
         if not api_key:
             raise ValueError("GEMINI_API_KEY is required to initialize GeminiClient.")
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=30_000),
+        )
         self._auto_candidates: Optional[List[str]] = None
         self.model = self._resolve_initial_model(model)
 
@@ -221,43 +224,65 @@ class GeminiClient:
         self,
         system_prompt: str,
         user_prompt: str,
-        max_tokens: int = 4096,
+        max_tokens: int = 8192,
         temperature: float = 0.4,
         use_google_search: bool = False,
     ) -> Dict[str, Any]:
-        """Request a structured JSON object from Gemini."""
+        """Request a structured JSON object from Gemini with truncation protection."""
+        effective_max_tokens = max(max_tokens, 8192)
         logger.debug(
             "Calling Gemini model=%s (max_tokens=%d, search=%s)",
             self.model,
-            max_tokens,
+            effective_max_tokens,
             use_google_search,
         )
         config_kwargs: Dict[str, Any] = {
             "system_instruction": system_prompt,
             "temperature": temperature,
-            "max_output_tokens": max_tokens,
+            "max_output_tokens": effective_max_tokens,
+            "thinking_config": types.ThinkingConfig(thinking_budget=0),
         }
         if use_google_search:
             config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
         else:
             config_kwargs["response_mime_type"] = "application/json"
 
-        response = self._generate_with_fallback(
-            contents=user_prompt,
-            config=types.GenerateContentConfig(**config_kwargs),
-        )
-        raw_text = response.text or ""
-        return extract_json_payload(raw_text)
+        last_err: Optional[Exception] = None
+        for parse_attempt in range(2):
+            try:
+                response = self._generate_with_fallback(
+                    contents=user_prompt,
+                    config=types.GenerateContentConfig(**config_kwargs),
+                )
+            except Exception as exc:
+                if "thinking" in str(exc).lower() and "thinking_config" in config_kwargs:
+                    config_kwargs.pop("thinking_config", None)
+                    response = self._generate_with_fallback(
+                        contents=user_prompt,
+                        config=types.GenerateContentConfig(**config_kwargs),
+                    )
+                else:
+                    raise
+            raw_text = response.text or ""
+            try:
+                return extract_json_payload(raw_text)
+            except ValueError as exc:
+                last_err = exc
+                if parse_attempt == 0:
+                    logger.warning("Gemini returned malformed JSON (%s); retrying once...", exc)
+                    continue
+        raise last_err or ValueError("Failed to parse JSON from Gemini response.")
 
     def complete_json_with_image(
         self,
         system_prompt: str,
         user_prompt: str,
         image_path: str | Path,
-        max_tokens: int = 2048,
+        max_tokens: int = 8192,
         temperature: float = 0.3,
     ) -> Dict[str, Any]:
         """Request a structured JSON critique from Gemini Vision inspecting a rendered PNG."""
+        effective_max_tokens = max(max_tokens, 8192)
         img_file = Path(image_path)
         contents: list[Any] = [user_prompt]
         if img_file.exists():
@@ -267,17 +292,38 @@ class GeminiClient:
         else:
             logger.warning("Image not found at %s; running text-only critique.", img_file)
 
-        response = self._generate_with_fallback(
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=temperature,
-                max_output_tokens=max_tokens,
-                response_mime_type="application/json",
-            ),
-        )
-        raw_text = response.text or ""
-        return extract_json_payload(raw_text)
+        vision_cfg: Dict[str, Any] = {
+            "system_instruction": system_prompt,
+            "temperature": temperature,
+            "max_output_tokens": effective_max_tokens,
+            "response_mime_type": "application/json",
+            "thinking_config": types.ThinkingConfig(thinking_budget=0),
+        }
+        last_err: Optional[Exception] = None
+        for parse_attempt in range(2):
+            try:
+                response = self._generate_with_fallback(
+                    contents=contents,
+                    config=types.GenerateContentConfig(**vision_cfg),
+                )
+            except Exception as exc:
+                if "thinking" in str(exc).lower() and "thinking_config" in vision_cfg:
+                    vision_cfg.pop("thinking_config", None)
+                    response = self._generate_with_fallback(
+                        contents=contents,
+                        config=types.GenerateContentConfig(**vision_cfg),
+                    )
+                else:
+                    raise
+            raw_text = response.text or ""
+            try:
+                return extract_json_payload(raw_text)
+            except ValueError as exc:
+                last_err = exc
+                if parse_attempt == 0:
+                    logger.warning("Gemini Vision returned malformed JSON (%s); retrying once...", exc)
+                    continue
+        raise last_err or ValueError("Failed to parse JSON from Gemini Vision response.")
 
 
 LLMClient = GeminiClient

@@ -102,11 +102,11 @@ def test_gemini_client_falls_back_on_503_high_demand(
     ]
 
     client = GeminiClient(api_key="fake-key", model="auto")
-    assert client.model == "gemini-3.8-flash"
+    assert client.model == "gemini-3.5-flash-lite"
     result = client.complete_json("sys", "usr")
     assert result == {"status": "ok"}
     # Sticky switch to healthy fallback model
-    assert client.model == "gemini-3.5-flash-lite"
+    assert client.model == "gemini-3.8-flash"
 
 
 def test_extract_json_payload_handles_fences_and_prose() -> None:

@@ -60,8 +60,8 @@ def scrape_fresh_posts_parallel(
     if enable_last30days and settings.enable_last30days:
         tasks["last30days"] = lambda: scrape_last30days(
             lookback_days=freshness_days,
-            max_queries=min(2, settings.last30days_max_queries),
-            timeout_seconds=35,
+            max_queries=1,
+            timeout_seconds=12,
         )
 
     all_posts: List[RawPost] = []

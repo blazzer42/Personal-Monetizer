@@ -216,6 +216,63 @@
       color: #fecaca; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px;
     }
 
+    .progress-banner {
+      grid-column: 1 / -1;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      background: linear-gradient(135deg, rgba(16, 24, 43, 0.98), rgba(14, 30, 56, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .progress-banner.done { border-color: rgba(52, 211, 153, 0.5); }
+    .progress-banner.failed { border-color: rgba(248, 113, 113, 0.55); }
+
+    .progress-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+
+    .progress-title {
+      display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; color: var(--text);
+    }
+
+    .progress-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; font-weight: 700; color: var(--sky);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 4px 10px; border-radius: 8px;
+    }
+
+    .progress-track {
+      width: 100%; height: 10px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16); overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.5s ease;
+    }
+
+    .progress-banner.failed .progress-fill { background: var(--coral); }
+
+    .progress-steps {
+      display: flex; flex-wrap: wrap; gap: 8px;
+    }
+
+    .pstep {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.1); color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .pstep.active { color: var(--sky); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); }
+    .pstep.done { color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.14); }
+
     a { color: var(--sky); text-decoration: none; }
     a:hover { text-decoration: underline; }
   </style>
@@ -246,6 +303,30 @@
   </header>
 
   <main class="layout">
+    <!-- Bandeau de progression en direct + chronomètre -->
+    <section id="progressBanner" class="progress-banner">
+      <div class="progress-head">
+        <div class="progress-title">
+          <span id="progressSpinner" class="spinner"></span>
+          <span id="progressTitleText">Workflow en cours...</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span id="progressEstimate" style="font-size:12px; color:var(--muted);"></span>
+          <span id="progressTimer" class="progress-timer">00:00</span>
+          <a id="progressLogLink" class="btn btn-sm" style="display:none;" target="_blank" rel="noopener">Logs GitHub</a>
+          <button id="progressCancelBtn" class="btn btn-sm btn-danger" style="display:none;" onclick="cancelActiveWork()">Annuler</button>
+          <button id="progressDismissBtn" class="btn btn-sm" style="display:none;" onclick="hideProgressBanner()">Fermer</button>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div id="progressSteps" class="progress-steps"></div>
+        <div id="progressDetail" style="font-size:12px; color:#cbd5e1;"></div>
+      </div>
+    </section>
+
     <!-- Banner visible uniquement sur GitHub Pages -->
     <section id="ghBanner" class="gh-banner">
       <div>
@@ -371,6 +452,177 @@
     let lastState = null;
     let pollTimer = null;
     let ghActiveRun = null;
+    let ghProgress = {
+      active: false,
+      actionLabel: '',
+      startedAtMs: 0,
+      percent: 0,
+      stepText: '',
+      stageIndex: 0,
+      status: 'idle', // 'running' | 'done' | 'failed'
+      runId: null,
+      runUrl: null,
+      estimateText: '',
+    };
+    let timerInterval = null;
+
+    function formatDuration(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      return `${mins}:${secs}`;
+    }
+
+    function ensureTimerRunning() {
+      if (timerInterval) return;
+      timerInterval = setInterval(() => {
+        if (!ghProgress.active && !(lastState && lastState.runtime && lastState.runtime.hunt_running)) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          return;
+        }
+        updateProgressTimerOnly();
+      }, 1000);
+    }
+
+    function updateProgressTimerOnly() {
+      const timerEl = document.getElementById('progressTimer');
+      if (!timerEl) return;
+      let startMs = ghProgress.startedAtMs;
+      if (appMode === 'api' && lastState && lastState.runtime && lastState.runtime.hunt_started_at) {
+        startMs = new Date(lastState.runtime.hunt_started_at).getTime();
+      }
+      if (startMs > 0) {
+        const elapsed = Date.now() - startMs;
+        timerEl.textContent = formatDuration(elapsed);
+        if (elapsed > 300000 && ghProgress.active && ghProgress.status === 'running') {
+          document.getElementById('progressDetail').textContent =
+            'Run inhabituellement long (>5 min) — cliquez sur Logs GitHub ou Annuler.';
+        }
+      }
+    }
+
+    function renderProgressBanner() {
+      const banner = document.getElementById('progressBanner');
+      const spinner = document.getElementById('progressSpinner');
+      const titleEl = document.getElementById('progressTitleText');
+      const fillEl = document.getElementById('progressFill');
+      const detailEl = document.getElementById('progressDetail');
+      const estEl = document.getElementById('progressEstimate');
+      const stepsEl = document.getElementById('progressSteps');
+      const logLink = document.getElementById('progressLogLink');
+      const cancelBtn = document.getElementById('progressCancelBtn');
+      const dismissBtn = document.getElementById('progressDismissBtn');
+
+      // Local / VPS FastAPI mode
+      if (appMode === 'api') {
+        const rt = (lastState && lastState.runtime) || {};
+        const genCount = (rt.generating_ids || []).length;
+        if (!rt.hunt_running && genCount === 0) {
+          if (ghProgress.status !== 'done') {
+            banner.style.display = 'none';
+          }
+          return;
+        }
+        banner.style.display = 'flex';
+        banner.className = 'progress-banner';
+        spinner.style.display = 'inline-block';
+        cancelBtn.style.display = rt.hunt_running ? 'inline-flex' : 'none';
+        dismissBtn.style.display = 'none';
+        logLink.style.display = 'none';
+
+        const pct = rt.hunt_running ? Math.max(10, rt.hunt_percent || 15) : 55;
+        fillEl.style.width = `${pct}%`;
+        titleEl.textContent = rt.hunt_running
+          ? `Chasse aux idées en cours (${pct}%)`
+          : `Génération Texte + Chart.js + Vision (${genCount} en cours)`;
+        detailEl.textContent = rt.hunt_step || 'Traitement en cours...';
+        estEl.textContent = rt.hunt_running ? 'Est. ~5–15 s' : 'Est. ~10–25 s';
+
+        const stepNames = rt.hunt_running
+          ? ['1. Scraping parallèle', '2. Juge Qualité 10/10', '3. Ajout au pipeline']
+          : ['1. yfinance', '2. Rédaction humaine', '3. Chart.js PNG', '4. Vision Critic'];
+        const activeIdx = pct < 45 ? 0 : (pct < 90 ? 1 : 2);
+        stepsEl.innerHTML = stepNames.map((label, idx) => {
+          const cls = idx < activeIdx ? 'done' : (idx === activeIdx ? 'active' : '');
+          return `<span class="pstep ${cls}">${idx < activeIdx ? '✓ ' : ''}${esc(label)}</span>`;
+        }).join('');
+
+        if (!ghProgress.startedAtMs) ghProgress.startedAtMs = Date.now();
+        ensureTimerRunning();
+        updateProgressTimerOnly();
+        return;
+      }
+
+      // GitHub Pages mode
+      if (!ghProgress.active && ghProgress.status === 'idle') {
+        banner.style.display = 'none';
+        return;
+      }
+
+      banner.style.display = 'flex';
+      banner.className = `progress-banner ${ghProgress.status === 'done' ? 'done' : (ghProgress.status === 'failed' ? 'failed' : '')}`;
+      spinner.style.display = ghProgress.status === 'running' ? 'inline-block' : 'none';
+      titleEl.textContent = `${ghProgress.actionLabel} (${ghProgress.percent}%)`;
+      fillEl.style.width = `${ghProgress.percent}%`;
+      detailEl.textContent = ghProgress.stepText;
+      estEl.textContent = ghProgress.estimateText;
+
+      if (ghProgress.runUrl) {
+        logLink.href = ghProgress.runUrl;
+        logLink.style.display = 'inline-flex';
+      } else {
+        logLink.style.display = 'none';
+      }
+
+      cancelBtn.style.display = (ghProgress.status === 'running' && ghProgress.runId) ? 'inline-flex' : 'none';
+      dismissBtn.style.display = ghProgress.status !== 'running' ? 'inline-flex' : 'none';
+
+      const ghStepLabels = [
+        '1. File GitHub',
+        '2. Setup Python',
+        '3. Exécution Gemini',
+        '4. Déploiement Pages',
+        '5. Synchronisé'
+      ];
+      stepsEl.innerHTML = ghStepLabels.map((label, idx) => {
+        const cls = ghProgress.status === 'done'
+          ? 'done'
+          : (idx < ghProgress.stageIndex ? 'done' : (idx === ghProgress.stageIndex ? 'active' : ''));
+        return `<span class="pstep ${cls}">${cls === 'done' ? '✓ ' : ''}${esc(label)}</span>`;
+      }).join('');
+
+      if (ghProgress.status === 'running') {
+        ensureTimerRunning();
+        updateProgressTimerOnly();
+      }
+    }
+
+    function hideProgressBanner() {
+      ghProgress.active = false;
+      ghProgress.status = 'idle';
+      document.getElementById('progressBanner').style.display = 'none';
+    }
+
+    async function cancelActiveWork() {
+      if (appMode === 'api') {
+        await stopHunt();
+        return;
+      }
+      const token = getGhToken();
+      if (!token || !ghProgress.runId) return;
+      const { slug } = getRepoInfo();
+      const res = await fetch(`https://api.github.com/repos/${slug}/actions/runs/${ghProgress.runId}/cancel`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        ghProgress.status = 'failed';
+        ghProgress.active = false;
+        ghProgress.stepText = 'Annulation demandée sur GitHub Actions.';
+        renderProgressBanner();
+      }
+    }
 
     function esc(str) {
       return String(str ?? '')
@@ -465,8 +717,25 @@
         return false;
       }
 
+      const actionName = inputs.action === 'generate'
+        ? 'Génération Texte + Chart PNG'
+        : (inputs.action === 'hunt' ? 'Chasse aux idées (10/10)' : `Action: ${inputs.action}`);
+
       ghActiveRun = { status: 'queued', html_url: `https://github.com/${slug}/actions` };
+      ghProgress = {
+        active: true,
+        actionLabel: actionName,
+        startedAtMs: Date.now(),
+        percent: 8,
+        stepText: 'Demande envoyée à GitHub Actions — démarrage du runner...',
+        stageIndex: 0,
+        status: 'running',
+        runId: null,
+        runUrl: `https://github.com/${slug}/actions`,
+        estimateText: inputs.action === 'generate' ? 'Est. ~60–90 s' : 'Est. ~35–55 s',
+      };
       renderGhRunBanner();
+      renderProgressBanner();
       setTimeout(checkGhRuns, 3000);
       return true;
     }
@@ -491,18 +760,92 @@
         const latest = (data.workflow_runs || [])[0];
         if (!latest) return;
 
-        const wasRunning = ghActiveRun && ghActiveRun.status !== 'completed';
+        const wasRunning = ghProgress.active && ghProgress.status === 'running';
         if (latest.status === 'queued' || latest.status === 'in_progress') {
           ghActiveRun = latest;
+          ghProgress.active = true;
+          ghProgress.status = 'running';
+          ghProgress.runId = latest.id;
+          ghProgress.runUrl = latest.html_url;
+          if (!ghProgress.startedAtMs) {
+            ghProgress.startedAtMs = new Date(latest.created_at).getTime();
+          }
+          if (!ghProgress.actionLabel) {
+            ghProgress.actionLabel = 'Workflow GitHub Actions';
+            ghProgress.estimateText = 'Est. ~35–60 s';
+          }
+
+          if (latest.status === 'queued') {
+            ghProgress.percent = Math.max(ghProgress.percent, 14);
+            ghProgress.stageIndex = 0;
+            ghProgress.stepText = 'En attente d’un runner Ubuntu GitHub Actions...';
+          } else {
+            // Query exact active job steps for real progress %
+            try {
+              const jobsRes = await fetch(
+                `https://api.github.com/repos/${slug}/actions/runs/${latest.id}/jobs`,
+                {
+                  headers: {
+                    'Accept': 'application/vnd.github+json',
+                    'Authorization': `Bearer ${token}`,
+                  },
+                }
+              );
+              if (jobsRes.ok) {
+                const jobsData = await jobsRes.json();
+                const steps = ((jobsData.jobs || [])[0] || {}).steps || [];
+                const activeStep = steps.find(s => s.status === 'in_progress');
+                const completedCount = steps.filter(s => s.status === 'completed').length;
+                const totalCount = Math.max(steps.length, 1);
+                const stepPct = Math.min(92, Math.max(20, Math.round((completedCount / totalCount) * 85) + 12));
+                ghProgress.percent = Math.max(ghProgress.percent, stepPct);
+                if (activeStep) {
+                  ghProgress.stepText = `Étape en cours : ${activeStep.name}`;
+                  const n = activeStep.name.toLowerCase();
+                  if (n.includes('checkout') || n.includes('python') || n.includes('restore') || n.includes('install')) {
+                    ghProgress.stageIndex = 1;
+                  } else if (n.includes('run workflow') || n.includes('action')) {
+                    ghProgress.stageIndex = 2;
+                    ghProgress.percent = Math.max(ghProgress.percent, 62);
+                  } else if (n.includes('build') || n.includes('publish') || n.includes('upload')) {
+                    ghProgress.stageIndex = 3;
+                    ghProgress.percent = Math.max(ghProgress.percent, 86);
+                  }
+                }
+              }
+            } catch {}
+          }
+
           renderGhRunBanner();
-          setTimeout(checkGhRuns, 6000);
+          renderProgressBanner();
+          setTimeout(checkGhRuns, 4000);
         } else {
           ghActiveRun = null;
           updateGhTokenUI();
           if (wasRunning) {
-            // Give GitHub Pages CDN a brief moment to publish gh-pages update
-            setTimeout(fetchState, 6000);
-            setTimeout(fetchState, 16000);
+            if (latest.conclusion === 'success') {
+              ghProgress.percent = 95;
+              ghProgress.stageIndex = 3;
+              ghProgress.stepText = 'Workflow terminé ✓ — rafraîchissement du site GitHub Pages (~15 s)...';
+              renderProgressBanner();
+              setTimeout(async () => {
+                await fetchState();
+                ghProgress.percent = 100;
+                ghProgress.stageIndex = 4;
+                ghProgress.status = 'done';
+                ghProgress.active = false;
+                ghProgress.stepText = 'Terminé ! Liste mise à jour.';
+                renderProgressBanner();
+              }, 12000);
+              setTimeout(fetchState, 25000);
+            } else {
+              ghProgress.status = 'failed';
+              ghProgress.active = false;
+              ghProgress.percent = 100;
+              ghProgress.runUrl = latest.html_url;
+              ghProgress.stepText = `Le workflow s'est terminé avec le statut : ${latest.conclusion || 'erreur'}. Consultez les logs.`;
+              renderProgressBanner();
+            }
           }
         }
       } catch {}
@@ -560,6 +903,7 @@
         renderTabs(data);
         renderCards(data);
         renderLogs(data);
+        renderProgressBanner();
 
         if (appMode === 'api') {
           const busy = data.runtime.hunt_running || (data.runtime.generating_ids || []).length > 0;

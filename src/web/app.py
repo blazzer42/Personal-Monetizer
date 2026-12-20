@@ -79,6 +79,9 @@ class JobManager:
         self._lock = threading.Lock()
         self._hunt_thread: Optional[threading.Thread] = None
         self._hunt_cancel = threading.Event()
+        self._hunt_started_at: Optional[str] = None
+        self._hunt_step: str = ""
+        self._hunt_percent: int = 0
         self._generating_ids: Set[str] = set()
         self._scheduler_stop = threading.Event()
         self._scheduler_thread: Optional[threading.Thread] = None
@@ -140,12 +143,29 @@ class JobManager:
             if self.hunt_running:
                 return False
             self._hunt_cancel.clear()
+            self._hunt_started_at = datetime.now(timezone.utc).isoformat()
+            self._hunt_step = "Démarrage du scraping parallèle..."
+            self._hunt_percent = 12
 
             cfg = self.store.get_state().config
             target = req.target_ideas or cfg.target_ideas
             min_score = req.min_quality_score or cfg.min_quality_score
             freshness = req.freshness_days or cfg.freshness_days
             use_l30 = cfg.enable_last30days if req.enable_last30days is None else req.enable_last30days
+
+            def _on_progress(msg: str) -> None:
+                self._hunt_step = msg
+                low = msg.lower()
+                if "scraping" in low or "source " in low:
+                    self._hunt_percent = max(self._hunt_percent, 30)
+                elif "ready for quality gate" in low:
+                    self._hunt_percent = max(self._hunt_percent, 48)
+                elif "reviewing batch" in low:
+                    self._hunt_percent = max(self._hunt_percent, 68)
+                elif "approved (" in low:
+                    self._hunt_percent = max(self._hunt_percent, 84)
+                elif "early-stop" in low or "queued" in low:
+                    self._hunt_percent = 96
 
             def _worker() -> None:
                 try:
@@ -161,10 +181,14 @@ class JobManager:
                         dry_run=req.dry_run or req.demo_mode,
                         demo_posts=demo_posts,
                         cancel_event=self._hunt_cancel,
+                        on_progress=_on_progress,
                     )
+                    self._hunt_percent = 100
                 except Exception as exc:
                     logger.error("Idea hunt background job failed: %s", exc)
                     self.store.add_activity(f"Idea hunt error: {exc}", level="error")
+                finally:
+                    self._hunt_started_at = None
 
             self._hunt_thread = threading.Thread(target=_worker, name="idea-hunter", daemon=True)
             self._hunt_thread.start()
@@ -221,6 +245,9 @@ class JobManager:
 
         return {
             "hunt_running": self.hunt_running,
+            "hunt_started_at": self._hunt_started_at,
+            "hunt_step": self._hunt_step,
+            "hunt_percent": self._hunt_percent if self.hunt_running else 0,
             "generating_ids": sorted(self._generating_ids),
             "gemini_configured": bool(settings.gemini_api_key),
             "gemini_model": settings.gemini_model,

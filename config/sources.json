@@ -39,6 +39,26 @@
       "name": "TKer by Sam Ro",
       "url": "https://www.tker.co/feed",
       "category": "stock_market"
+    },
+    {
+      "name": "Abnormal Returns",
+      "url": "https://abnormalreturns.com/feed/",
+      "category": "investing_links"
+    },
+    {
+      "name": "Calculated Risk",
+      "url": "https://www.calculatedriskblog.com/feeds/posts/default?alt=rss",
+      "category": "macro_data"
+    },
+    {
+      "name": "Yahoo Finance Markets",
+      "url": "https://finance.yahoo.com/news/rssindex",
+      "category": "stock_market"
+    },
+    {
+      "name": "CNBC Markets",
+      "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+      "category": "stock_market"
     }
   ],
   "subreddits": [

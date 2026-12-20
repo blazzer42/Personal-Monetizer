@@ -41,26 +41,34 @@ def scrape_reddit(lookback_days: int = 14) -> List[RawPost]:
     posts: List[RawPost] = []
     cutoff_time = datetime.now(timezone.utc) - timedelta(days=lookback_days)
 
+    consecutive_blocks = 0
     for idx, source in enumerate(sources):
         sub_name = source.get("name")
         if not sub_name:
             continue
 
+        if consecutive_blocks >= 2:
+            logger.info("Reddit is blocking this IP (403/429); fast-skipping remaining subreddits.")
+            break
+
         if idx > 0:
-            time.sleep(1.2)
+            time.sleep(0.6)
 
         url = source.get("url") or f"https://www.reddit.com/r/{sub_name}/top/.rss?t=week"
         limit = int(source.get("limit", 10))
         category = source.get("category", "finance")
 
         try:
-            response = requests.get(url, headers=DEFAULT_HEADERS, timeout=12)
+            response = requests.get(url, headers=DEFAULT_HEADERS, timeout=6)
             if response.status_code in {404, 429}:
                 fallback_url = f"https://old.reddit.com/r/{sub_name}/.rss"
-                response = requests.get(fallback_url, headers=DEFAULT_HEADERS, timeout=12)
+                response = requests.get(fallback_url, headers=DEFAULT_HEADERS, timeout=6)
             if response.status_code != 200:
+                if response.status_code in {403, 429}:
+                    consecutive_blocks += 1
                 logger.warning("Reddit RSS returned status %s for r/%s", response.status_code, sub_name)
                 continue
+            consecutive_blocks = 0
 
             feed = feedparser.parse(response.content)
             for entry in feed.entries[:limit]:
