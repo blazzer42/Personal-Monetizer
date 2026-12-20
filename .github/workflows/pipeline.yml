@@ -51,6 +51,11 @@ on:
         required: false
         default: "3"
         type: string
+      preferred_sources:
+        description: "Comma-separated priority sources (substack,hackernews,reddit,x,last30days)"
+        required: false
+        default: "substack,hackernews,reddit,last30days"
+        type: string
       dry_run:
         description: "Run in demo/dry-run mode without calling Gemini API"
         required: false
@@ -75,7 +80,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: 'pip'
+
+      - name: Set up uv (fast package installer)
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       - name: Restore durable state & media from gh-pages branch
         run: |
@@ -92,10 +101,13 @@ jobs:
             echo "No existing gh-pages branch yet — initializing fresh store."
           fi
 
-      - name: Install Python dependencies
+      - name: Install Python dependencies (fast via uv)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          if [ "${{ github.event.inputs.action }}" = "generate" ]; then
+            uv pip install --system -r requirements.txt
+          else
+            uv pip install --system -r requirements-hunt.txt
+          fi
 
       - name: Install Playwright Chromium (only when generating charts)
         if: ${{ github.event.inputs.action == 'generate' }}
@@ -132,6 +144,7 @@ jobs:
           TARGET_IDEAS="${{ github.event.inputs.max_posts || '2' }}"
           MIN_SCORE="${{ github.event.inputs.min_score || '10' }}"
           FRESHNESS="${{ github.event.inputs.freshness_days || '3' }}"
+          PREFERRED_SOURCES="${{ github.event.inputs.preferred_sources || 'substack,hackernews,reddit,last30days' }}"
           EXTRA_FLAGS=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             EXTRA_FLAGS="--demo-mode --dry-run"
@@ -145,6 +158,7 @@ jobs:
             --target-ideas "$TARGET_IDEAS" \
             --min-score "$MIN_SCORE" \
             --freshness-days "$FRESHNESS" \
+            --sources "$PREFERRED_SOURCES" \
             $EXTRA_FLAGS
 
       - name: Build GitHub Pages bundle

@@ -48,6 +48,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--target-ideas", type=int, default=2)
     parser.add_argument("--min-score", type=int, default=10)
     parser.add_argument("--freshness-days", type=int, default=3)
+    parser.add_argument(
+        "--sources",
+        type=str,
+        default="",
+        help="Comma-separated preferred sources (substack,hackernews,reddit,x,last30days).",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--demo-mode", action="store_true")
     parser.add_argument("--skip-last30days", action="store_true")
@@ -69,6 +75,7 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     if args.action == "hunt":
         demo_posts = _build_demo_posts() if args.demo_mode else None
+        parsed_sources = [s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None
         added = hunt_ideas(
             store=store,
             settings=settings,
@@ -76,6 +83,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             min_quality_score=args.min_score,
             freshness_days=args.freshness_days,
             enable_last30days=settings.enable_last30days,
+            preferred_sources=parsed_sources,
             dry_run=args.dry_run or args.demo_mode,
             demo_posts=demo_posts,
         )

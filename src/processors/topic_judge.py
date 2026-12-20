@@ -67,6 +67,7 @@ def judge_topics_early_stop(
     min_quality_score: int = 10,
     batch_size: int = 8,
     max_batches: int = 4,
+    preferred_sources: Optional[List[str]] = None,
     llm_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
     cancel_event: Optional[threading.Event] = None,
@@ -158,9 +159,15 @@ def judge_topics_early_stop(
             for p in chunk
         ]
 
+        pref_line = (
+            f"User-preferred priority sources: {', '.join(preferred_sources)} (favor standout stories from these).\n"
+            if preferred_sources
+            else ""
+        )
+
         user_prompt = f"""Inspect this batch of fresh US finance posts.
 We need {remaining} MORE standout idea(s) scoring at least {min_quality_score}/10.
-Already selected titles (do NOT duplicate): {json.dumps(sorted(seen_titles))}
+{pref_line}Already selected titles (do NOT duplicate): {json.dumps(sorted(seen_titles))}
 
 Brand editorial pillars:
 {json.dumps(pillars, indent=2)}

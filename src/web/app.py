@@ -16,7 +16,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -41,6 +41,7 @@ class HuntRequest(BaseModel):
     min_quality_score: Optional[int] = Field(default=None, ge=6, le=10)
     freshness_days: Optional[int] = Field(default=None, ge=1, le=14)
     enable_last30days: Optional[bool] = None
+    preferred_sources: Optional[List[str]] = None
     dry_run: bool = False
     demo_mode: bool = False
 
@@ -68,6 +69,7 @@ class ConfigUpdateRequest(BaseModel):
     freshness_days: Optional[int] = Field(default=None, ge=1, le=14)
     monetization_stage: Optional[MonetizationStage] = None
     enable_last30days: Optional[bool] = None
+    preferred_sources: Optional[List[str]] = None
 
 
 class JobManager:
@@ -152,6 +154,7 @@ class JobManager:
             min_score = req.min_quality_score or cfg.min_quality_score
             freshness = req.freshness_days or cfg.freshness_days
             use_l30 = cfg.enable_last30days if req.enable_last30days is None else req.enable_last30days
+            pref_sources = req.preferred_sources if req.preferred_sources is not None else cfg.preferred_sources
 
             def _on_progress(msg: str) -> None:
                 self._hunt_step = msg
@@ -178,6 +181,7 @@ class JobManager:
                         min_quality_score=min_score,
                         freshness_days=freshness,
                         enable_last30days=use_l30,
+                        preferred_sources=pref_sources,
                         dry_run=req.dry_run or req.demo_mode,
                         demo_posts=demo_posts,
                         cancel_event=self._hunt_cancel,

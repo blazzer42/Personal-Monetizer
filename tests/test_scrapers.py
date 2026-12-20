@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import resolve_last30days_script, scrape_last30days
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
@@ -84,6 +85,31 @@ def test_scrape_x_skips_gracefully_without_credentials(mock_sources: MagicMock) 
     mock_sources.return_value = [{"handle": "charliebilello", "rss_url": ""}]
     posts = scrape_x(bearer_token=None)
     assert posts == []
+
+
+@patch("src.scrapers.hackernews.requests.get")
+@patch("src.scrapers.hackernews.load_hn_queries")
+def test_scrape_hackernews_parses_algolia_hits(mock_queries: MagicMock, mock_get: MagicMock) -> None:
+    mock_queries.return_value = ["stock market"]
+    mock_get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: {
+            "hits": [
+                {
+                    "objectID": "424242",
+                    "title": "Why S&P 500 Equal Weight Lagged Cap Weight",
+                    "url": "https://example.com/hn-sp500",
+                    "points": 185,
+                    "num_comments": 92,
+                    "created_at": "2026-12-20T12:00:00Z",
+                }
+            ]
+        },
+    )
+    posts = scrape_hackernews(lookback_days=3)
+    assert len(posts) == 1
+    assert posts[0].source == "hackernews"
+    assert posts[0].score == 185 + 2 * 92
 
 
 def test_last30days_skill_installed_and_mock_scrape_works() -> None:

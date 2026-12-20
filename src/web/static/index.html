@@ -273,6 +273,45 @@
     .pstep.active { color: var(--sky); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); }
     .pstep.done { color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.14); }
 
+    .sources-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .source-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+
+    .source-check:has(input:checked) {
+      color: var(--text);
+      border-color: rgba(56, 189, 248, 0.5);
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    .source-check input {
+      accent-color: var(--sky);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
     a { color: var(--sky); text-decoration: none; }
     a:hover { text-decoration: underline; }
   </style>
@@ -411,6 +450,32 @@
           </select>
         </div>
       </div>
+
+      <div class="sources-row">
+        <span style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted);">
+          Sources à privilégier :
+        </span>
+        <label class="source-check">
+          <input type="checkbox" class="src-cb" value="substack" checked onchange="saveConfig()" />
+          <span>Substack &amp; Marchés</span>
+        </label>
+        <label class="source-check">
+          <input type="checkbox" class="src-cb" value="hackernews" checked onchange="saveConfig()" />
+          <span>Hacker News</span>
+        </label>
+        <label class="source-check">
+          <input type="checkbox" class="src-cb" value="reddit" checked onchange="saveConfig()" />
+          <span>Reddit</span>
+        </label>
+        <label class="source-check">
+          <input type="checkbox" class="src-cb" value="x" onchange="saveConfig()" />
+          <span>X (Twitter)</span>
+        </label>
+        <label class="source-check">
+          <input type="checkbox" class="src-cb" value="last30days" checked onchange="saveConfig()" />
+          <span>last30days (Polymarket/Macro)</span>
+        </label>
+      </div>
     </section>
 
     <section>
@@ -447,7 +512,21 @@
 
   <script>
     const TOKEN_STORAGE_KEY = 'pm_github_pat';
+    const SOURCES_STORAGE_KEY = 'pm_preferred_sources';
     let appMode = 'detecting'; // 'api' | 'github_pages'
+
+    function getSelectedSources() {
+      const checked = Array.from(document.querySelectorAll('.src-cb:checked')).map(el => el.value);
+      return checked.length ? checked : ['substack', 'hackernews'];
+    }
+
+    function applySelectedSources(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      const set = new Set(list);
+      document.querySelectorAll('.src-cb').forEach(el => {
+        el.checked = set.has(el.value);
+      });
+    }
     let currentTab = 'queued';
     let lastState = null;
     let pollTimer = null;
@@ -958,6 +1037,14 @@
         document.getElementById('scoreSelect').value = String(cfg.min_quality_score || 10);
         document.getElementById('freshnessSelect').value = String(cfg.freshness_days || 3);
         document.getElementById('stageSelect').value = cfg.monetization_stage || 'growth';
+        if (Array.isArray(cfg.preferred_sources) && cfg.preferred_sources.length) {
+          applySelectedSources(cfg.preferred_sources);
+        }
+      } else {
+        try {
+          const saved = JSON.parse(localStorage.getItem(SOURCES_STORAGE_KEY) || 'null');
+          if (Array.isArray(saved) && saved.length) applySelectedSources(saved);
+        } catch {}
       }
 
       const meta = document.getElementById('autoHuntMeta');
@@ -1184,6 +1271,8 @@
     }
 
     async function saveConfig() {
+      const selectedSources = getSelectedSources();
+      localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(selectedSources));
       if (appMode !== 'api') {
         if (lastState) syncControls(lastState);
         return;
@@ -1195,6 +1284,7 @@
         min_quality_score: Number(document.getElementById('scoreSelect').value),
         freshness_days: Number(document.getElementById('freshnessSelect').value),
         monetization_stage: document.getElementById('stageSelect').value,
+        preferred_sources: selectedSources,
       };
       await fetch('/api/config', {
         method: 'PUT',
@@ -1209,6 +1299,8 @@
       const minScore = document.getElementById('scoreSelect').value;
       const freshness = document.getElementById('freshnessSelect').value;
       const stage = document.getElementById('stageSelect').value;
+      const selectedSources = getSelectedSources();
+      localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(selectedSources));
 
       if (appMode === 'github_pages') {
         await dispatchGitHubWorkflow({
@@ -1217,6 +1309,7 @@
           max_posts: String(target),
           min_score: String(minScore),
           freshness_days: String(freshness),
+          preferred_sources: selectedSources.join(','),
           dry_run: String(!!demoMode),
         });
         return;
@@ -1229,6 +1322,7 @@
           target_ideas: Number(target),
           min_quality_score: Number(minScore),
           freshness_days: Number(freshness),
+          preferred_sources: selectedSources,
           demo_mode: demoMode,
           dry_run: demoMode,
         }),

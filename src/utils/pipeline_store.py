@@ -29,6 +29,9 @@ class AutoHuntConfig(BaseModel):
     freshness_days: int = Field(default=3, ge=1, le=14)
     monetization_stage: MonetizationStage = "growth"
     enable_last30days: bool = True
+    preferred_sources: List[str] = Field(
+        default_factory=lambda: ["substack", "hackernews", "reddit", "last30days"]
+    )
     last_hunt_at: Optional[str] = None
 
 

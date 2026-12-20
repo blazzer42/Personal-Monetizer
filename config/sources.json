@@ -131,26 +131,32 @@
       "rss_url": ""
     }
   ],
+  "hackernews_queries": [
+    "stock market OR S&P 500 OR valuation",
+    "Federal Reserve OR inflation OR treasury yields",
+    "Nvidia OR earnings OR semiconductor capex",
+    "ETF OR investing OR hedge fund OR buybacks"
+  ],
   "last30days_queries": [
     {
       "query": "US stock market valuation earnings trends",
       "category": "stock_market",
-      "sources": "reddit,x,hackernews,polymarket,fxmacrodata,grounding"
+      "sources": "hackernews,polymarket,fxmacrodata,reddit,x"
     },
     {
       "query": "Federal Reserve interest rates inflation bond yields",
       "category": "macro_data",
-      "sources": "reddit,x,polymarket,fxmacrodata,grounding"
+      "sources": "polymarket,fxmacrodata,hackernews,reddit,x"
     },
     {
       "query": "AI stocks semiconductor capex investing",
       "category": "markets_tech",
-      "sources": "reddit,x,hackernews,grounding"
+      "sources": "hackernews,polymarket,reddit,x"
     },
     {
       "query": "retail investing ETF flows buybacks dividends",
       "category": "investing_data",
-      "sources": "reddit,x,grounding"
+      "sources": "hackernews,polymarket,reddit,x"
     }
   ]
 }

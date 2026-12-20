@@ -6,7 +6,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-SourceType = Literal["substack", "reddit", "x", "last30days"]
+SourceType = Literal["substack", "reddit", "x", "hackernews", "last30days"]
 
 
 class RawPost(BaseModel):

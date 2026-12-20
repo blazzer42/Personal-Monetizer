@@ -91,6 +91,7 @@ def scrape_last30days(
     max_queries: int = 2,
     timeout_seconds: int = 90,
     script_path: Optional[str | Path] = None,
+    sources_override: Optional[str] = None,
     mock: bool = False,
 ) -> List[RawPost]:
     """Run ``last30days.py`` across configured finance trend queries and return ``RawPost`` items.
@@ -131,7 +132,11 @@ def scrape_last30days(
         if not query_text:
             continue
         category = str(q_cfg.get("category", "finance_trends"))
-        sources_arg = str(q_cfg.get("sources", "")).strip()
+        sources_arg = (
+            sources_override.strip()
+            if sources_override is not None
+            else str(q_cfg.get("sources", "")).strip()
+        )
 
         cmd = [
             sys.executable,

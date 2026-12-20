@@ -20,6 +20,7 @@ from src.processors.models import GeneratedDraft, IdeaItem
 from src.processors.topic_judge import judge_topics_early_stop
 from src.publishers.draft_exporter import export_drafts
 from src.publishers.webhook import notify_drafts
+from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import scrape_last30days
 from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
@@ -35,34 +36,65 @@ logger = get_logger(__name__)
 ProgressCallback = Callable[[str], None]
 
 
+ALL_SOURCES = ("substack", "hackernews", "reddit", "x", "last30days")
+
+
+def normalize_sources(preferred_sources: Optional[List[str]]) -> List[str]:
+    """Normalize and validate user-selected source names."""
+    if not preferred_sources:
+        return ["substack", "hackernews", "reddit", "last30days"]
+    cleaned = [s.strip().lower() for s in preferred_sources if s and s.strip().lower() in ALL_SOURCES]
+    return list(dict.fromkeys(cleaned)) or ["substack", "hackernews"]
+
+
 def scrape_fresh_posts_parallel(
     settings: Settings,
     freshness_days: int = 3,
     enable_last30days: bool = True,
+    preferred_sources: Optional[List[str]] = None,
     on_progress: Optional[ProgressCallback] = None,
 ) -> List[RawPost]:
-    """Run all configured scrapers concurrently and sort newest-first for multi-daily posting."""
+    """Run ONLY the user-selected scrapers concurrently and sort newest-first."""
     def emit(msg: str) -> None:
         logger.info(msg)
         if on_progress:
             on_progress(msg)
 
-    emit(f"Scraping Substack, Reddit, X, and last30days in parallel (window: {freshness_days}d)...")
+    active = normalize_sources(preferred_sources)
+    emit(f"Scraping selected sources in parallel ({', '.join(active)} | window: {freshness_days}d)...")
 
-    tasks: Dict[str, Callable[[], List[RawPost]]] = {
-        "Substack": lambda: scrape_substack(lookback_days=freshness_days),
-        "Reddit": lambda: scrape_reddit(lookback_days=freshness_days),
-        "X": lambda: scrape_x(
+    tasks: Dict[str, Callable[[], List[RawPost]]] = {}
+    if "substack" in active:
+        tasks["Substack"] = lambda: scrape_substack(lookback_days=freshness_days)
+    if "hackernews" in active:
+        tasks["HackerNews"] = lambda: scrape_hackernews(lookback_days=freshness_days)
+    if "reddit" in active:
+        tasks["Reddit"] = lambda: scrape_reddit(lookback_days=freshness_days)
+    if "x" in active:
+        tasks["X"] = lambda: scrape_x(
             bearer_token=settings.x_bearer_token,
             lookback_days=freshness_days,
-        ),
-    }
-    if enable_last30days and settings.enable_last30days:
+        )
+    if "last30days" in active and enable_last30days and settings.enable_last30days:
+        # Target fast keyless sources + any user-checked social sources for max speed
+        l30_targets = ["polymarket", "fxmacrodata"]
+        if "hackernews" in active:
+            l30_targets.append("hackernews")
+        if "reddit" in active:
+            l30_targets.append("reddit")
+        if "x" in active:
+            l30_targets.append("x")
+        l30_arg = ",".join(dict.fromkeys(l30_targets))
         tasks["last30days"] = lambda: scrape_last30days(
             lookback_days=freshness_days,
             max_queries=1,
             timeout_seconds=12,
+            sources_override=l30_arg,
         )
+
+    if not tasks:
+        emit("No active scrapers enabled.")
+        return []
 
     all_posts: List[RawPost] = []
     with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
@@ -76,8 +108,8 @@ def scrape_fresh_posts_parallel(
             except Exception as exc:
                 emit(f"Source {src_name} failed gracefully: {exc}")
 
-    # Sort newest-first so Batch 1 of the Quality Gate always evaluates today's hottest topics
-    all_posts.sort(key=lambda p: p.published_at or "", reverse=True)
+    # Prioritize checked sources & recency/engagement so Batch 1 hits the strongest signals first
+    all_posts.sort(key=lambda p: (p.published_at or "", p.score or 0), reverse=True)
     return all_posts
 
 
@@ -88,6 +120,7 @@ def hunt_ideas(
     min_quality_score: int = 10,
     freshness_days: int = 3,
     enable_last30days: bool = True,
+    preferred_sources: Optional[List[str]] = None,
     dry_run: bool = False,
     demo_posts: Optional[List[RawPost]] = None,
     cancel_event: Optional[threading.Event] = None,
@@ -103,6 +136,8 @@ def hunt_ideas(
     if not dry_run and not settings.gemini_api_key:
         raise ValueError("GEMINI_API_KEY is missing. Set it in .env or use dry-run/demo mode.")
 
+    active_sources = normalize_sources(preferred_sources)
+
     if demo_posts is not None:
         raw_posts = list(demo_posts)
     else:
@@ -110,6 +145,7 @@ def hunt_ideas(
             settings=settings,
             freshness_days=freshness_days,
             enable_last30days=enable_last30days,
+            preferred_sources=active_sources,
             on_progress=emit,
         )
 
@@ -145,6 +181,7 @@ def hunt_ideas(
             settings=settings,
             freshness_days=14,
             enable_last30days=False,
+            preferred_sources=active_sources,
             on_progress=emit,
         )
         for post in wider:
@@ -168,6 +205,7 @@ def hunt_ideas(
         settings=settings,
         target_ideas=target_ideas,
         min_quality_score=min_quality_score,
+        preferred_sources=active_sources,
         llm_client=shared_llm,
         dry_run=dry_run,
         cancel_event=cancel_event,
