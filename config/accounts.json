@@ -31,7 +31,7 @@
         "x_access_token_env": "X_ACCESS_TOKEN",
         "x_access_token_secret_env": "X_ACCESS_TOKEN_SECRET",
         "x_bearer_token_env": "X_BEARER_TOKEN",
-        "substack_publication_url": "",
+        "substack_publication_url": "https://equityopenlab.substack.com",
         "webhook_url_env": "WEBHOOK_URL"
       }
     },
