@@ -107,7 +107,9 @@ class VisualAsset(BaseModel):
     source_attribution: str
     chart_spec: Optional[ChartDataSpec] = None
     html_fragment: str = ""
-    full_html: str
+    # ~1 MB (inlined chart library): rendered to PNG/HTML files during generation,
+    # never persisted in the JSON store or the public Pages state.json.
+    full_html: str = Field(default="", exclude=True)
     design_notes: str = ""
     html_path: Optional[str] = None
     png_path: Optional[str] = None

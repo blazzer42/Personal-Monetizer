@@ -84,11 +84,23 @@ python src/main.py --stage substack_bundle
 
 ## GitHub Pages + GitHub Actions (Free Cloud Mode)
 
-`.github/workflows/pipeline.yml` runs **3×/day** (Mon–Fri at `11:00`, `15:00`, and `19:00 UTC`) on **Python 3.12**, persists state & PNG charts on the `gh-pages` branch, and publishes the **Workflow Studio** web UI automatically:
+`.github/workflows/pipeline.yml` runs **every day at `10:30 UTC`** (hunt + draft the 2 best ideas, so drafts are waiting when you wake up) plus a hunt at `15:00` and `19:00 UTC` on weekdays, on **Python 3.12**, persists state & PNG charts on the `gh-pages` branch, and publishes the **Workflow Studio** web UI automatically:
 1. Add `GEMINI_API_KEY` (and optional `WEBHOOK_URL`) in **Settings → Secrets and variables → Actions**.
 2. Run **Actions → Financial Content Pipeline → Run workflow** once (`action=hunt` or `deploy_only`) to create the `gh-pages` branch.
 3. Go to **Settings → Pages → Build and deployment → Branch**: select **`gh-pages`** / **`(root)`** → **Save**.
 4. Open `https://<your-username>.github.io/Personal-Monetizer/` and paste a **GitHub Fine-Grained Token** (*Actions: Read and write* on this repo only) in the top bar to trigger **Hunt** / **Generate** buttons directly from the web page while keeping `GEMINI_API_KEY` safe in GitHub Secrets.
+
+### Use it from your phone (PC off)
+
+Everything runs on GitHub Actions; the phone only shows the page and triggers runs.
+1. Open the Pages URL in Safari (iPhone) or Chrome (Android) → **Share → Add to Home Screen**. It opens full screen like an app.
+2. Paste the fine-grained token once (Settings icon, top right).
+3. **Aujourd'hui** tab: drafts ready to post. **Publier sur X** opens the share sheet with the text + chart, pick the X app, post. For a thread, the sheet gives one button per tweet (copy, then reply in X).
+4. Tick several ideas and tap **Rédiger la sélection** to draft them in a single run (GitHub keeps only one pending run, so batch instead of tapping one by one).
+
+No paid X API needed for this flow. The local studio keeps the API auto-publish for when you have a key.
+
+> The repo is public, so the `gh-pages` branch (including paid newsletter drafts) is readable by anyone. Make the repo private (Pages on a private repo needs GitHub Pro) before posting paid content.
 
 ## Shared VPS Deployment (Docker Compose)
 

@@ -131,6 +131,11 @@ def build_pages_site(
     media_out.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(STATIC_INDEX, out / "index.html")
+    # Installable phone app (PWA): manifest, service worker, icons.
+    for asset in ("manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"):
+        src_asset = STATIC_INDEX.parent / asset
+        if src_asset.is_file():
+            shutil.copy2(src_asset, out / asset)
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     settings = load_settings()

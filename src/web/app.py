@@ -612,6 +612,20 @@ def create_app(
     app.state.vault = vault
     app.state.manager = manager
 
+    @app.middleware("http")
+    async def same_origin_guard(request: Request, call_next):
+        """Blocks cross-site form posts (CSRF) on every mutating route."""
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origin = request.headers.get("origin") or request.headers.get("referer") or ""
+            if origin:
+                from urllib.parse import urlparse
+
+                if urlparse(origin).netloc != request.headers.get("host", ""):
+                    return Response(content="Cross-site request blocked", status_code=403)
+            elif request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+                return Response(content="Cross-site request blocked", status_code=403)
+        return await call_next(request)
+
     studio_user = os.getenv("STUDIO_USERNAME", "admin").strip()
     studio_pass = os.getenv("STUDIO_PASSWORD", "").strip()
     if studio_pass:
@@ -636,6 +650,19 @@ def create_app(
                     headers={"WWW-Authenticate": 'Basic realm="Personal Monetizer Studio"'},
                 )
             return await call_next(request)
+
+    @app.get("/{asset}", include_in_schema=False)
+    def serve_pwa_asset(asset: str) -> Response:
+        """Manifest, service worker and icons that make the Studio installable on a phone."""
+        media_types = {
+            "manifest.webmanifest": "application/manifest+json",
+            "sw.js": "application/javascript",
+            "icon-192.png": "image/png",
+            "icon-512.png": "image/png",
+        }
+        if asset not in media_types or not (STATIC_DIR / asset).is_file():
+            return Response(status_code=404)
+        return Response((STATIC_DIR / asset).read_bytes(), media_type=media_types[asset])
 
     @app.get("/", response_class=HTMLResponse)
     def serve_dashboard() -> HTMLResponse:
@@ -942,6 +969,10 @@ def main() -> None:
 
     host = os.getenv("STUDIO_HOST", "127.0.0.1")
     port = int(os.getenv("STUDIO_PORT", "8000"))
+    if host not in {"127.0.0.1", "localhost", "::1"} and not os.getenv("STUDIO_PASSWORD", "").strip():
+        # Reachable from the network without a password, anyone could read/replace the
+        # X/Substack secrets or publish: refuse to start.
+        raise SystemExit("STUDIO_PASSWORD must be set when STUDIO_HOST is not localhost.")
     logger.info("Launching Personal Monetizer Workflow Studio at http://%s:%d", host, port)
     uvicorn.run("src.web.app:app", host=host, port=port, reload=False)
 

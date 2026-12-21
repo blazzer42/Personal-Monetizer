@@ -67,8 +67,16 @@ class PipelineStore:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             return PipelineState.model_validate(raw)
         except Exception as exc:
-            logger.warning("Could not parse pipeline store %s (%s); starting fresh.", self.path, exc)
-            return PipelineState()
+            # Never silently start fresh: the next save would overwrite every idea and draft.
+            backup = self.path.with_name(
+                f"{self.path.stem}.corrupt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.json"
+            )
+            try:
+                backup.write_bytes(self.path.read_bytes())
+            except OSError:
+                pass
+            logger.error("Could not parse pipeline store %s (%s); backup at %s.", self.path, exc, backup)
+            raise RuntimeError(f"Corrupt pipeline store {self.path}: {exc}. Backup saved to {backup}.") from exc
 
     def _save_unlocked(self, state: PipelineState) -> None:
         state.updated_at = datetime.now(timezone.utc).isoformat()

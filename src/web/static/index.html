@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0C0E" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Studio" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Equity Open Lab — Workflow Studio</title>
   <style>
     /* =========================================================================
@@ -16,16 +24,16 @@
       --surface-glass: rgba(255, 255, 255, 0.82);
       --ink: #1D1D1F;
       --ink-2: #3A3A3C;
-      --muted: #6E6E73;
+      --muted: #5F5F64;
       --border: rgba(0, 0, 0, 0.08);
       --border-strong: rgba(0, 0, 0, 0.14);
       --accent: #0071E3;
       --accent-hover: #0062C4;
       --accent-soft: rgba(0, 113, 227, 0.10);
       --brand-mark: #0F5C5C;
-      --green: #1B7F46;
+      --green: #146B3A;
       --green-soft: rgba(27, 127, 70, 0.11);
-      --amber: #A66300;
+      --amber: #8A5200;
       --amber-soft: rgba(166, 99, 0, 0.12);
       --red: #D70015;
       --red-soft: rgba(215, 0, 21, 0.10);
@@ -1156,7 +1164,81 @@
       .btn { min-height: 40px; }
     }
 
+
+    /* ===================== Phone-first additions ===================== */
+    .drawer:not(.open) { box-shadow: none; visibility: hidden; }
+    .copy-textarea { overflow: auto; field-sizing: content; }
+    .tweet-editor-card:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); border-radius: 8px; }
+    .tabular, .pill.score-perfect, .pill.score-high { font-variant-numeric: tabular-nums; }
+
+    .today { display: flex; flex-direction: column; gap: 14px; max-width: 720px; margin: 0 auto; width: 100%; }
+    .today-h { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 6px 2px 0; }
+    .ready-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-sm); }
+    .ready-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
+    .ready-title { font-size: 17px; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ready-tweet { font-size: 15px; line-height: 1.45; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .ready-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .ready-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; }
+    .ready-error { font-size: 13px; color: var(--red); background: var(--red-soft); border-radius: 8px; padding: 8px 10px; }
+    .btn-x { background: #000; color: #fff; border-color: #000; font-weight: 700; }
+    .btn-x:hover { background: #222; }
+    [data-theme="dark"] .btn-x { background: #fff; color: #000; border-color: #fff; }
+    .btn-x svg { width: 16px; height: 16px; }
+    .idea-row { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .idea-row-main { flex: 1; min-width: 0; }
+    .idea-row-title { font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .idea-row-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .idea-row input[type=checkbox] { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+    .today-cta { display: flex; flex-direction: column; gap: 8px; }
+    .skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 12px; }
+    .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: shimmer 1.4s infinite; }
+    @keyframes shimmer { to { transform: translateX(100%); } }
+    .post-steps { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+    .post-step { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .post-step p { font-size: 15px; line-height: 1.45; white-space: pre-wrap; margin: 0; }
+    .post-step-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mob-topbar-acct { display: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer; }
+    .mob-topbar-acct .brand-square { width: 32px; height: 32px; font-size: 12px; }
+    .mob-topbar-acct strong { font-size: 15px; }
+    .mob-only { display: none; }
+
+    @media (max-width: 860px) {
+      body { font-size: 16px; }
+      .mob-only { display: initial; }
+      .desk-only, .kbd-hint, .watch-strip, .shortcuts-row, .topbar .btn-ghost.cmdk-btn, #headerPrimaryBtn { display: none !important; }
+      .topbar { border-top: 3px solid var(--acct-accent, var(--accent)); }
+      .mob-topbar-acct { display: flex; }
+      .view-title { display: none; }
+      .btn, .btn-sm { min-height: 44px; padding: 0 16px; font-size: 15px; }
+      .btn-icon { min-width: 44px; min-height: 44px; }
+      .seg-btn { min-height: 40px; }
+      .qa-pill, .src-chip { min-height: 40px; }
+      .conn-badge { font-size: 12px; }
+      .mobile-tabbar { height: calc(64px + env(safe-area-inset-bottom)); grid-template-columns: repeat(3, 1fr) !important; }
+      .mob-tab { font-size: 11px; font-weight: 600; min-height: 52px; }
+      .mob-tab svg { width: 24px; height: 24px; }
+      .mob-tab.active { box-shadow: inset 0 3px 0 var(--accent); }
+      .workspace { padding: 14px 12px calc(160px + env(safe-area-inset-bottom)); }
+      .activity-pill-wrap { top: auto; bottom: calc(74px + env(safe-area-inset-bottom)); left: 12px; right: 12px; transform: none; max-width: none; }
+      .activity-pill { width: 100%; justify-content: flex-start; min-height: 48px; }
+      .toast-stack { bottom: calc(132px + env(safe-area-inset-bottom)); }
+      dialog.sheet-dialog { width: 100vw !important; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+      dialog.sheet-dialog select, dialog.sheet-dialog .field select { width: 100%; max-width: 100%; }
+      .dialog-foot, .dialog-footer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+      .account-menu.open { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 60; max-height: 70dvh; overflow-y: auto; }
+      .acct-menu-item { min-height: 56px; }
+      /* Review = one scroll: text, chart, QA; no Texte/Graphique/QA switch. */
+      .studio-mobile-tabs { display: none !important; }
+      .studio-pane-hidden-mobile { display: flex !important; }
+      .studio-picker { display: none; }
+      .copy-textarea { font-size: 17px; line-height: 1.45; min-height: 120px; }
+      .sticky-post-bar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 20; padding-top: 8px; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
+      .sticky-post-bar .btn { width: 100%; min-height: 56px; font-size: 17px; border-radius: 14px; }
+    }
+    @media (min-width: 861px) { .sticky-post-bar { display: none; } }
+
     @media (prefers-reduced-motion: reduce) {
+      .skeleton::after { animation: none; }
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
   </style>
@@ -1214,7 +1296,12 @@
 
         <nav class="rail-nav">
           <div class="rail-section-label">Flux éditorial</div>
-          <button class="nav-btn active" data-view="inbox" onclick="setView('inbox')">
+          <button class="nav-btn active" data-view="today" onclick="setView('today')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span class="nav-label">Aujourd’hui</span>
+            <span class="nav-count tabular" id="cntToday">0</span>
+          </button>
+          <button class="nav-btn" data-view="inbox" onclick="setView('inbox')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/></svg>
             <span class="nav-label">Inbox</span>
             <span class="nav-count tabular" id="cntInbox">0</span>
@@ -1262,11 +1349,19 @@
     <div class="main-col">
       <header class="topbar">
         <div class="topbar-left">
+          <button class="mob-topbar-acct" id="mobAcctBtn" onclick="toggleAccountMenu(event)" aria-haspopup="menu" aria-label="Changer de compte">
+            <span class="brand-square" id="mobBrandSquare" aria-hidden="true">EO</span>
+            <strong id="mobAcctHandle">@compte</strong>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
           <h1 class="view-title" id="viewTitle">Inbox</h1>
           <span class="mode-tag" id="modeTag">Connexion...</span>
         </div>
         <div class="topbar-right">
-          <button class="btn btn-ghost" onclick="openCmdPalette()" title="Palette de commandes (⌘K)">
+          <button class="btn btn-ghost btn-icon mob-only" onclick="openSettings()" aria-label="Réglages">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+          </button>
+          <button class="btn btn-ghost cmdk-btn" onclick="openCmdPalette()" title="Palette de commandes (⌘K)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <span class="kbd-hint">⌘K</span>
           </button>
@@ -1284,23 +1379,28 @@
 
   <!-- Mobile iOS Bottom Tab Bar -->
   <nav class="mobile-tabbar" aria-label="Navigation mobile">
-    <button class="mob-tab active" data-view="inbox" onclick="setView('inbox')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/></svg>
-      <span>Inbox</span>
+    <button class="mob-tab active" data-view="today" onclick="setView('today')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>Aujourd’hui</span>
     </button>
-    <button class="mob-tab" data-view="studio" onclick="setView('studio')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
-      <span>Studio</span>
+    <button class="mob-tab" data-view="inbox" onclick="setView('inbox')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+      <span>Idées</span>
     </button>
     <button class="mob-tab" data-view="published" onclick="setView('published')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
       <span>Publiés</span>
     </button>
-    <button class="mob-tab" onclick="openSettings()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span>Réglages</span>
-    </button>
   </nav>
+
+  <!-- One-tap posting sheet (Web Share / X intent, no paid X API) -->
+  <dialog id="postSheet" class="sheet-dialog" aria-labelledby="postSheetTitle">
+    <div class="dialog-head">
+      <h2 id="postSheetTitle">Publier sur X</h2>
+      <button class="btn btn-ghost btn-icon" onclick="document.getElementById('postSheet').close()" aria-label="Fermer">✕</button>
+    </div>
+    <div id="postSheetBody" class="post-steps"></div>
+  </dialog>
 
   <!-- Multi-Account Manager, API Keys Vault & Autopilot (<dialog>) -->
   <dialog id="accountsDialog" class="sheet-dialog" style="width:min(700px, calc(100vw - 24px));" aria-labelledby="accountsTitle">
@@ -1667,7 +1767,7 @@
     let accountsList = [];
     let editingAccountId = null;
     let schedulingIdeaId = null;
-    let currentView = 'inbox'; // 'inbox' | 'studio' | 'published'
+    let currentView = 'today'; // 'today' | 'inbox' | 'studio' | 'published'
     let inboxFormatFilter = 'all';
     let selectedIdeaId = null; // Active idea in Studio
     let inboxFocusIndex = 0;
@@ -1732,7 +1832,16 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Only http(s) links are rendered: scraped or model-written URLs could be javascript: links.
+    function safeUrl(u) {
+      try {
+        const url = new URL(String(u ?? ''), location.href);
+        return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '#';
+      } catch (e) { return '#'; }
     }
 
     function fmtTime(iso) {
@@ -2059,9 +2168,11 @@
         return false;
       }
 
-      const actionName = inputs.action === 'generate'
-        ? 'Génération Studio'
-        : (inputs.action === 'hunt' ? 'Chasse aux idées' : `Action : ${inputs.action}`);
+      const actionNames = {
+        generate: 'Génération Studio', hunt: 'Chasse aux idées', hunt_generate: 'Chasse + rédaction',
+        edit: 'Enregistrement du brouillon', status: 'Mise à jour du statut', delete: 'Suppression',
+      };
+      const actionName = actionNames[inputs.action] || `Action : ${inputs.action}`;
 
       ghActiveRun = { status: 'queued', html_url: `https://github.com/${slug}/actions` };
       ghProgress = {
@@ -2075,7 +2186,7 @@
         status: 'running',
         runId: null,
         runUrl: `https://github.com/${slug}/actions`,
-        estimateText: inputs.action === 'generate' ? 'Est. ~60–90 s' : 'Est. ~30–50 s',
+        estimateText: (inputs.action === 'generate' || inputs.action === 'hunt_generate') ? 'Est. ~2–4 min. Vous pouvez fermer l’app.' : 'Est. ~1 min',
       };
       renderActivityPill();
       setTimeout(checkGhRuns, 4500);
@@ -2305,6 +2416,7 @@
       if (brand.handle) document.getElementById('brandHandle').textContent = brand.handle;
 
       renderAccountMenu();
+      syncMobileAccount(data);
 
       // Mode & Settings visibility
       const modeTag = document.getElementById('modeTag');
@@ -2385,7 +2497,7 @@
     }
 
     function updateHeaderCTA(data) {
-      const titles = { inbox: 'Inbox', studio: 'Studio de contenu', published: 'File & Publiés' };
+      const titles = { today: 'Aujourd’hui', inbox: 'Inbox', studio: 'Studio de contenu', published: 'File & Publiés' };
       document.getElementById('viewTitle').textContent = titles[currentView] || 'Inbox';
 
       const btn = document.getElementById('headerPrimaryBtn');
@@ -2395,7 +2507,7 @@
         const active = getActiveStudioIdea(data);
         if (active && active.draft) {
           btn.disabled = false;
-          btn.textContent = rt.x_publish_configured ? 'Publier sur X' : 'Connecter X & Publier';
+          btn.textContent = rt.x_publish_configured ? 'Publier sur X (API)' : 'Publier sur X';
           return;
         }
       }
@@ -2417,7 +2529,7 @@
         const active = getActiveStudioIdea(lastState);
         if (active && active.draft) {
           if (rt.x_publish_configured) publishToX(active.idea_id);
-          else openAccountsDialog('apis');
+          else shareToX(active.idea_id);
           return;
         }
       }
@@ -2431,8 +2543,10 @@
     function setView(view) {
       currentView = view;
       document.querySelectorAll('.nav-btn[data-view], .mob-tab[data-view]').forEach(el => {
-        el.classList.toggle('active', el.dataset.view === view);
+        el.classList.toggle('active', el.dataset.view === view || (view === 'studio' && el.dataset.view === 'today' && el.classList.contains('mob-tab')));
+        if (el.dataset.view === view) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
       });
+      window.scrollTo(0, 0);
       if (lastState) {
         updateHeaderCTA(lastState);
         lastRenderSignature = computeStateSignature(lastState);
@@ -2445,7 +2559,9 @@
        ========================================================================= */
     function renderWorkspace(data) {
       const root = document.getElementById('workspaceRoot');
-      if (currentView === 'inbox') {
+      if (currentView === 'today') {
+        root.innerHTML = renderTodayView(data);
+      } else if (currentView === 'inbox') {
         root.innerHTML = renderInboxView(data);
       } else if (currentView === 'studio') {
         root.innerHTML = renderStudioView(data);
@@ -2520,7 +2636,7 @@
             <button class="seg-btn ${inboxFormatFilter === 'x_article' ? 'active' : ''}" onclick="setInboxFilter('x_article')">Article X</button>
             <button class="seg-btn ${inboxFormatFilter === 'substack_article' ? 'active' : ''}" onclick="setInboxFilter('substack_article')">Substack</button>
           </div>
-          <span style="font-size:12px; color:var(--muted);">Raccourcis : <span class="kbd-hint">J</span>/<span class="kbd-hint">K</span> naviguer · <span class="kbd-hint">G</span> générer</span>
+          <span class="shortcuts-row" style="font-size:12px; color:var(--muted);">Raccourcis : <span class="kbd-hint">J</span>/<span class="kbd-hint">K</span> naviguer · <span class="kbd-hint">G</span> générer</span>
         </div>
       `;
 
@@ -2547,7 +2663,7 @@
         const scoreCls = item.quality_score >= 10 ? 'score-perfect' : 'score-high';
         const tickers = (t.tickers || []).slice(0, 4).map(sym => `<span class="pill ticker">$${esc(sym)}</span>`).join('');
         const sources = (t.source_urls || []).map((u, sIdx) =>
-          `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((t.source_names || [])[sIdx] || 'Source')}</a>`
+          `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc((t.source_names || [])[sIdx] || 'Source')}</a>`
         ).join(' · ');
         const facts = (t.key_facts || []).slice(0, 4).map(f => `<li>${esc(f)}</li>`).join('');
 
@@ -2777,8 +2893,8 @@
         qaDetailHtml = `<strong>${d.source_comments_used || 0} commentaire(s) communautaire(s)</strong> extraits des discussions sources (HN / Reddit / Substack) et intégrés pour anticiper les objections des lecteurs.`;
       }
 
-      const copyHiddenMob = studioMobileTab !== 'copy' ? 'studio-pane-hidden-mobile' : '';
-      const visualHiddenMob = studioMobileTab === 'copy' ? 'studio-pane-hidden-mobile' : '';
+      const copyHiddenMob = '';
+      const visualHiddenMob = '';
 
       return `
         ${pickerHtml}
@@ -2798,17 +2914,18 @@
 
             <div>
               <h2 class="idea-title">${esc(item.topic.title)}</h2>
-              <p style="font-size:12.5px; color:var(--muted); margin-top:2px;">Éditez directement le texte ci-dessous avant de copier ou publier.</p>
+              <p class="desk-only" style="font-size:12.5px; color:var(--muted); margin-top:2px;">Éditez directement le texte ci-dessous avant de copier ou publier.</p>
             </div>
 
             ${editorBody}
 
             <div class="studio-footer-bar">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <button class="btn btn-sm btn-primary" onclick="copyAllTweets('${esc(item.idea_id)}')">Copier tout (C)</button>
+                <button class="btn btn-sm btn-x" onclick="shareToX('${esc(item.idea_id)}')">Publier sur X</button>
+                <button class="btn btn-sm desk-only" onclick="copyAllTweets('${esc(item.idea_id)}')">Copier tout (C)</button>
                 ${appMode === 'api' ? `<button class="btn btn-sm" onclick="openScheduleDialog('${esc(item.idea_id)}')">Programmer</button>` : ''}
                 ${appMode === 'api' ? `<button class="btn btn-sm" onclick="publishToSubstack('${esc(item.idea_id)}')">Brouillon Substack</button>` : ''}
-                <button class="btn btn-sm" onclick="markStatus('${esc(item.idea_id)}', 'published')">Marquer publié</button>
+                <button class="btn btn-sm desk-only" onclick="markStatus('${esc(item.idea_id)}', 'published')">Marquer publié</button>
                 <button id="saveDraftBtn" class="btn btn-sm" style="display:${copy.isDirty ? 'inline-flex' : 'none'};" onclick="saveEditedDraft('${esc(item.idea_id)}')">Enregistrer</button>
                 <span id="dirtyBadge" class="dirty-badge ${copy.isDirty ? 'visible' : ''}">● Modifié</span>
               </div>
@@ -2866,6 +2983,9 @@
             </div>
           </section>
         </div>
+        <div class="sticky-post-bar">
+          <button class="btn btn-x" onclick="shareToX('${esc(item.idea_id)}')">${xIcon()} Publier sur X</button>
+        </div>
       `;
     }
 
@@ -2903,8 +3023,8 @@
           <div class="idea-actions">
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted);">
               ${item.draft ? `<span>${(item.draft.tweets || []).length} tweet(s)</span>` : ''}
-              ${item.published_x_url ? `<a href="${esc(item.published_x_url)}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
-              ${item.published_substack_url ? `<a href="${esc(item.published_substack_url)}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
+              ${item.published_x_url ? `<a href="${esc(safeUrl(item.published_x_url))}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
+              ${item.published_substack_url ? `<a href="${esc(safeUrl(item.published_substack_url))}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               ${isSched && rt.x_publish_configured ? `<button class="btn btn-sm btn-primary" onclick="publishToX('${esc(item.idea_id)}')">Publier maintenant</button>` : ''}
@@ -2955,6 +3075,12 @@
         lastRenderSignature = computeStateSignature(lastState);
         renderWorkspace(lastState);
       }
+    }
+
+    function openReview(ideaId) {
+      selectedIdeaId = ideaId;
+      openQaPanel = null;
+      setView('studio');
     }
 
     function setStudioCopyTab(tab) {
@@ -3036,8 +3162,15 @@
         showToast('Modifications enregistrées.');
         fetchState(true);
       } else {
+        // GitHub Pages: save the edit in the repo through the workflow (action=edit).
         persistLocalDraftEdits();
-        showToast('Modifications gardées localement dans ce navigateur (prêtes à copier).');
+        const payload = {};
+        if (Array.isArray(edits.tweets)) payload.tweets = edits.tweets;
+        ['x_article_markdown', 'substack_article_markdown', 'subscriber_only_bonus'].forEach(k => {
+          if (edits[k] !== undefined) payload[k] = edits[k];
+        });
+        const ok = await dispatchGitHubWorkflow({ action: 'edit', idea_id: ideaId, payload: JSON.stringify(payload) });
+        if (ok) showToast('Enregistrement lancé : visible partout dans ~1 min. Votre version reste affichée ici.');
       }
     }
 
@@ -3110,7 +3243,7 @@
 
       if (appMode === 'github_pages') {
         await dispatchGitHubWorkflow({
-          action: 'hunt',
+          action: autoChain ? 'hunt_generate' : 'hunt',
           monetization_stage: stage,
           max_posts: String(target),
           min_score: String(minScore),
@@ -3188,7 +3321,11 @@
 
     async function markStatus(ideaId, status) {
       if (appMode === 'github_pages') {
-        await dispatchGitHubWorkflow({ action: 'status', idea_id: ideaId, target_status: status });
+        const ok = await dispatchGitHubWorkflow({ action: 'status', idea_id: ideaId, target_status: status });
+        if (ok && lastState) {
+          const it = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+          if (it) { it.status = status; lastRenderSignature = ''; renderWorkspace(lastState); }
+        }
         return;
       }
       await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status` + acctQs(), {
@@ -3342,7 +3479,8 @@
 
     document.addEventListener('click', (e) => {
       const wrap = document.querySelector('.account-switcher-wrap');
-      if (wrap && !wrap.contains(e.target)) closeAccountMenu();
+      const menu = document.getElementById('accountMenu');
+      if (wrap && !wrap.contains(e.target) && !(menu && menu.contains(e.target))) closeAccountMenu();
     });
 
     function renderAccountMenu() {
@@ -3797,6 +3935,224 @@
         if (active) copyAllTweets(active.idea_id);
       }
     });
+
+
+    /* =========================================================================
+       Today (phone home) + one-tap posting without the paid X API
+       ========================================================================= */
+    const shareFiles = {};          // idea_id -> File (prefetched so navigator.share keeps the tap's user activation)
+    const todaySelected = new Set(); // ideas ticked for batch generation
+
+    function xIcon() {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.36 5.77zm-1.08 16.18h1.7L7.4 4.73H5.58z"/></svg>';
+    }
+
+    function mediaSrc(item) {
+      if (!item.media_url) return null;
+      if (item.media_url.startsWith('data:')) return item.media_url;
+      const d = item.draft || {};
+      return `${item.media_url}?v=${encodeURIComponent(d.draft_id || '')}_${d.revision_count || 0}`;
+    }
+
+    function prefetchShareFile(item) {
+      const src = mediaSrc(item);
+      if (!src || shareFiles[item.idea_id] || !navigator.canShare) return;
+      shareFiles[item.idea_id] = 'loading';
+      fetch(src).then(r => r.ok ? r.blob() : null).then(b => {
+        shareFiles[item.idea_id] = b ? new File([b], `${(item.draft && item.draft.draft_id) || 'chart'}.png`, { type: 'image/png' }) : null;
+      }).catch(() => { shareFiles[item.idea_id] = null; });
+    }
+
+    function intentUrl(text) { return 'https://x.com/intent/post?text=' + encodeURIComponent(text); }
+
+    function downloadPng(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      const src = item && mediaSrc(item);
+      if (!src) return;
+      const a = document.createElement('a');
+      a.href = src; a.download = `${(item.draft && item.draft.draft_id) || 'chart'}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    async function nativeShare(text, file) {
+      if (!navigator.share) return false;
+      const data = { text };
+      if (file && file instanceof File && navigator.canShare && navigator.canShare({ files: [file] })) data.files = [file];
+      try { await navigator.share(data); return true; }
+      catch (e) { return e && e.name === 'AbortError' ? 'aborted' : false; }
+    }
+
+    // One tap: share sheet with text + chart (X app composer) when the phone supports it.
+    async function shareToX(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      const tweets = getEffectiveDraftCopy(item).tweets.map(t => (t || '').trim()).filter(Boolean);
+      const first = tweets[0] || item.topic.title;
+      const file = shareFiles[ideaId] instanceof File ? shareFiles[ideaId] : null;
+      if (navigator.clipboard) navigator.clipboard.writeText(first).catch(() => {});
+      if (tweets.length <= 1 && navigator.share) {
+        const res = await nativeShare(first, file);
+        if (res === true) { openPostSheet(ideaId, true); return; }
+        if (res === 'aborted') return;
+      }
+      openPostSheet(ideaId, false);
+    }
+
+    function openPostSheet(ideaId, alreadyShared) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item) return;
+      const tweets = getEffectiveDraftCopy(item).tweets.map(t => (t || '').trim()).filter(Boolean);
+      const hasImg = !!mediaSrc(item);
+      const canFiles = !!(navigator.share && navigator.canShare);
+      const id = esc(ideaId);
+      const steps = alreadyShared ? '' : tweets.map((t, i) => `
+        <div class="post-step">
+          <strong style="font-size:13px; color:var(--muted);">${tweets.length > 1 ? `Post ${i + 1}/${tweets.length}${i ? ' (en réponse au précédent)' : ''}` : 'Votre post'}</strong>
+          <p lang="en">${esc(t)}</p>
+          <div class="post-step-actions">
+            ${i === 0 && navigator.share ? `<button class="btn btn-x" onclick="sheetShare('${id}', 0)">${xIcon()} Partager${hasImg && canFiles ? ' avec le graphique' : ''}</button>` : ''}
+            ${i === 0 ? `<a class="btn" href="${esc(intentUrl(t))}" target="_blank" rel="noopener">Ouvrir X</a>` : ''}
+            <button class="btn" onclick="copyTweetAt('${id}', ${i})">Copier</button>
+            ${i === 0 && hasImg ? `<button class="btn" onclick="downloadPng('${id}')">PNG</button>` : ''}
+          </div>
+        </div>`).join('');
+      document.getElementById('postSheetBody').innerHTML = `
+        ${alreadyShared ? '<p style="font-size:15px;">Le partage s’est ouvert. Le texte est aussi dans le presse-papiers si X ne l’a pas repris.</p>' : ''}
+        ${!alreadyShared && tweets.length > 1 ? '<p style="font-size:14px; color:var(--muted);">Publiez le post 1, puis répondez-y avec les suivants (Copier → Répondre → Coller).</p>' : ''}
+        ${steps}
+        <div class="post-step-actions" style="margin-top:4px;">
+          <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('postSheet').close(); markStatus('${id}', 'published');">C’est publié</button>
+          <button class="btn" onclick="document.getElementById('postSheet').close()">Pas encore</button>
+        </div>`;
+      const dlg = document.getElementById('postSheet');
+      if (!dlg.open) dlg.showModal();
+    }
+
+    async function sheetShare(ideaId, idx) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item) return;
+      const t = (getEffectiveDraftCopy(item).tweets[idx] || '').trim();
+      let file = shareFiles[ideaId] instanceof File ? shareFiles[ideaId] : null;
+      if (!file && mediaSrc(item)) {
+        try { const b = await (await fetch(mediaSrc(item))).blob(); file = new File([b], 'chart.png', { type: 'image/png' }); } catch (e) {}
+      }
+      const res = await nativeShare(t, file);
+      if (res === false) window.open(intentUrl(t), '_blank', 'noopener');
+    }
+
+    function toggleTodaySelect(ideaId, el) {
+      if (el.checked) todaySelected.add(ideaId); else todaySelected.delete(ideaId);
+      const btn = document.getElementById('genSelectedBtn');
+      if (btn) { btn.disabled = !todaySelected.size; btn.textContent = todaySelected.size ? `Rédiger la sélection (${todaySelected.size})` : 'Cochez des idées à rédiger'; }
+    }
+
+    async function generateSelected() {
+      const ids = [...todaySelected];
+      if (!ids.length) return;
+      if (appMode === 'github_pages') {
+        const stage = (document.getElementById('stageSelect') || {}).value || 'growth';
+        const ok = await dispatchGitHubWorkflow({ action: 'generate', idea_id: ids.join(','), monetization_stage: stage, content_format: 'auto', visual_style: 'auto', dry_run: 'false' });
+        if (ok && lastState) {
+          (lastState.ideas || []).forEach(i => { if (ids.includes(i.idea_id)) i.status = 'generating'; });
+          todaySelected.clear(); lastRenderSignature = ''; renderWorkspace(lastState);
+        }
+        return;
+      }
+      for (const id of ids) await generateIdea(id);
+      todaySelected.clear();
+    }
+
+    function renderTodayView(data) {
+      const ideas = (data.ideas || []).filter(i => !hiddenIdeaIds.has(i.idea_id));
+      const ready = ideas.filter(i => i.status === 'ready' && i.draft)
+        .sort((a, b) => (b.quality_score || 0) - (a.quality_score || 0));
+      const generating = ideas.filter(i => i.status === 'generating' || (data.runtime && (data.runtime.generating_ids || []).includes(i.idea_id)));
+      const queued = ideas.filter(i => i.status === 'queued' && !generating.includes(i))
+        .sort((a, b) => (b.quality_score || 0) - (a.quality_score || 0));
+      const cnt = document.getElementById('cntToday'); if (cnt) cnt.textContent = ready.length;
+      ready.forEach(prefetchShareFile);
+
+      const readyHtml = ready.map(item => {
+        const copy = getEffectiveDraftCopy(item);
+        const d = item.draft;
+        const src = mediaSrc(item);
+        const cr = d.critic_review;
+        const fc = d.fact_check;
+        const id = esc(item.idea_id);
+        return `
+          <article class="ready-card">
+            ${src ? `<button class="btn-reset" style="padding:0;border:0;background:none;" onclick="openReview('${id}')" aria-label="Revoir ${esc(item.topic.title)}"><img src="${esc(src)}" alt="Graphique : ${esc(d.visual ? d.visual.title : item.topic.title)}" loading="lazy"></button>` : ''}
+            <div class="ready-title" lang="en">${esc(item.topic.title)}</div>
+            <div class="ready-tweet" lang="en">${esc(copy.tweets[0] || '')}</div>
+            <div class="ready-meta">
+              <span class="pill fmt">${esc(formatLabel(d.format_type))}</span>
+              ${copy.tweets.length > 1 ? `<span>${copy.tweets.length} posts</span>` : `<span class="tabular">${(copy.tweets[0] || '').length}/280</span>`}
+              ${cr ? `<span class="tabular">★ ${cr.overall_score}/10</span>` : ''}
+              ${fc ? `<span>${fc.status === 'VERIFIED' ? '✓ Chiffres vérifiés' : '⚠ À vérifier'}</span>` : ''}
+              ${copy.isDirty ? '<span>● modifié</span>' : ''}
+            </div>
+            <div class="ready-actions">
+              <button class="btn" onclick="openReview('${id}')">Revoir</button>
+              <button class="btn btn-x" onclick="shareToX('${id}')">${xIcon()} Publier sur X</button>
+            </div>
+          </article>`;
+      }).join('');
+
+      const genHtml = generating.map(item => `
+        <article class="ready-card" aria-busy="true">
+          <div class="skeleton" style="aspect-ratio:16/9;"></div>
+          <div class="ready-title">${esc(item.topic.title)}</div>
+          <div class="ready-meta"><span class="spinner"></span> Rédaction + graphique en cours…</div>
+        </article>`).join('');
+
+      const ideasHtml = queued.slice(0, 8).map(item => `
+        <label class="idea-row">
+          <input type="checkbox" ${todaySelected.has(item.idea_id) ? 'checked' : ''} onchange="toggleTodaySelect('${esc(item.idea_id)}', this)" aria-label="Sélectionner ${esc(item.topic.title)}">
+          <div class="idea-row-main">
+            <div class="idea-row-title">${esc(item.topic.title)}</div>
+            <div class="idea-row-sub">${esc(formatLabel(item.topic.recommended_format))} · <span class="tabular">${item.quality_score}/10</span>${item.error_message ? ' · <span style="color:var(--red);">échec : ' + esc(String(item.error_message).slice(0, 80)) + '</span>' : ''}</div>
+          </div>
+        </label>`).join('');
+
+      const busy = !!ghActiveRun || !!(data.runtime && data.runtime.hunt_running);
+      return `
+        <div class="today">
+          ${ready.length || generating.length ? `<h2 class="today-h">Prêt à publier · ${ready.length}</h2>${genHtml}${readyHtml}` : `
+            <div class="empty-state">
+              <h3>Rien à publier pour l’instant</h3>
+              <p>Lancez une recherche : l’app trouve les meilleurs sujets et rédige les 2 meilleurs avec leur graphique (~3 min). Chaque matin, c’est fait automatiquement.</p>
+            </div>`}
+          <h2 class="today-h">Idées en attente · ${queued.length}</h2>
+          ${ideasHtml || '<p style="color:var(--muted); font-size:14px; margin:0 2px;">Aucune idée en attente.</p>'}
+          <div class="today-cta">
+            ${queued.length ? `<button id="genSelectedBtn" class="btn btn-primary" ${todaySelected.size ? '' : 'disabled'} onclick="generateSelected()">${todaySelected.size ? `Rédiger la sélection (${todaySelected.size})` : 'Cochez des idées à rédiger'}</button>` : ''}
+            <button class="btn ${queued.length ? '' : 'btn-primary'}" ${busy ? 'disabled' : ''} onclick="startHunt(false, true)">Trouver et rédiger de nouveaux posts (~3 min)</button>
+            ${queued.length > 8 ? `<button class="btn btn-ghost" onclick="setView('inbox')">Voir toutes les idées (${queued.length})</button>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function syncMobileAccount(data) {
+      const brand = ((data && data.runtime) || {}).brand || {};
+      const sq = document.getElementById('mobBrandSquare');
+      const h = document.getElementById('mobAcctHandle');
+      if (brand.name && sq) {
+        sq.textContent = brand.name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+        if (brand.accent_color) sq.style.background = brand.accent_color;
+      }
+      if (brand.handle && h) h.textContent = brand.handle;
+      if (brand.accent_color) document.documentElement.style.setProperty('--acct-accent', brand.accent_color);
+    }
+
+    // On phones the rail (and the account menu inside it) is hidden: move the menu to <body>.
+    if (window.matchMedia('(max-width: 860px)').matches) {
+      const m = document.getElementById('accountMenu');
+      if (m) document.body.appendChild(m);
+    }
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
 
     /* =========================================================================
        Boot

@@ -37,7 +37,8 @@ FORMAT DECISION MATRIX (choose strictly ONE):
 - "substack_article": Multi-layered structural shift, historical parallel, or deep research essay suited for newsletter subscribers + paid paywall tier.
 
 FRENCH EDITORIAL BRIEF STYLE (MANDATORY for all descriptive fields):
-- Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` in punchy, idiomatic FRENCH newsroom style.
+- Write `angle`, `why_it_works`, `judge_rationale` and `format_rationale` in punchy, idiomatic FRENCH newsroom style (they are only shown to the creator in the Studio).
+- Write `title`, `visual_idea` and `key_facts` in ENGLISH: they are printed on the published chart and fed to the English writer.
 - `title` (<= 85 chars): MUST contain a concrete tension, contrast, or number.
 - `angle`: state the counter-intuitive thesis in 1–2 sharp sentences.
 - `why_it_works`: name the exact reader reflex (DM-share, disagreement trigger, or "I didn't know that" shock).
@@ -197,7 +198,7 @@ Brand editorial pillars:
 {pillars_text}
 
 IMPORTANT:
-1. Write `title`, `angle`, `why_it_works`, `judge_rationale`, `format_rationale`, `visual_idea`, and `key_facts` strictly in punchy newsroom FRENCH!
+1. Write `angle`, `why_it_works`, `judge_rationale` and `format_rationale` in punchy newsroom FRENCH. Write `title`, `visual_idea` and `key_facts` in ENGLISH (they appear on the published chart).
 2. Choose `recommended_format` strictly using the Format Decision Matrix (`single_post` vs `thread` vs `x_article` vs `substack_article`).
 
 Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas from this batch, honestly scored 1-10:
@@ -209,15 +210,15 @@ Return strictly valid JSON with up to {remaining + 1} strongest candidate ideas 
       "viral_potential_score": 10,
       "chart_potential_score": 10,
       "judge_rationale": "1 phrase concise en français expliquant pourquoi ce sujet mérite sa note aujourd'hui",
-      "title": "Titre éditorial percutant en français (<= 85 car. avec tension ou chiffre)",
+      "title": "Punchy English headline (<= 85 chars, with a tension or a number)",
       "angle": "Thèse contre-intuitive en 1-2 phrases en français",
       "why_it_works": "Réflexe lecteur exact (partage DM, désaccord ou choc de donnée)",
       "recommended_format": "single_post | thread | x_article | substack_article",
       "format_rationale": "1 courte phrase en français justifiant le choix entre Post X simple, Thread X, Article X ou Article Substack",
       "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | comparison_card",
-      "visual_idea": "Concept précis de graphique simple et humain en français basé sur des chiffres réels",
+      "visual_idea": "Precise, simple, human chart concept in English based on real numbers",
       "tickers": ["SPY", "ASML"],
-      "key_facts": ["Fait ou chiffre vérifié issu de la source (en français)", "..."],
+      "key_facts": ["Verified fact or number from the source (in English)", "..."],
       "source_post_ids": ["exact_id_from_batch"]
     }}
   ]
