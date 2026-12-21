@@ -30,7 +30,13 @@ def _format_blueprint(effective_format: ContentFormat) -> str:
 - Output EXACTLY 1 ultra-simple, plain-spoken tweet in `tweets` (TARGET <= 230 chars, HARD MAX 270 chars).
 - Keep it genuinely SIMPLE: write like a sharp friend pointing at a chart across the desk.
 - Structure (2–3 short sentences MAX):
-  1. First 8 words: the concrete fact, divergence, or number (name the company/country/tech clearly).
+  1. HOOK (first line <= 12 words). Use ONE proven finance formula:
+       A) Number + famous name + surprise: "Apple now spends more on buybacks than Nike is worth."
+       B) Then vs now: "In 2000, a house cost 4x income. Today it's 7x."
+       C) Everyday translation: "The US now pays $3 billion a day in interest. That's $9 per American."
+       D) Contrarian truth: "The stock market's best days happen during recessions."
+       E) "Nobody is talking about" + a verifiable fact (rarely).
+       The hook must be literally true when read alone; if it needs a qualifier to be true, put the qualifier in the hook.
   2. One plain sentence explaining why it matters or what most people miss.
   3. Stop cleanly. Do NOT lecture, do NOT add "Thoughts?"/"Agree?", do NOT summarize every bar on the chart.
 - ZERO em-dashes (—), ZERO emojis, ZERO hashtags, ZERO jargon."""
@@ -63,7 +69,14 @@ def _format_blueprint(effective_format: ContentFormat) -> str:
     return """FORMAT BLUEPRINT — NARRATIVE X THREAD ("thread"):
 - Output 4 to 6 crisp tweets in `tweets` (EVERY tweet STRICTLY <= 270 chars, ZERO em-dashes).
 - Keep each tweet clean, simple, and scannable (1–3 short lines; no walls of text, no broetry).
-- Tweet 1: concrete claim in the first 8 words, exact topic/ticker/entity in the first 10 words. NO "Thread", NO "Here's why", NO "Let's dive in".
+- Tweet 1: HOOK (first line <= 12 words). Use ONE proven finance formula:
+    A) Number + famous name + surprise: "Apple now spends more on buybacks than Nike is worth."
+    B) Then vs now: "In 2000, a house cost 4x income. Today it's 7x."
+    C) Everyday translation: "The US now pays $3 billion a day in interest. That's $9 per American."
+    D) Contrarian truth: "The stock market's best days happen during recessions."
+    E) "Nobody is talking about" + a verifiable fact (rarely).
+    The hook must be literally true when read alone; if it needs a qualifier to be true, put the qualifier in the hook.
+  NO "Thread", NO "🧵", NO "Here's why", NO "Let's dive in", NO CTA in tweet 1.
 - Tweets 2–3: unpack the mechanism using verified numbers in plain English.
 - Tweet 4: steelman the sharpest objection from community comments (if provided) or the genuine counter-case.
 - Final Tweet: concrete takeaway + ONE specific, thoughtful question a practitioner would answer (never "Thoughts?")."""
@@ -258,6 +271,8 @@ def generate_draft(
             "- Steelman them in your own voice ('The fair pushback is...') — NEVER write 'Reddit commenters say'.\n"
         )
 
+    perf_block = str((account_context or {}).get("performance_notes") or "")
+    newsletter_url = str((account_context or {}).get("newsletter_url") or "")
     system_prompt = prompts.get("writer_system", "You are a sharp independent analyst writer.")
     if skill_guidelines:
         system_prompt = f"{system_prompt}\n\n{skill_guidelines}"
@@ -272,6 +287,11 @@ Topic brief (output final publishable copy strictly in {lang_label}):
 Primary source excerpts (grounding ONLY—write 100% original prose):
 {json.dumps(referenced_context, ensure_ascii=False, separators=(",", ":"))}
 {comments_block}{market_block}{revision_block}
+{perf_block}
+
+Rules for every format: no hashtags; no engagement bait ("Like if", "RT if", "Bookmark this", "Follow for more", "This is huge"); at most one exclamation mark; vary sentence length.
+CTA placement: {stage_cfg.get("cta_style", "No CTA in tweet 1.")}
+Newsletter link for `link_reply` (only if not empty): {newsletter_url or "none yet"}
 
 {_format_blueprint(effective_format)}
 
@@ -291,8 +311,8 @@ Return strictly valid JSON:
   "cta": "Short summary of CTA",
   "hashtags": [],
   "editorial_notes": "1-sentence note on angle and verified numbers",
-  "link_reply": "First reply under the post (<= 250 chars): one extra plain-language fact + 'Source:' + the best source URL from the brief",
-  "hook_variants": ["3 alternative versions of tweet 1, each a different hook style: a shocking number, a relatable everyday comparison, a curiosity question. Same facts, same length limit."]
+  "link_reply": "First reply under the post (<= 250 chars): one bonus fact NOT in the post + 'Source: <best source URL from the brief>' + (only if a newsletter link is given) 'Free weekly breakdown: <newsletter link>'",
+  "hook_variants": ["3 alternative versions of tweet 1 using hook formulas A, B and C above (one each). Same facts, same length limit."]
 }}
 """
 
@@ -328,7 +348,7 @@ Return strictly valid JSON:
             payload.get("substack_article_markdown") if include_substack else None
         ),
         cta=str(payload.get("cta", "")),
-        hashtags=[str(tag) for tag in payload.get("hashtags", [])][:3],
+        hashtags=[],  # hashtags read as spam on finance X and cost reach
         tickers=topic.tickers,
         source_urls=topic.source_urls,
         source_names=topic.source_names,

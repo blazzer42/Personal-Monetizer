@@ -32,8 +32,9 @@ def load_history(history_path: str | Path = HISTORY_FILE) -> Set[str]:
             data = json.load(handle)
             return set(data.get("processed_ids", []))
     except Exception as exc:
-        logger.warning("Could not load history from %s: %s", path, exc)
-        return set()
+        # An empty set here would make the next save erase the whole dedupe history.
+        logger.error("Could not load history from %s: %s", path, exc)
+        raise RuntimeError(f"Corrupt history file {path}: {exc}") from exc
 
 
 def save_history(
@@ -59,8 +60,7 @@ def save_history(
     if metadata:
         payload["metadata"] = metadata
 
-    try:
-        with path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, ensure_ascii=False)
-    except Exception as exc:
-        logger.error("Could not save history to %s: %s", path, exc)
+    # Atomic write: a killed run must never leave a half-written history file.
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)

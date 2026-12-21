@@ -36,6 +36,12 @@ AI_TELL_PATTERNS: List[tuple[str, str]] = [
     (r"(?m)^\s*(agree|thoughts)\?\s*$", "Generic engagement-bait closer ('Agree?' / 'Thoughts?')"),
     (r"thread\s*🧵|🧵\s*👇", "Spammy thread emoji bait (penalized on X)"),
     (r"🚀", "Rocket emoji spam (penalized on X)"),
+    (r"\b(like|rt|retweet|repost) if\b", "Engagement bait ('Like if' / 'RT if'): X predicts 'not interested'"),
+    (r"\bbookmark this\b|\bfollow for more\b|\bsave this\b", "Engagement bait CTA"),
+    (r"\bthis is huge\b|\bhere'?s what\b", "Hype filler ('This is huge' / 'Here's what')"),
+    (r"👇", "Pointing-down emoji bait"),
+    (r"!.*!", "More than one exclamation mark"),
+    (r"(?i)\b(you should (buy|sell)|buy now|sell now|price target|guaranteed returns?)\b", "Financial-advice wording (compliance risk)"),
 ]
 
 
@@ -57,6 +63,10 @@ def detect_ai_tells(
         if re.search(pattern, combined, flags=re.IGNORECASE):
             hits.append(label)
 
+    if tweets and re.search(r"\bfollow\b|\bsubscribe\b|substack\.com|https?://", tweets[0], flags=re.IGNORECASE):
+        hits.append("CTA or link in tweet 1 (kills the hook and the reach; move it to the last tweet or the first reply)")
+    if tweets and any(re.search(r"(?<!\w)#\w", t) for t in tweets):
+        hits.append("Hashtags in the post (read as spam on finance X)")
     for idx, tweet in enumerate(tweets, start=1):
         if "—" in tweet:
             hits.append(f"Tweet {idx} uses em-dash (—); prefer period or clean line break")

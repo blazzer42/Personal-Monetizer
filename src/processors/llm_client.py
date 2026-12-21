@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import random
 import re
 import time
 from pathlib import Path
@@ -14,6 +16,37 @@ from google.genai import types
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+class BudgetExceeded(RuntimeError):
+    """Raised when one run made more Gemini calls than GEMINI_MAX_CALLS allows."""
+
+
+# Per-process usage counters (one workflow run = one process), shared by every client.
+USAGE: Dict[str, int] = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
+
+
+def _max_calls() -> int:
+    try:
+        return max(1, int(os.getenv("GEMINI_MAX_CALLS", "60")))
+    except ValueError:
+        return 60
+
+
+def _error_code(exc: Exception) -> Optional[int]:
+    """HTTP status of a google-genai error (``APIError.code``), else parsed from the message."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        return code
+    match = re.match(r"\s*(\d{3})\b", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def usage_summary() -> str:
+    return (
+        f"Gemini: {USAGE['calls']} call(s), {USAGE['input_tokens']:,} input tokens, "
+        f"{USAGE['output_tokens']:,} output tokens"
+    )
+
 
 _EXCLUDED_MODEL_TOKENS = (
     "embedding",
@@ -169,53 +202,56 @@ class GeminiClient:
         return chosen
 
     def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
-        """Invoke Gemini with retry and automatic fallback on 404/429/500/503 errors."""
+        """Call Gemini with bounded retries.
+
+        - 429 / 5xx / timeouts: retry once with backoff, then fall back to the next model.
+        - 404 (model gone): fall back immediately.
+        - any other 4xx: raise at once (retrying a bad request only burns quota).
+        At most 3 models are tried, and the whole run is capped by GEMINI_MAX_CALLS.
+        """
         fallback_pool = (
             self._auto_candidates
             if self._auto_candidates is not None
             else list(self.FALLBACK_MODELS)
         )
-        candidates = list(dict.fromkeys([self.model] + fallback_pool))[:8]
+        candidates = list(dict.fromkeys([self.model] + fallback_pool))[:3]
         last_exc: Optional[Exception] = None
 
         for idx, candidate_model in enumerate(candidates):
             for attempt in range(2):
+                if USAGE["calls"] >= _max_calls():
+                    raise BudgetExceeded(
+                        f"Gemini call budget reached ({_max_calls()} calls in this run). "
+                        "Raise GEMINI_MAX_CALLS if this is expected."
+                    )
+                USAGE["calls"] += 1
                 try:
                     response = self.client.models.generate_content(
                         model=candidate_model,
                         contents=contents,
                         config=config,
                     )
+                    meta = getattr(response, "usage_metadata", None)
+                    if meta is not None:
+                        USAGE["input_tokens"] += int(getattr(meta, "prompt_token_count", 0) or 0)
+                        USAGE["output_tokens"] += int(getattr(meta, "candidates_token_count", 0) or 0)
                     if candidate_model != self.model:
                         logger.info("Switched active Gemini model to '%s'.", candidate_model)
                         self.model = candidate_model
                     return response
                 except Exception as exc:
-                    err_str = str(exc)
-                    is_not_found = "404" in err_str or "NOT_FOUND" in err_str
-                    is_transient = any(
-                        tok in err_str
-                        for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL")
-                    )
-
-                    if is_transient and attempt == 0:
-                        logger.warning(
-                            "Gemini model '%s' returned transient error (%s); retrying in 2s...",
-                            candidate_model,
-                            err_str[:120],
-                        )
-                        time.sleep(2.0)
-                        last_exc = exc
+                    code = _error_code(exc)
+                    msg = str(exc)[:160]
+                    timed_out = code is None and any(t in msg.lower() for t in ("timeout", "timed out", "deadline"))
+                    transient = code == 429 or (code is not None and code >= 500) or timed_out
+                    last_exc = exc
+                    if transient and attempt == 0:
+                        delay = (6.0 if code == 429 else 2.0) + random.uniform(0, 1.5)
+                        logger.warning("Gemini '%s' transient error (%s); retrying in %.1fs.", candidate_model, msg, delay)
+                        time.sleep(delay)
                         continue
-
-                    if (is_not_found or is_transient) and idx < len(candidates) - 1:
-                        logger.warning(
-                            "Gemini model '%s' unavailable (%s); falling back to '%s'.",
-                            candidate_model,
-                            err_str[:120],
-                            candidates[idx + 1],
-                        )
-                        last_exc = exc
+                    if (transient or code == 404) and idx < len(candidates) - 1:
+                        logger.warning("Gemini '%s' unavailable (%s); falling back to '%s'.", candidate_model, msg, candidates[idx + 1])
                         break
                     raise
         raise last_exc or RuntimeError("All candidate Gemini models failed.")

@@ -33,17 +33,17 @@ class BrandConfig(BaseModel):
 class VisualDefaults(BaseModel):
     """Default styling and dimensions for rendered visual assets."""
 
-    theme: str = "stone_paper"
+    theme: str = "datawrapper_clean"
     width: int = 1200
     height: int = 675
     device_scale_factor: int = 2
-    accent_primary: str = "#0F5C5C"
-    accent_secondary: str = "#C84B31"
-    accent_negative: str = "#C84B31"
-    background: str = "#F6F3EC"
-    surface: str = "#ECE7DC"
-    text_primary: str = "#14171A"
-    text_muted: str = "#5C6268"
+    accent_primary: str = "#1D4ED8"
+    accent_secondary: str = "#DC2626"
+    accent_negative: str = "#DC2626"
+    background: str = "#FFFFFF"
+    surface: str = "#F8FAFC"
+    text_primary: str = "#18181B"
+    text_muted: str = "#52525B"
 
 
 class Settings(BaseModel):

@@ -31,7 +31,7 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 36px 48px 26px 48px;
+      padding: 40px 44px 24px 44px;
     }
 
     .sheet-content {
@@ -46,15 +46,38 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 10px;
-      font-size: 12px;
+      gap: 16px;
+      padding-top: 14px;
+      margin-top: 10px;
+      border-top: 2px solid {{ theme.rule_color }};
+      font-size: 17px;
       color: {{ theme.muted }};
       letter-spacing: 0.005em;
     }
 
+    .footer-source {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
     .brand-credit {
-      color: {{ theme.muted }};
-      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      color: {{ theme.ink }};
+      font-weight: 700;
+      font-size: 19px;
+    }
+
+    .series-tag {
+      color: {{ theme.accent }};
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
     }
   </style>
   {% if echarts_inline %}
@@ -67,8 +90,8 @@
       {{ body_html | safe }}
     </div>
     <div class="sheet-footer">
-      <div>Source: {{ source_attribution }}</div>
-      <div class="brand-credit">{{ brand_handle }}</div>
+      <div class="footer-source">Source: {{ source_attribution }}</div>
+      <div class="brand-credit">{% if series_tag %}<span class="series-tag">{{ series_tag }}</span>{% endif %}<span>{{ brand_handle }}</span></div>
     </div>
   </div>
 </body>

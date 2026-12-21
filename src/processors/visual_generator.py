@@ -113,39 +113,7 @@ _LEGACY_THEME_MAP: Dict[str, str] = {
     "ft_paper": "ink_paper",
 }
 
-_ANALYST_KEYWORDS = (
-    "earnings",
-    "capex",
-    "nvidia",
-    "semiconductor",
-    "chip",
-    "gpu",
-    "cyber",
-    "cve",
-    "breach",
-    "ransomware",
-    "security",
-    "yield",
-    "spread",
-    "rate",
-    "fed",
-    "ecb",
-    "bce",
-)
 
-_INK_PAPER_KEYWORDS = (
-    "history",
-    "decade",
-    "long-term",
-    "book",
-    "wealth",
-    "europe",
-    "energy",
-    "inflation",
-    "housing",
-    "demographics",
-    "gdp",
-)
 
 
 def _truncate_clean(text: str, max_chars: int) -> str:
@@ -182,13 +150,8 @@ def resolve_editorial_theme(
     if mapped and str(requested_style).strip().lower() != "auto":
         base = dict(EDITORIAL_THEMES[mapped])
     else:
-        title_blob = f" {topic.title} {topic.angle} ".lower() if topic else ""
-        if any(kw in title_blob for kw in _ANALYST_KEYWORDS):
-            base = dict(EDITORIAL_THEMES["analyst_note"])
-        elif any(kw in title_blob for kw in _INK_PAPER_KEYWORDS):
-            base = dict(EDITORIAL_THEMES["ink_paper"])
-        else:
-            base = dict(EDITORIAL_THEMES["datawrapper_clean"])
+        # One recognisable house look on every chart (consistency builds recognition in the feed).
+        base = dict(EDITORIAL_THEMES["datawrapper_clean"])
 
     if accent_override:
         base["accent"] = accent_override
@@ -198,7 +161,11 @@ def resolve_editorial_theme(
 
 
 def dimensions_for_spec(spec: Optional[ChartDataSpec]) -> Tuple[int, int]:
-    """Return optimal ``(width, height)`` dimensions (16:9 default, 4:5 for long rankings)."""
+    """Return ``(width, height)``: 16:9 by default, 4:5 portrait for single posts and long rankings.
+
+    Portrait charts take more height in the X feed (more dwell time) and leave room
+    for bigger type, which matters because most people see the chart ~360px wide.
+    """
     if spec is None:
         defaults = load_visual_defaults()
         return defaults.width, defaults.height
@@ -207,6 +174,14 @@ def dimensions_for_spec(spec: Optional[ChartDataSpec]) -> Tuple[int, int]:
     ):
         return 1080, 1350
     return 1200, 675
+
+
+# Type scale tuned for phone reading: a 1200px chart is shown ~360px wide in the X feed,
+# so 20px on the canvas is ~6px on screen. Nothing important goes below 18px.
+_TYPE = {
+    "wide": {"headline": 46, "subtitle": 23, "axis": 20, "value_axis": 18, "data": 24, "big": 76, "big_label": 19, "note": 19, "legend": 20},
+    "tall": {"headline": 56, "subtitle": 26, "axis": 24, "value_axis": 20, "data": 28, "big": 104, "big_label": 22, "note": 22, "legend": 22},
+}
 
 
 def wrap_visual_html(
@@ -219,9 +194,10 @@ def wrap_visual_html(
     accent_override: Optional[str] = None,
     brand_handle_override: Optional[str] = None,
     include_echarts: bool = True,
+    series_tag: str = "",
     **_legacy_kwargs: Any,
 ) -> str:
-    """Wrap a human-style chart fragment in the borderless, zero-top-bar ``visual_wrapper.html``."""
+    """Wrap a chart fragment in ``visual_wrapper.html`` (source + series tag + handle footer)."""
     brand = load_brand_config()
     visual_cfg = load_visual_defaults()
     theme = resolve_editorial_theme(theme_name, accent_override=accent_override)
@@ -229,12 +205,14 @@ def wrap_visual_html(
     env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)), autoescape=False)
     template = env.get_template("visual_wrapper.html")
     return template.render(
-        title=title,
+        title=html.escape(title),
         width=width or visual_cfg.width,
         height=height or visual_cfg.height,
         theme=theme,
-        source_attribution=source_attribution,
-        brand_handle=brand_handle_override or brand.handle,
+        # Source names come from scraped feeds: escape them (autoescape is off for the body).
+        source_attribution=html.escape(_truncate_clean(source_attribution, 90)),
+        brand_handle=html.escape(brand_handle_override or brand.handle),
+        series_tag=html.escape(series_tag),
         echarts_inline=_load_echarts_bundle() if include_echarts else "",
         body_html=body_html,
     )
@@ -245,13 +223,16 @@ def render_chart_spec_fragment(
     key_facts: Optional[List[str]] = None,
     accent_override: Optional[str] = None,
 ) -> str:
-    """Render a clean, human-authentic HTML + Apache ECharts SVG figure (zero top bar, zero KPI boxes)."""
+    """Render the chart body: big headline, optional giant number, chart filling the canvas."""
     theme = resolve_editorial_theme(spec.theme, accent_override=accent_override)
     _, canvas_height = dimensions_for_spec(spec)
     is_tall = canvas_height >= 1200
+    t = _TYPE["tall" if is_tall else "wide"]
 
-    safe_headline = html.escape(_truncate_clean(spec.headline, 86))
-    safe_subtitle = html.escape(_truncate_clean(spec.subtitle, 138))
+    safe_headline = html.escape(_truncate_clean(spec.headline, 70 if not is_tall else 80))
+    safe_subtitle = html.escape(_truncate_clean(spec.subtitle, 110))
+    big_number = html.escape(_truncate_clean(spec.big_number, 9)) if spec.big_number else ""
+    big_label = html.escape(_truncate_clean(spec.big_number_label, 42)) if spec.big_number_label else ""
 
     has_chart_data = (
         spec.chart_type != "editorial_cards"
@@ -262,84 +243,101 @@ def render_chart_spec_fragment(
     )
 
     if not has_chart_data:
-        facts = [html.escape(_truncate_clean(f, 175)) for f in (key_facts or [spec.subtitle])[:3]]
+        facts = [html.escape(_truncate_clean(f, 150)) for f in (key_facts or [spec.subtitle])[:3]]
         rows = []
         for idx, fact in enumerate(facts):
             num_color = theme["accent"] if idx == 0 else theme["muted"]
             rows.append(
                 f"""
-                <div style="display:flex; gap:18px; align-items:flex-start; padding:18px 0;
-                            border-bottom:1px solid {theme['rule_color']};">
-                  <span style="font-family:{theme['mono_font']}; font-size:14px; font-weight:700;
-                               color:{num_color}; min-width:26px; padding-top:3px;">0{idx + 1}</span>
-                  <div style="font-size:19px; line-height:1.45; color:{theme['ink']}; font-weight:450;">
+                <div style="display:flex; gap:24px; align-items:flex-start; padding:22px 0;
+                            border-bottom:2px solid {theme['rule_color']};">
+                  <span style="font-size:{t['data'] + 8}px; font-weight:800; color:{num_color};
+                               min-width:44px; line-height:1.1;">{idx + 1}</span>
+                  <div style="font-size:{t['subtitle'] + 6}px; line-height:1.35; color:{theme['ink']}; font-weight:550;">
                     {fact}
                   </div>
                 </div>
                 """
             )
         main_panel = (
-            f'<div style="flex:1; display:flex; flex-direction:column; justify-content:center; '
-            f'border-top:1px solid {theme["rule_color"]}; margin-top:14px;">{"".join(rows)}</div>'
+            '<div style="flex:1; display:flex; flex-direction:column; justify-content:center; '
+            f'margin-top:12px;">{"".join(rows)}</div>'
         )
     else:
         option = _build_echarts_option(spec, theme, is_tall=is_tall)
         note_html = ""
         if spec.takeaway_note:
             note_html = (
-                f'<div style="margin-top:4px; font-size:13px; color:{theme["muted"]};">'
-                f'{html.escape(_truncate_clean(spec.takeaway_note, 135))}</div>'
+                f'<div id="chartNote" style="margin-top:6px; font-size:{t["note"]}px; line-height:1.3; color:{theme["ink"]}; '
+                f'font-weight:500;"><span style="color:{theme["accent"]}; font-weight:800;">→</span> '
+                f'{html.escape(_truncate_clean(spec.takeaway_note, 110))}</div>'
             )
-
-        chart_height = (1070 if is_tall else 470) - (24 if spec.takeaway_note else 0)
-
         main_panel = f"""
-        <div style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; margin-top:10px;">
-          <div id="editorialChart" style="width:100%; height:{chart_height}px; overflow:hidden;"></div>
+        <div style="flex:1; min-height:0; display:flex; flex-direction:column; margin-top:14px;">
+          <div id="editorialChart" style="flex:1; min-height:0; width:100%; overflow:hidden;"></div>
           {note_html}
         </div>
         <script>
-          (function() {{
-            const chart = echarts.init(document.getElementById('editorialChart'), null, {{ renderer: 'svg' }});
+          // Run after the footer exists, otherwise the plot is sized ~50px too tall and gets clipped.
+          document.addEventListener('DOMContentLoaded', function() {{
+            const el = document.getElementById('editorialChart');
+            // Size the plot to exactly the space left above the note/footer, so it fills the canvas.
+            const content = el.closest('.sheet-content') || document.body;
+            const note = document.getElementById('chartNote');
+            const avail = content.getBoundingClientRect().bottom - el.getBoundingClientRect().top
+              - (note ? note.getBoundingClientRect().height + 8 : 0);
+            el.style.height = Math.max(200, Math.floor(avail)) + 'px';
+            el.style.flex = 'none';
+            const chart = echarts.init(el, null, {{ renderer: 'svg', width: el.clientWidth, height: el.clientHeight }});
             const option = {json.dumps(option)};
             const prefix = {json.dumps(spec.unit_prefix)};
             const suffix = {json.dumps(spec.unit_suffix)};
-            const fmtVal = (val) => prefix + val + suffix;
-
+            const nf = (v) => {{
+              const n = Number(v);
+              if (!isFinite(n)) return String(v);
+              const a = Math.abs(n);
+              const digits = a >= 100 ? 0 : (a >= 10 ? 1 : 2);
+              return n.toLocaleString('en-US', {{ maximumFractionDigits: digits }});
+            }};
+            const fmtVal = (val) => prefix + nf(val) + suffix;
             if (option.series) {{
               option.series.forEach(s => {{
                 if (s.label && s.label.show) {{
-                  s.label.formatter = (p) => {{
-                    if (s.type === 'pie') return p.name + ' (' + fmtVal(p.value) + ')';
-                    return fmtVal(p.value);
-                  }};
+                  s.label.formatter = (p) => s.type === 'pie' ? p.name + '\\n' + fmtVal(p.value) : fmtVal(p.value);
+                }}
+                if (s.endLabel && s.endLabel.show) {{
+                  s.endLabel.formatter = (p) => fmtVal(p.value);
                 }}
               }});
             }}
-            if (option.yAxis && option.yAxis.type === 'value') {{
-              option.yAxis.axisLabel.formatter = (v) => fmtVal(v);
-            }}
-            if (option.xAxis && option.xAxis.type === 'value') {{
-              option.xAxis.axisLabel.formatter = (v) => fmtVal(v);
-            }}
+            ['xAxis', 'yAxis'].forEach(k => {{
+              if (option[k] && option[k].type === 'value') option[k].axisLabel.formatter = (v) => fmtVal(v);
+            }});
             chart.setOption(option);
-          }})();
+          }});
         </script>
         """
 
-    headline_size = "36px" if is_tall else "29px"
-    subtitle_size = "17px" if is_tall else "15px"
+    big_html = ""
+    if big_number:
+        big_html = f"""
+        <div style="flex-shrink:0; text-align:right; max-width:{'38%' if not is_tall else '42%'};">
+          <div style="font-size:{t['big']}px; line-height:0.95; font-weight:800; letter-spacing:-0.03em;
+                      color:{theme['accent']};">{big_number}</div>
+          {f'<div style="margin-top:6px; font-size:{t["big_label"]}px; line-height:1.2; color:{theme["muted"]}; font-weight:600;">{big_label}</div>' if big_label else ''}
+        </div>"""
 
+    header_dir = "column" if (is_tall and big_number) else "row"
     return f"""
-    <div style="display:flex; flex-direction:column; height:100%; justify-content:space-between;">
-      <div>
-        <h1 style="font-family:{theme['headline_font']}; font-size:{headline_size}; line-height:1.18; font-weight:700;
-                   letter-spacing:-0.02em; color:{theme['ink']}; margin-bottom:6px;">
-          {safe_headline}
-        </h1>
-        <p style="font-size:{subtitle_size}; line-height:1.38; color:{theme['muted']};">
-          {safe_subtitle}
-        </p>
+    <div style="display:flex; flex-direction:column; flex:1; min-height:0;">
+      <div style="display:flex; flex-direction:{header_dir}; gap:{'14px' if header_dir == 'column' else '28px'};
+                  align-items:{'flex-start' if header_dir == 'column' else 'flex-end'}; justify-content:space-between;">
+        <div style="min-width:0;">
+          <h1 style="font-family:{theme['headline_font']}; font-size:{t['headline']}px; line-height:1.08; font-weight:800;
+                     letter-spacing:-0.025em; color:{theme['ink']}; margin-bottom:10px;">{safe_headline}</h1>
+          <p style="font-size:{t['subtitle']}px; line-height:1.3; color:{theme['muted']}; font-weight:500;">{safe_subtitle}</p>
+        </div>
+        {big_html.replace('text-align:right', 'text-align:left') if header_dir == 'column' else big_html}
       </div>
       {main_panel}
     </div>
@@ -351,12 +349,18 @@ def _build_echarts_option(
     theme: Dict[str, Any],
     is_tall: bool = False,
 ) -> Dict[str, Any]:
-    """Translate ``ChartDataSpec`` into a crisp, human-style Apache ECharts option object."""
+    """Translate ``ChartDataSpec`` into a bold, phone-readable ECharts option.
+
+    Rules: thick marks, direct value labels (no reading off the axis), one accent
+    colour for the focal value and grey for the rest, 3 faint gridlines at most,
+    and a plot that fills the canvas.
+    """
+    t = _TYPE["tall" if is_tall else "wide"]
     palette = theme["palette"]
     is_horiz = spec.chart_type == "horizontal_bar"
     is_line = spec.chart_type in {"line", "area"}
     is_donut = spec.chart_type == "doughnut"
-    framed = bool(theme.get("plot_frame", False))
+    muted_bar = "#A1A1AA"
 
     mark_line = None
     if spec.reference_value is not None and not is_donut:
@@ -366,50 +370,40 @@ def _build_echarts_option(
             "silent": True,
             "symbol": ["none", "none"],
             "z": 1,
-            "lineStyle": {"color": theme["ref_line"], "type": "dashed", "width": 1.4},
+            "lineStyle": {"color": theme["ref_line"], "type": "dashed", "width": 2.5},
             "label": {
-                "formatter": ref_text,
+                "formatter": _truncate_clean(ref_text, 28),
                 "color": theme["ref_line"],
                 "backgroundColor": theme["canvas_bg"],
-                "padding": [2, 6],
-                "fontWeight": 600,
-                "fontSize": 12,
-                "position": "start" if is_horiz else "end",
-                "distance": 8,
+                "padding": [3, 8],
+                "fontWeight": 700,
+                "fontSize": t["value_axis"],
+                "position": "insideEndTop" if not is_horiz else "end",
             },
             "data": [{axis_key: spec.reference_value}],
         }
 
-    # Optional subtle human analyst callout annotation on a key data point
     mark_point = None
-    if (
-        spec.callout_text
-        and not is_donut
-        and not is_horiz
-        and spec.datasets
-        and len(spec.labels) >= 2
-    ):
+    if spec.callout_text and not is_donut and not is_horiz and spec.datasets and len(spec.labels) >= 2:
         vals = spec.datasets[0].values
         idx = spec.callout_index if spec.callout_index is not None else vals.index(max(vals))
         idx = max(0, min(idx, len(vals) - 1))
         mark_point = {
             "symbol": "circle",
-            "symbolSize": 8,
-            "itemStyle": {"color": theme["secondary_bar"]},
+            "symbolSize": 14,
+            "itemStyle": {"color": theme["secondary_bar"], "borderColor": theme["canvas_bg"], "borderWidth": 3},
             "label": {
                 "show": True,
-                "formatter": _truncate_clean(spec.callout_text, 38),
+                "formatter": _truncate_clean(spec.callout_text, 30),
                 "position": "top",
-                "align": "right" if idx == len(vals) - 1 else "center",
-                "distance": 26,
-                "color": theme["secondary_bar"],
-                "backgroundColor": theme["canvas_bg"],
-                "borderColor": theme["rule_color"],
-                "borderWidth": 1,
-                "borderRadius": 4,
-                "padding": [4, 8],
-                "fontSize": 12,
-                "fontWeight": 600,
+                "align": "right" if idx >= len(vals) - 2 else ("left" if idx <= 1 else "center"),
+                "distance": 34,
+                "color": "#FFFFFF",
+                "backgroundColor": theme["secondary_bar"],
+                "borderRadius": 6,
+                "padding": [6, 12],
+                "fontSize": t["value_axis"],
+                "fontWeight": 700,
             },
             "data": [{"coord": [spec.labels[idx], vals[idx]]}],
         }
@@ -417,38 +411,34 @@ def _build_echarts_option(
     if is_donut:
         ds = spec.datasets[0]
         pie_data = [
-            {
-                "name": lbl,
-                "value": val,
-                "itemStyle": {"color": palette[i % len(palette)]},
-            }
+            {"name": lbl, "value": val, "itemStyle": {"color": palette[i % len(palette)]}}
             for i, (lbl, val) in enumerate(zip(spec.labels, ds.values))
         ]
         return {
             "animation": False,
-            "series": [
-                {
-                    "type": "pie",
-                    "radius": ["48%", "75%"],
-                    "center": ["50%", "52%"],
-                    "avoidLabelOverlap": True,
-                    "itemStyle": {"borderColor": theme["canvas_bg"], "borderWidth": 2.5},
-                    "label": {
-                        "show": True,
-                        "color": theme["ink"],
-                        "fontSize": 13.5,
-                        "fontWeight": 600,
-                        "lineHeight": 18,
-                    },
-                    "labelLine": {"length": 16, "length2": 14, "lineStyle": {"color": theme["muted"]}},
-                    "data": pie_data,
-                }
-            ],
+            "series": [{
+                "type": "pie",
+                "radius": ["44%", "80%"],
+                "center": ["50%", "52%"],
+                "avoidLabelOverlap": True,
+                "itemStyle": {"borderColor": theme["canvas_bg"], "borderWidth": 4},
+                "label": {"show": True, "color": theme["ink"], "fontSize": t["axis"], "fontWeight": 700, "lineHeight": t["axis"] + 6},
+                "labelLine": {"length": 18, "length2": 16, "lineStyle": {"color": theme["muted"], "width": 2}},
+                "data": pie_data,
+            }],
         }
 
+    if is_horiz and len(spec.datasets) == 1 and spec.callout_index is None:
+        # Rankings read top-down: largest first.
+        pairs = sorted(zip(spec.labels, spec.datasets[0].values), key=lambda p: p[1], reverse=True)
+        spec = spec.model_copy(deep=True)
+        spec.labels = [p[0] for p in pairs]
+        spec.datasets[0].values = [p[1] for p in pairs]
+
     series: List[Dict[str, Any]] = []
+    n_points = len(spec.labels)
     for ds_idx, ds in enumerate(spec.datasets[:3]):
-        color = palette[ds_idx % len(palette)]
+        color = palette[ds_idx % len(palette)] if len(spec.datasets) > 1 else theme["accent"]
         if is_line:
             s: Dict[str, Any] = {
                 "name": ds.label,
@@ -456,60 +446,51 @@ def _build_echarts_option(
                 "data": ds.values,
                 "smooth": False,
                 "symbol": "circle",
-                "symbolSize": 6,
-                "lineStyle": {"width": 2.8, "color": color},
-                "itemStyle": {"color": color, "borderColor": theme["canvas_bg"], "borderWidth": 1.5},
+                "symbolSize": 12 if n_points <= 12 else 0,
+                "showSymbol": n_points <= 12,
+                "lineStyle": {"width": 5, "color": color},
+                "itemStyle": {"color": color, "borderColor": theme["canvas_bg"], "borderWidth": 2.5},
+                # Label the last point big (the "where are we now" number), plus all points when few.
+                "endLabel": {"show": True, "color": color, "fontSize": t["data"], "fontWeight": 800, "distance": 10},
                 "label": {
-                    "show": len(ds.values) <= 8,
+                    "show": n_points <= 6,
                     "position": "top",
-                    "distance": 7,
+                    "distance": 12,
                     "color": theme["ink"],
-                    "backgroundColor": theme["canvas_bg"],
-                    "padding": [1, 3],
-                    "fontWeight": 600,
-                    "fontSize": 12.5,
+                    "fontWeight": 700,
+                    "fontSize": t["data"] - 4,
                 },
             }
-            if spec.chart_type == "area":
-                s["areaStyle"] = {"color": color, "opacity": 0.10}
+            if spec.chart_type == "area" or len(spec.datasets) == 1:
+                s["areaStyle"] = {"color": color, "opacity": 0.12}
             if ds_idx == 0 and mark_line:
                 s["markLine"] = mark_line
             if ds_idx == 0 and mark_point:
                 s["markPoint"] = mark_point
             series.append(s)
         else:
-            # Human-restrained single-series highlighting (muted baseline + ONE focal bar)
             bar_data: List[Any] = ds.values
             if len(spec.datasets) == 1 and len(ds.values) >= 2:
-                max_val = max(ds.values)
-                bar_data = []
-                for idx, val in enumerate(ds.values):
-                    if val == max_val:
-                        bar_color = theme["highlight_bar"]
-                    elif idx == len(ds.values) - 1 and len(ds.values) <= 4:
-                        bar_color = theme["secondary_bar"]
-                    else:
-                        bar_color = theme["muted_bar"]
-                    bar_data.append({"value": val, "itemStyle": {"color": bar_color}})
-
+                # One focal bar in the accent colour, the rest grey: the eye lands on the point.
+                focal = spec.callout_index if spec.callout_index is not None else ds.values.index(max(ds.values))
+                bar_data = [
+                    {"value": val, "itemStyle": {"color": theme["highlight_bar"] if idx == focal else muted_bar}}
+                    for idx, val in enumerate(ds.values)
+                ]
             s = {
                 "name": ds.label,
                 "type": "bar",
                 "data": bar_data,
-                "barMaxWidth": (42 if is_tall else 32) if is_horiz else 56,
-                "itemStyle": {
-                    "color": color,
-                    "borderRadius": theme.get("bar_radius", 0),
-                },
+                "barCategoryGap": "22%" if is_horiz else "26%",
+                "barMaxWidth": (180 if is_tall else 110) if is_horiz else 150,
+                "itemStyle": {"color": color, "borderRadius": [0, 6, 6, 0] if is_horiz else [6, 6, 0, 0]},
                 "label": {
                     "show": True,
                     "position": "right" if is_horiz else "top",
-                    "distance": 7,
+                    "distance": 10,
                     "color": theme["ink"],
-                    "backgroundColor": theme["canvas_bg"],
-                    "padding": [1, 4],
-                    "fontWeight": 600,
-                    "fontSize": 14 if is_tall else 13,
+                    "fontWeight": 800,
+                    "fontSize": t["data"],
                 },
             }
             if ds_idx == 0 and mark_line:
@@ -522,56 +503,75 @@ def _build_echarts_option(
         "type": "category",
         "data": spec.labels,
         "inverse": is_horiz,
-        "axisLine": {"lineStyle": {"color": theme["muted"], "width": 1.1}},
-        "axisTick": {"show": framed, "lineStyle": {"color": theme["muted"]}},
+        "axisLine": {"show": not is_horiz, "lineStyle": {"color": theme["ink"], "width": 2}},
+        "axisTick": {"show": False},
         "axisLabel": {
             "color": theme["ink"],
-            "fontSize": 14 if is_tall else 12.5,
-            "fontWeight": 500,
-            "margin": 11,
+            "fontSize": t["axis"],
+            "fontWeight": 600,
+            "margin": 14,
+            "interval": 0 if (is_horiz or n_points <= 8) else "auto",
+            "width": 260 if is_horiz else max(90, int(1000 / max(1, n_points))),
+            "overflow": "break",
+            "lineHeight": t["axis"] + 4,
         },
     }
     val_axis = {
         "type": "value",
-        "position": "left",
-        "axisLine": {"show": framed, "lineStyle": {"color": theme["rule_color"], "width": 1}},
+        "splitNumber": 3,
+        "axisLine": {"show": False},
         "axisTick": {"show": False},
-        "splitLine": {
-            "lineStyle": {
-                "color": theme["grid_color"],
-                "type": "dotted" if framed else "solid",
-                "width": 1,
-            }
-        },
-        "axisLabel": {"color": theme["muted"], "fontSize": 12, "fontWeight": 500},
+        "splitLine": {"lineStyle": {"color": theme["grid_color"], "width": 1.5}},
+        # Bars carry their own value labels: hide the redundant value axis there.
+        "axisLabel": {"show": is_line, "color": theme["muted"], "fontSize": t["value_axis"], "fontWeight": 500},
     }
+    if not is_line:
+        val_axis["splitLine"] = {"show": False}
 
+    multi = len(spec.datasets) > 1
     return {
         "animation": False,
         "legend": {
-            "show": len(spec.datasets) > 1,
-            "top": 2,
+            "show": multi,
+            "top": 0,
             "left": 0,
-            "icon": "rect",
-            "itemWidth": 12,
-            "itemHeight": 8,
-            "textStyle": {"color": theme["ink"], "fontSize": 12.5, "fontWeight": 500},
+            "icon": "roundRect",
+            "itemWidth": 22,
+            "itemHeight": 14,
+            "itemGap": 24,
+            "textStyle": {"color": theme["ink"], "fontSize": t["legend"], "fontWeight": 600},
         },
         "grid": {
-            "show": framed,
-            "borderColor": theme["rule_color"],
-            "borderWidth": 1 if framed else 0,
-            "backgroundColor": "#FFFFFF" if framed else "transparent",
-            "top": 52 if mark_point else (38 if (len(spec.datasets) > 1 or (is_horiz and mark_line)) else 22),
-            "left": 10 if not is_horiz else 14,
-            "right": 74 if is_horiz else (165 if mark_line else 20),
-            "bottom": 24,
+            "top": (60 if mark_point else 44) if (multi or mark_point) else (40 if not is_horiz else 6),
+            "left": 4,
+            "right": (110 if is_line else (120 if is_horiz else 8)) if not mark_line or is_horiz else 150,
+            "bottom": 4,
             "containLabel": True,
         },
         "xAxis": val_axis if is_horiz else cat_axis,
         "yAxis": cat_axis if is_horiz else val_axis,
         "series": series,
     }
+
+
+SERIES_BY_FORMAT = {
+    "single_post": "The Daily Chart",
+    "thread": "Money Explained",
+    "x_article": "Money Explained",
+    "substack_article": "The Sunday Lab",
+    "article": "The Sunday Lab",
+}
+
+
+def series_tag_for(format_type: str) -> str:
+    """Recurring series name printed on the chart (recognisable formats grow followers)."""
+    try:
+        from src.utils.config import load_strategy_config
+
+        custom = load_strategy_config().get("series", {})
+    except Exception:  # config is optional
+        custom = {}
+    return str(custom.get(format_type) or SERIES_BY_FORMAT.get(format_type, ""))
 
 
 def build_fallback_chart_spec(
@@ -612,8 +612,10 @@ def build_fallback_chart_spec(
             datasets=[ChartDataset(label="Share of S&P 500 (%)", values=[27.0, 35.0, 25.0])],
             unit_suffix="%",
             reference_value=27.0,
-            reference_label="2000 Dot-Com Peak (27%)",
+            reference_label="2000 peak: 27%",
             takeaway_note="Index concentration is higher than in 2000, but profit share is far stronger.",
+            big_number="35%",
+            big_number_label="of the S&P 500 is just 10 stocks",
         )
 
     return ChartDataSpec(
@@ -626,6 +628,8 @@ def build_fallback_chart_spec(
         datasets=[ChartDataset(label="Annual Yield (%)", values=[2.1, 5.2, 3.8])],
         unit_suffix="%",
         takeaway_note="Headline buybacks often mask stock-based compensation dilution.",
+        big_number="-1.4 pts",
+        big_number_label="lost to stock-based pay",
     )
 
 
@@ -654,6 +658,8 @@ def generate_visual_asset(
             market_snapshots=market_snapshots,
             visual_style=resolved_theme,
         )
+        if draft.format_type == "single_post":
+            spec.aspect_ratio = "4:5"
         width, height = dimensions_for_spec(spec)
         fragment = render_chart_spec_fragment(
             spec,
@@ -670,6 +676,7 @@ def generate_visual_asset(
             accent_override=accent_override,
             brand_handle_override=brand_handle_override,
             include_echarts=True,
+            series_tag=series_tag_for(draft.format_type),
         )
         return VisualAsset(
             title=spec.headline,
@@ -720,7 +727,11 @@ Live yfinance data:
 
 Rules:
 - ONLY plot verified numbers from the facts or yfinance data above.
-- Write an action-oriented, plain human title (<= 78 chars) and a clear 1-line subtitle stating exact metric & unit (<= 115 chars).
+- The chart is read on a PHONE in 3 seconds by non-experts: one message, zero thinking required.
+- Title (<= 60 chars): the takeaway as a plain sentence, not a topic ("10 stocks now own a third of the S&P 500", not "S&P 500 concentration").
+- Subtitle (<= 90 chars): exact metric, unit and period.
+- `big_number`: the single most striking number of the story (<= 8 chars, e.g. "35%", "$3.1T", "7x"), and `big_number_label` (<= 6 words) saying what it means. Leave both empty only if no number stands out.
+- Keep category labels SHORT (<= 18 chars; use "Apple", "2000", "Today"). Max 8 bars or 3 lines.
 - Pick the cleanest honest encoding:
   * "bar" for <= 7 categories (16:9)
   * "horizontal_bar" for rankings or long labels (use "4:5" if >= 7 rows)
@@ -747,7 +758,9 @@ Return strictly valid JSON:
   "reference_label": "",
   "callout_text": "",
   "callout_index": null,
-  "takeaway_note": "Optional brief 1-line footnote below the plot",
+  "takeaway_note": "Optional 1-line plain-English 'so what' (<= 90 chars)",
+  "big_number": "35%",
+  "big_number_label": "of the index in 10 stocks",
   "design_notes": "1-sentence rationale on chart choice"
 }}
 """
@@ -775,7 +788,8 @@ Return strictly valid JSON:
         )
         design_notes = f"Fallback human ECharts spec used due to: {exc}"
 
-    if spec.chart_type == "horizontal_bar" and len(spec.labels) >= 7:
+    if (spec.chart_type == "horizontal_bar" and len(spec.labels) >= 7) or draft.format_type == "single_post":
+        # Single posts live on the chart alone: portrait takes more of the feed.
         spec.aspect_ratio = "4:5"
 
     width, height = dimensions_for_spec(spec)
@@ -794,6 +808,7 @@ Return strictly valid JSON:
         accent_override=accent_override,
         brand_handle_override=brand_handle_override,
         include_echarts=True,
+        series_tag=series_tag_for(draft.format_type),
     )
     return VisualAsset(
         title=spec.headline,
