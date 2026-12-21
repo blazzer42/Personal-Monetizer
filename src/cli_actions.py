@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -33,11 +35,28 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--action",
-        choices=["hunt", "generate", "status", "delete", "deploy_only"],
+        choices=["hunt", "generate", "hunt_generate", "edit", "status", "delete", "deploy_only"],
         required=True,
     )
     parser.add_argument("--account-id", type=str, default=FLAGSHIP_ACCOUNT_ID)
-    parser.add_argument("--idea-id", type=str, default=None)
+    parser.add_argument(
+        "--idea-id",
+        type=str,
+        default=None,
+        help="One idea id, or several separated by commas (generate/status/delete run on each).",
+    )
+    parser.add_argument(
+        "--payload",
+        type=str,
+        default="",
+        help='JSON edits for action=edit, e.g. {"tweets": ["...", "..."], "x_article_markdown": "..."}.',
+    )
+    parser.add_argument(
+        "--generate-count",
+        type=int,
+        default=2,
+        help="For action=hunt_generate: how many of the best new ideas to draft right away.",
+    )
     parser.add_argument("--status", type=str, default=None)
     parser.add_argument(
         "--stage",
@@ -81,10 +100,55 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+IDEA_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+ACCOUNT_ID_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+EDITABLE_FIELDS = {"tweets", "x_article_markdown", "substack_article_markdown", "subscriber_only_bonus"}
+
+
+def _idea_ids(raw: Optional[str]) -> List[str]:
+    """Split and validate a comma-separated list of idea ids (workflow inputs are untrusted)."""
+    ids = [part.strip() for part in (raw or "").split(",") if part.strip()]
+    for idea_id in ids:
+        if not IDEA_ID_RE.match(idea_id):
+            raise ValueError(f"Invalid idea id: {idea_id!r}")
+    return ids
+
+
+def _parse_edit_payload(raw: str) -> dict:
+    try:
+        payload = json.loads(raw or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"--payload is not valid JSON: {exc}") from exc
+    if not isinstance(payload, dict) or not payload:
+        raise ValueError("--payload must be a non-empty JSON object.")
+    unknown = set(payload) - EDITABLE_FIELDS
+    if unknown:
+        raise ValueError(f"--payload has fields that can't be edited: {sorted(unknown)}")
+    if "tweets" in payload:
+        tweets = payload["tweets"]
+        if not isinstance(tweets, list) or not all(isinstance(t, str) for t in tweets) or not tweets:
+            raise ValueError("payload.tweets must be a non-empty list of strings.")
+    return payload
+
+
+def _summary(lines: List[str]) -> None:
+    summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+
+
 def main(argv: Optional[List[str]] = None) -> None:
     args = parse_args(argv)
+    if not ACCOUNT_ID_RE.match(args.account_id or ""):
+        raise ValueError(f"Invalid account id: {args.account_id!r}")
     registry = AccountRegistry()
+    known_ids = {acct.account_id for acct in registry.list_accounts()}
+    if args.account_id not in known_ids:
+        # Never fall back to another account: a typo would write into the flagship store.
+        raise ValueError(f"Unknown account id {args.account_id!r}. Known: {sorted(known_ids)}")
     account = registry.get_account(args.account_id)
+    idea_ids = _idea_ids(args.idea_id)
 
     stage_override: Optional[MonetizationStage] = args.stage
     base_settings = load_settings(stage_override=stage_override)
@@ -101,7 +165,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         logger.info("Action 'deploy_only': keeping current stores unchanged.")
         return
 
-    if args.action == "hunt":
+    if args.action in {"hunt", "hunt_generate"}:
         demo_posts = _build_demo_posts() if args.demo_mode else None
         parsed_sources = [s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None
         added = hunt_ideas(
@@ -128,56 +192,81 @@ def main(argv: Optional[List[str]] = None) -> None:
             ]
             with open(summary_path, "a", encoding="utf-8") as handle:
                 handle.write("\n".join(lines) + "\n")
-        return
+        if args.action == "hunt":
+            return
+        # hunt_generate: draft the best new ideas right away so posts are ready on the phone.
+        best = sorted(added, key=lambda item: item.quality_score, reverse=True)
+        idea_ids = [item.idea_id for item in best[: max(0, args.generate_count)]]
+        if not idea_ids:
+            logger.info("hunt_generate: no new idea to draft.")
+            return
 
-    if args.action == "generate":
-        if not args.idea_id:
+    if args.action in {"generate", "hunt_generate"}:
+        if not idea_ids:
             raise ValueError("--idea-id is required for action=generate.")
         fmt_override = None if args.format == "auto" else args.format
-        draft = generate_content_for_idea(
-            idea_id=args.idea_id,
-            store=store,
-            settings=settings,
-            stage_override=stage_override,
-            format_override=fmt_override,  # type: ignore[arg-type]
-            visual_style=args.visual_style,
-            account=account,
-            dry_run=args.dry_run or args.demo_mode,
-        )
-        summary_path = os.getenv("GITHUB_STEP_SUMMARY")
-        if summary_path:
+        failures: List[str] = []
+        for idea_id in idea_ids:
+            try:
+                draft = generate_content_for_idea(
+                    idea_id=idea_id,
+                    store=store,
+                    settings=settings,
+                    stage_override=stage_override,
+                    format_override=fmt_override,  # type: ignore[arg-type]
+                    visual_style=args.visual_style,
+                    account=account,
+                    dry_run=args.dry_run or args.demo_mode,
+                )
+            except Exception as exc:  # keep going: one bad idea must not block the batch
+                logger.exception("Generation failed for %s", idea_id)
+                failures.append(f"{idea_id}: {exc}")
+                continue
             score_txt = (
                 f"{draft.critic_review.verdict} ({draft.critic_review.overall_score}/10)"
                 if draft.critic_review
                 else "N/A"
             )
-            with open(summary_path, "a", encoding="utf-8") as handle:
-                handle.write(
-                    f"## Generated Content — {account.name} (`{args.idea_id}`)\n\n"
-                    f"- **Title**: {draft.topic_title}\n"
-                    f"- **Format**: {draft.format_type}\n"
-                    f"- **Tweets**: {len(draft.tweets)}\n"
-                    f"- **Quality Agent**: {score_txt}\n"
-                )
+            _summary([
+                f"## Generated Content — {account.name} (`{idea_id}`)",
+                "",
+                f"- **Title**: {draft.topic_title}",
+                f"- **Format**: {draft.format_type}",
+                f"- **Tweets**: {len(draft.tweets)}",
+                f"- **Quality Agent**: {score_txt}",
+            ])
+        if failures:
+            raise RuntimeError("Some ideas failed to generate: " + "; ".join(failures))
+        return
+
+    if args.action == "edit":
+        if len(idea_ids) != 1:
+            raise ValueError("action=edit needs exactly one --idea-id.")
+        payload = _parse_edit_payload(args.payload)
+        updated = store.update_idea_draft_copy(idea_ids[0], **payload)
+        if not updated:
+            raise KeyError(f"Idea not found or has no draft: {idea_ids[0]}")
+        store.add_activity(f"Edited draft '{updated.topic.title[:60]}' from the phone.")
         return
 
     if args.action == "status":
-        if not args.idea_id or args.status not in {"queued", "ready", "published", "archived"}:
+        if not idea_ids or args.status not in {"queued", "ready", "published", "archived"}:
             raise ValueError("--idea-id and valid --status are required for action=status.")
-        updated = store.update_idea_status(args.idea_id, args.status)  # type: ignore[arg-type]
-        if not updated:
-            raise KeyError(f"Idea not found: {args.idea_id}")
-        store.add_activity(f"Marked '{updated.topic.title[:60]}' as {args.status}.")
+        for idea_id in idea_ids:
+            updated = store.update_idea_status(idea_id, args.status)  # type: ignore[arg-type]
+            if not updated:
+                raise KeyError(f"Idea not found: {idea_id}")
+            store.add_activity(f"Marked '{updated.topic.title[:60]}' as {args.status}.")
         return
 
     if args.action == "delete":
-        if not args.idea_id:
+        if not idea_ids:
             raise ValueError("--idea-id is required for action=delete.")
-        deleted = store.delete_idea(args.idea_id)
-        if not deleted:
-            logger.warning("Idea %s not found during delete.", args.idea_id)
-        else:
-            store.add_activity(f"Deleted idea {args.idea_id}.")
+        for idea_id in idea_ids:
+            if store.delete_idea(idea_id):
+                store.add_activity(f"Deleted idea {idea_id}.")
+            else:
+                logger.warning("Idea %s not found during delete.", idea_id)
 
 
 if __name__ == "__main__":

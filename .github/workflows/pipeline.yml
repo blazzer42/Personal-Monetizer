@@ -2,8 +2,10 @@ name: "Financial Content Pipeline"
 
 on:
   schedule:
-    # 3x/day Mon-Fri: 11:00 UTC (pre-market US), 15:00 UTC (midday US), 19:00 UTC (near close US)
-    - cron: '0 11,15,19 * * 1-5'
+    # Every day 10:30 UTC: hunt + draft the 2 best ideas, so posts are ready when you open the phone.
+    - cron: '30 10 * * *'
+    # Mon-Fri 15:00 and 19:00 UTC (midday / near close US): hunt only, fresh ideas to pick from.
+    - cron: '0 15,19 * * 1-5'
   workflow_dispatch:
     inputs:
       action:
@@ -14,6 +16,8 @@ on:
         options:
           - hunt
           - generate
+          - hunt_generate
+          - edit
           - status
           - delete
           - deploy_only
@@ -23,7 +27,7 @@ on:
         default: "market_signal_lab"
         type: string
       idea_id:
-        description: "Target idea_id (for generate, status, or delete)"
+        description: "Target idea_id(s), comma-separated (for generate, edit, status, delete)"
         required: false
         default: ""
         type: string
@@ -82,6 +86,11 @@ on:
         required: false
         default: "substack,hackernews,reddit,last30days"
         type: string
+      payload:
+        description: "JSON edits for action=edit, e.g. {\"tweets\": [\"...\"]}"
+        required: false
+        default: ""
+        type: string
       dry_run:
         description: "Run in demo/dry-run mode without calling Gemini API"
         required: false
@@ -114,8 +123,12 @@ jobs:
 
       - name: Restore durable state & media from gh-pages branch
         run: |
+          set -euo pipefail
           mkdir -p data/drafts data/accounts
-          if git fetch origin gh-pages --depth=1 2>/dev/null; then
+          # Distinguish "no branch yet" from "fetch failed": a failed fetch must never
+          # start from an empty store (the deploy would then wipe every idea and draft).
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch origin gh-pages --depth=1
             git worktree add _pages_prev origin/gh-pages
             [ -f _pages_prev/pipeline_store.json ] && cp _pages_prev/pipeline_store.json data/pipeline_store.json
             [ -f _pages_prev/history.json ] && cp _pages_prev/history.json data/history.json
@@ -123,23 +136,34 @@ jobs:
               cp -R _pages_prev/accounts/. data/accounts/
             fi
             if [ -d _pages_prev/media ]; then
-              cp -R _pages_prev/media/. data/drafts/
+              # Flagship media: media/<date>/ -> data/drafts/<date>/
+              find _pages_prev/media -mindepth 1 -maxdepth 1 -type d ! -name accounts -exec cp -R {} data/drafts/ \;
+              # Other accounts: media/accounts/<id>/<date>/ -> data/accounts/<id>/drafts/<date>/
+              if [ -d _pages_prev/media/accounts ]; then
+                for acct_dir in _pages_prev/media/accounts/*/; do
+                  acct_id="$(basename "$acct_dir")"
+                  mkdir -p "data/accounts/$acct_id/drafts"
+                  cp -R "$acct_dir". "data/accounts/$acct_id/drafts/"
+                done
+              fi
             fi
             git worktree remove --force _pages_prev
           else
-            echo "No existing gh-pages branch yet — initializing fresh store."
+            echo "No gh-pages branch yet: initializing a fresh store."
           fi
 
       - name: Install Python dependencies (fast via uv)
+        env:
+          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || 'hunt' }}
         run: |
-          if [ "${{ github.event.inputs.action }}" = "generate" ]; then
+          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ]; then
             uv pip install --system -r requirements.txt
           else
             uv pip install --system -r requirements-hunt.txt
           fi
 
       - name: Install Playwright Chromium (only when generating charts)
-        if: ${{ github.event.inputs.action == 'generate' }}
+        if: ${{ github.event.inputs.action == 'generate' || github.event.inputs.action == 'hunt_generate' || github.event.schedule == '30 10 * * *' }}
         run: |
           playwright install --with-deps chromium
 
@@ -165,53 +189,84 @@ jobs:
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          # Workflow inputs are untrusted text: they reach the script only as environment
+          # variables (never interpolated into the shell), and cli_actions.py validates them.
+          IN_ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || 'hunt' }}
+          IN_ACCOUNT_ID: ${{ github.event.inputs.account_id || 'market_signal_lab' }}
+          IN_IDEA_ID: ${{ github.event.inputs.idea_id }}
+          IN_TARGET_STATUS: ${{ github.event.inputs.target_status || 'published' }}
+          IN_STAGE: ${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}
+          IN_FORMAT: ${{ github.event.inputs.content_format || 'auto' }}
+          IN_VISUAL_STYLE: ${{ github.event.inputs.visual_style || 'auto' }}
+          IN_MAX_POSTS: ${{ github.event.inputs.max_posts || '2' }}
+          IN_MIN_SCORE: ${{ github.event.inputs.min_score || '10' }}
+          IN_FRESHNESS: ${{ github.event.inputs.freshness_days || '3' }}
+          IN_SOURCES: ${{ github.event.inputs.preferred_sources || 'substack,hackernews,reddit,last30days' }}
+          IN_PAYLOAD: ${{ github.event.inputs.payload }}
+          IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          ACTION="${{ github.event.inputs.action || 'hunt' }}"
-          ACCOUNT_ID="${{ github.event.inputs.account_id || 'market_signal_lab' }}"
-          IDEA_ID="${{ github.event.inputs.idea_id }}"
-          TARGET_STATUS="${{ github.event.inputs.target_status || 'published' }}"
-          STAGE="${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}"
-          CONTENT_FORMAT="${{ github.event.inputs.content_format || 'auto' }}"
-          VISUAL_STYLE="${{ github.event.inputs.visual_style || 'auto' }}"
-          TARGET_IDEAS="${{ github.event.inputs.max_posts || '2' }}"
-          MIN_SCORE="${{ github.event.inputs.min_score || '10' }}"
-          FRESHNESS="${{ github.event.inputs.freshness_days || '3' }}"
-          PREFERRED_SOURCES="${{ github.event.inputs.preferred_sources || 'substack,hackernews,reddit,last30days' }}"
-          EXTRA_FLAGS=""
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            EXTRA_FLAGS="--demo-mode --dry-run"
+          set -euo pipefail
+          for n in "$IN_MAX_POSTS" "$IN_MIN_SCORE" "$IN_FRESHNESS"; do
+            [[ "$n" =~ ^[0-9]{1,3}$ ]] || { echo "Invalid number input: $n"; exit 1; }
+          done
+          [[ "$IN_SOURCES" =~ ^[a-z0-9,]*$ ]] || { echo "Invalid sources list"; exit 1; }
+          EXTRA_FLAGS=()
+          if [ "$IN_DRY_RUN" = "true" ]; then
+            EXTRA_FLAGS=(--demo-mode --dry-run)
           fi
 
           python src/cli_actions.py \
-            --action "$ACTION" \
-            --account-id "$ACCOUNT_ID" \
-            --idea-id "$IDEA_ID" \
-            --status "$TARGET_STATUS" \
-            --stage "$STAGE" \
-            --format "$CONTENT_FORMAT" \
-            --visual-style "$VISUAL_STYLE" \
-            --target-ideas "$TARGET_IDEAS" \
-            --min-score "$MIN_SCORE" \
-            --freshness-days "$FRESHNESS" \
-            --sources "$PREFERRED_SOURCES" \
-            $EXTRA_FLAGS
+            --action "$IN_ACTION" \
+            --account-id "$IN_ACCOUNT_ID" \
+            --idea-id "$IN_IDEA_ID" \
+            --status "$IN_TARGET_STATUS" \
+            --stage "$IN_STAGE" \
+            --format "$IN_FORMAT" \
+            --visual-style "$IN_VISUAL_STYLE" \
+            --target-ideas "$IN_MAX_POSTS" \
+            --min-score "$IN_MIN_SCORE" \
+            --freshness-days "$IN_FRESHNESS" \
+            --sources "$IN_SOURCES" \
+            --payload "$IN_PAYLOAD" \
+            "${EXTRA_FLAGS[@]}"
 
+      # Build and deploy even when the action failed, so the phone shows the error
+      # (engine.py stores error_message on the idea) instead of a run that silently vanished.
       - name: Build GitHub Pages bundle
+        if: ${{ always() && hashFiles('data/pipeline_store.json') != '' }}
         run: |
           python scripts/build_pages.py \
             --output-dir _site \
             --repo "${{ github.repository }}" \
             --workflow "pipeline.yml"
 
-      - name: Publish Workflow Studio to gh-pages branch
+      - name: Publish Workflow Studio to gh-pages branch (history kept)
+        if: ${{ always() && hashFiles('_site/state.json') != '' }}
+        env:
+          RUN_LABEL: ${{ github.event.inputs.action || 'scheduled' }} #${{ github.run_number }}
         run: |
-          cd _site
-          git init -b gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf _deploy
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch origin gh-pages --depth=20
+            git worktree add -B gh-pages _deploy origin/gh-pages
+          else
+            git worktree add --orphan -b gh-pages _deploy
+          fi
+          # Replace the tree with the new bundle, but commit on top of the previous
+          # deploy (no force push), so any older state can be recovered from history.
+          find _deploy -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R _site/. _deploy/
+          cd _deploy
           git add -A
-          git commit -m "deploy: update Workflow Studio (${{ github.event.inputs.action || 'hunt' }} #${{ github.run_number }})"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages:gh-pages
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git commit -q -m "deploy: update Workflow Studio ($RUN_LABEL)"
+          git push origin gh-pages
 
       - name: Upload daily drafts & PNG charts artifact
         if: always()

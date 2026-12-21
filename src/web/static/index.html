@@ -1732,7 +1732,16 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Only http(s) links are rendered: scraped or model-written URLs could be javascript: links.
+    function safeUrl(u) {
+      try {
+        const url = new URL(String(u ?? ''), location.href);
+        return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '#';
+      } catch (e) { return '#'; }
     }
 
     function fmtTime(iso) {
@@ -2547,7 +2556,7 @@
         const scoreCls = item.quality_score >= 10 ? 'score-perfect' : 'score-high';
         const tickers = (t.tickers || []).slice(0, 4).map(sym => `<span class="pill ticker">$${esc(sym)}</span>`).join('');
         const sources = (t.source_urls || []).map((u, sIdx) =>
-          `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((t.source_names || [])[sIdx] || 'Source')}</a>`
+          `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc((t.source_names || [])[sIdx] || 'Source')}</a>`
         ).join(' · ');
         const facts = (t.key_facts || []).slice(0, 4).map(f => `<li>${esc(f)}</li>`).join('');
 
@@ -2903,8 +2912,8 @@
           <div class="idea-actions">
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted);">
               ${item.draft ? `<span>${(item.draft.tweets || []).length} tweet(s)</span>` : ''}
-              ${item.published_x_url ? `<a href="${esc(item.published_x_url)}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
-              ${item.published_substack_url ? `<a href="${esc(item.published_substack_url)}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
+              ${item.published_x_url ? `<a href="${esc(safeUrl(item.published_x_url))}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
+              ${item.published_substack_url ? `<a href="${esc(safeUrl(item.published_substack_url))}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               ${isSched && rt.x_publish_configured ? `<button class="btn btn-sm btn-primary" onclick="publishToX('${esc(item.idea_id)}')">Publier maintenant</button>` : ''}
