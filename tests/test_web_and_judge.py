@@ -287,3 +287,89 @@ def test_multi_account_crud_and_isolated_queues(tmp_path: Path) -> None:
     assert "cyber_desk" in bundle["accounts_state"]
     assert len(bundle["accounts_state"]["cyber_desk"]["ideas"]) == 2
     assert len(bundle["accounts_state"]["market_signal_lab"]["ideas"]) == 0
+
+
+def test_secrets_vault_direct_publish_and_schedule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.publishers.substack_publisher import markdown_to_substack_prosemirror
+
+    accounts_file = tmp_path / "accounts.json"
+    vault_file = tmp_path / "secrets_vault.json"
+    app = create_app(
+        store_path=tmp_path / "pipeline_store.json",
+        accounts_path=accounts_file,
+        vault_path=vault_file,
+        settings=Settings(drafts_dir=tmp_path / "drafts", history_file=tmp_path / "history.json"),
+        enable_scheduler=False,
+    )
+    client = TestClient(app)
+
+    # 1. Save X + Substack credentials into local chmod-600 vault (masked output, never raw!)
+    sec_resp = client.put(
+        "/api/accounts/market_signal_lab/secrets",
+        json={
+            "x_api_key": "test_key_1234",
+            "x_api_secret": "test_sec_5678",
+            "x_access_token": "test_tok_9012",
+            "x_access_token_secret": "test_tsec_3456",
+            "substack_sid_cookie": "s%3Afake_cookie_7890",
+        },
+    )
+    assert sec_resp.status_code == 200
+    body = sec_resp.json()
+    assert body["credentials_status"]["x_publish_configured"] is True
+    assert body["masked_secrets"]["x_api_key"] == "••••1234"
+    assert "test_key_1234" not in json.dumps(body)
+    assert vault_file.is_file()
+
+    # 2. Generate a draft in dry_run, schedule it, then publish to mocked X & Substack
+    client.post("/api/hunt", json={"demo_mode": True, "target_ideas": 1})
+    idea_id = ""
+    for _ in range(40):
+        st = client.get("/api/state").json()
+        if st["ideas"]:
+            idea_id = st["ideas"][0]["idea_id"]
+            break
+        time.sleep(0.05)
+    assert idea_id
+
+    client.post(f"/api/ideas/{idea_id}/generate", json={"content_format": "substack_article", "dry_run": True})
+    for _ in range(60):
+        st = client.get("/api/state").json()
+        if st["ideas"][0]["status"] == "ready":
+            break
+        time.sleep(0.1)
+
+    # Schedule draft
+    sched = client.post(
+        f"/api/ideas/{idea_id}/schedule",
+        json={"scheduled_at": "2026-12-25T14:00:00Z"},
+    )
+    assert sched.status_code == 200
+    assert sched.json()["idea"]["status"] == "scheduled"
+
+    # Mock X & Substack publishers
+    monkeypatch.setattr("src.web.app.publish_draft_to_x", lambda draft, settings: ["1999999999999"])
+    monkeypatch.setattr(
+        "src.web.app.publish_draft_to_substack",
+        lambda draft, pub_url, sid: {"draft_id": "sub_42", "edit_url": "https://msl.substack.com/publish/post/sub_42"},
+    )
+    # Add Substack URL to account profile
+    acct = client.get("/api/state").json()["account"]
+    acct["credentials"]["substack_publication_url"] = "https://msl.substack.com"
+    client.put("/api/accounts/market_signal_lab", json=acct)
+
+    pub_x = client.post(f"/api/ideas/{idea_id}/publish-x")
+    assert pub_x.status_code == 200
+    assert pub_x.json()["published_x_url"].endswith("/status/1999999999999")
+
+    pub_sub = client.post(f"/api/ideas/{idea_id}/publish-substack")
+    assert pub_sub.status_code == 200
+    assert pub_sub.json()["published_substack_url"] == "https://msl.substack.com/publish/post/sub_42"
+
+    # Verify ProseMirror paywall conversion
+    title, subtitle, doc = markdown_to_substack_prosemirror(
+        "# Title\n\n*Sub*\n\n## Section\n\nBody text\n\n<!-- PAYWALL -->\n\nPaid section"
+    )
+    assert title == "Title"
+    assert subtitle == "Sub"
+    assert any(node.get("type") == "paywall" for node in doc["content"])

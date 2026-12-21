@@ -143,8 +143,13 @@ class PipelineStore:
         status: IdeaStatus,
         draft: Optional[GeneratedDraft] = None,
         error_message: Optional[str] = None,
+        scheduled_at: Optional[str] = None,
+        clear_schedule: bool = False,
+        published_at: Optional[str] = None,
+        published_x_url: Optional[str] = None,
+        published_substack_url: Optional[str] = None,
     ) -> Optional[IdeaItem]:
-        """Update an idea's lifecycle status and optionally attach its generated draft."""
+        """Update an idea's lifecycle status, schedule, or published URLs."""
         with self._lock:
             state = self._load_unlocked()
             for idx, item in enumerate(state.ideas):
@@ -153,10 +158,32 @@ class PipelineStore:
                     if draft is not None:
                         item.draft = draft
                     item.error_message = error_message
+                    if clear_schedule:
+                        item.scheduled_at = None
+                    elif scheduled_at is not None:
+                        item.scheduled_at = scheduled_at
+                    if published_at is not None:
+                        item.published_at = published_at
+                    if published_x_url is not None:
+                        item.published_x_url = published_x_url
+                    if published_substack_url is not None:
+                        item.published_substack_url = published_substack_url
                     state.ideas[idx] = item
                     self._save_unlocked(state)
                     return item
             return None
+
+    def count_published_today(self) -> int:
+        """Return how many ideas were published today (UTC) for daily autopilot caps."""
+        today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._lock:
+            state = self._load_unlocked()
+            return sum(
+                1
+                for item in state.ideas
+                if item.status == "published"
+                and (item.published_at or "").startswith(today_prefix)
+            )
 
     def update_idea_draft_copy(
         self,

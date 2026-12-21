@@ -112,6 +112,48 @@
 
     .rail-top { display: flex; flex-direction: column; gap: 16px; }
 
+    .account-switcher-wrap { position: relative; }
+    .account-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      min-width: 248px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      padding: 6px;
+      z-index: 50;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .account-menu.open { display: flex; }
+    .acct-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 8px 9px;
+      border-radius: 8px;
+      text-align: left;
+      transition: background 120ms var(--ease);
+    }
+    .acct-menu-item:hover { background: var(--surface-2); }
+    .acct-menu-item.active { background: var(--accent-soft); }
+    .acct-menu-div { height: 1px; background: var(--border); margin: 4px 2px; }
+    .conn-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .conn-badge.ok { background: var(--green-soft); color: var(--green); }
+    .conn-badge.auto { background: var(--accent-soft); color: var(--accent); }
+
     .account-pill {
       display: flex;
       align-items: center;
@@ -1147,18 +1189,27 @@
     <!-- Left Navigation Rail -->
     <aside class="rail" aria-label="Navigation principale">
       <div class="rail-top">
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <button class="account-pill" onclick="openAccountsDialog()" title="Changer de compte ou configurer un nouveau flux X / Substack">
+        <div class="account-switcher-wrap">
+          <button id="accountSwitcherBtn" class="account-pill" onclick="toggleAccountMenu(event)" aria-haspopup="menu" aria-expanded="false" title="Changer de compte ou créer un nouveau compte">
             <span class="brand-square" id="brandSquare" aria-hidden="true">MS</span>
             <div class="account-meta">
               <div class="account-name" id="brandName">Market Signal Lab</div>
               <div class="account-sub" id="brandHandle">@MarketSignalLab</div>
             </div>
-            <span style="color:var(--muted); font-size:11px;">▾</span>
+            <span style="color:var(--muted); font-size:12px;">⌄</span>
           </button>
-          <select id="accountQuickSelect" class="select-compact" style="width:100%;" onchange="switchAccount(this.value)" aria-label="Compte actif">
-            <option value="market_signal_lab">Market Signal Lab</option>
-          </select>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div id="accountMenuItems"></div>
+            <div class="acct-menu-div"></div>
+            <button class="acct-menu-item" onclick="closeAccountMenu(); openAccountsDialog('apis');">
+              <span style="font-size:13px;">⚙</span>
+              <span style="font-size:12.5px; font-weight:600;">Connecter API X / Substack</span>
+            </button>
+            <button class="acct-menu-item" style="color:var(--accent);" onclick="closeAccountMenu(); openNewAccountDialog();">
+              <span style="font-size:14px; font-weight:700;">+</span>
+              <span style="font-size:12.5px; font-weight:600;">Nouveau compte</span>
+            </button>
+          </div>
         </div>
 
         <nav class="rail-nav">
@@ -1175,7 +1226,7 @@
           </button>
           <button class="nav-btn" data-view="published" onclick="setView('published')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-            <span class="nav-label">Publiés</span>
+            <span class="nav-label">File &amp; Publiés</span>
             <span class="nav-count tabular" id="cntPublished">0</span>
           </button>
         </nav>
@@ -1251,10 +1302,10 @@
     </button>
   </nav>
 
-  <!-- Multi-Account Manager & API Connections (<dialog>) -->
-  <dialog id="accountsDialog" class="sheet-dialog" style="width:min(680px, calc(100vw - 24px));" aria-labelledby="accountsTitle">
+  <!-- Multi-Account Manager, API Keys Vault & Autopilot (<dialog>) -->
+  <dialog id="accountsDialog" class="sheet-dialog" style="width:min(700px, calc(100vw - 24px));" aria-labelledby="accountsTitle">
     <div class="dialog-head">
-      <h2 id="accountsTitle">Multi-Comptes, Niches &amp; Connexions API</h2>
+      <h2 id="accountsTitle">Comptes, Connexions API &amp; Pilote Auto</h2>
       <button class="btn btn-ghost btn-icon" onclick="document.getElementById('accountsDialog').close()" aria-label="Fermer">✕</button>
     </div>
     <div class="dialog-body">
@@ -1263,80 +1314,190 @@
         <button class="btn btn-sm btn-primary" onclick="startNewAccountForm()">+ Nouveau compte</button>
       </div>
 
-      <div class="form-grid">
-        <div class="field">
-          <label for="acctName">Nom du compte</label>
-          <input id="acctName" type="text" placeholder="Ex: Cyber Signal Desk" />
-        </div>
-        <div class="field">
-          <label for="acctHandle">Handle X</label>
-          <input id="acctHandle" type="text" placeholder="@CyberSignalDesk" />
-        </div>
-        <div class="field" style="grid-column: 1 / -1;">
-          <label for="acctNiche">Niche / Thématique</label>
-          <input id="acctNiche" type="text" placeholder="Ex: Cybersecurity, Zero-Days & AI Security" />
-        </div>
-        <div class="field">
-          <label for="acctLang">Langue des posts publiés</label>
-          <select id="acctLang">
-            <option value="en">Anglais (audience globale)</option>
-            <option value="fr">Français</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="acctStyle">Style de graphique par défaut</label>
-          <select id="acctStyle">
-            <option value="datawrapper_clean">Datawrapper (Blanc épuré)</option>
-            <option value="analyst_note">Analyst Note (Matplotlib / Recherche)</option>
-            <option value="ink_paper">Ink Paper (Minimal Serif)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="acctAccent">Couleur d'accent (hex)</label>
-          <input id="acctAccent" type="text" placeholder="#1D4ED8" />
-        </div>
-        <div class="field">
-          <label for="acctSubstackUrl">URL Substack du compte</label>
-          <input id="acctSubstackUrl" type="text" placeholder="https://moncompte.substack.com" />
-        </div>
+      <div class="segmented" style="align-self:flex-start;">
+        <button id="acctTabIdentity" class="seg-btn active" onclick="setAcctModalTab('identity')">Identité &amp; Sources</button>
+        <button id="acctTabApis" class="seg-btn" onclick="setAcctModalTab('apis')">API X &amp; Substack</button>
+        <button id="acctTabAuto" class="seg-btn" onclick="setAcctModalTab('auto')">Pilote Automatique</button>
       </div>
 
-      <div class="field">
-        <label for="acctPillars">Piliers éditoriaux (1 par ligne)</label>
-        <textarea id="acctPillars" rows="3" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:13px;"></textarea>
-      </div>
-
-      <div class="form-grid">
-        <div class="field">
-          <label for="acctRss">Flux RSS / Substack (<code>Nom | URL</code>, 1 par ligne)</label>
-          <textarea id="acctRss" rows="3" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:12px;" placeholder="Krebs on Security | https://krebsonsecurity.com/feed/"></textarea>
-        </div>
-        <div class="field">
-          <label for="acctHn">Mots-clés Hacker News (séparés par virgule)</label>
-          <input id="acctHn" type="text" placeholder="ransomware, CVE, zero-day, cybersecurity" />
-          <label for="acctSubs" style="margin-top:8px;">Subreddits (séparés par virgule)</label>
-          <input id="acctSubs" type="text" placeholder="netsec, cybersecurity" />
-        </div>
-      </div>
-
-      <div style="padding:12px; border-radius:10px; background:var(--bg); border:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:12px; font-weight:700; color:var(--ink);">Noms des variables d'environnement / GitHub Secrets (jamais de clés en clair ici)</div>
+      <!-- Tab 1: Identity & Sources -->
+      <div id="acctPaneIdentity" style="display:flex; flex-direction:column; gap:14px;">
         <div class="form-grid">
-          <div class="field"><label for="envXKey">X API Key (nom var)</label><input id="envXKey" type="text" placeholder="CYBER_X_API_KEY" /></div>
-          <div class="field"><label for="envXSecret">X API Secret (nom var)</label><input id="envXSecret" type="text" placeholder="CYBER_X_API_SECRET" /></div>
-          <div class="field"><label for="envXTok">X Access Token (nom var)</label><input id="envXTok" type="text" placeholder="CYBER_X_ACCESS_TOKEN" /></div>
-          <div class="field"><label for="envXTokSec">X Access Secret (nom var)</label><input id="envXTokSec" type="text" placeholder="CYBER_X_ACCESS_TOKEN_SECRET" /></div>
-          <div class="field"><label for="envXBearer">X Bearer Token (nom var)</label><input id="envXBearer" type="text" placeholder="CYBER_X_BEARER_TOKEN" /></div>
-          <div class="field"><label for="envWebhook">Webhook Discord/Telegram (nom var)</label><input id="envWebhook" type="text" placeholder="CYBER_WEBHOOK_URL" /></div>
+          <div class="field">
+            <label for="acctName">Nom du compte</label>
+            <input id="acctName" type="text" placeholder="Ex: Cyber Signal Desk" />
+          </div>
+          <div class="field">
+            <label for="acctHandle">Handle X</label>
+            <input id="acctHandle" type="text" placeholder="@CyberSignalDesk" />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="acctNiche">Niche / Thématique</label>
+            <input id="acctNiche" type="text" placeholder="Ex: Cybersecurity, Zero-Days & AI Security" />
+          </div>
+          <div class="field">
+            <label for="acctLang">Langue des posts publiés</label>
+            <select id="acctLang">
+              <option value="en">Anglais (audience globale)</option>
+              <option value="fr">Français</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="acctStyle">Style de graphique par défaut</label>
+            <select id="acctStyle">
+              <option value="datawrapper_clean">Datawrapper (Blanc épuré)</option>
+              <option value="analyst_note">Analyst Note (Matplotlib / Recherche)</option>
+              <option value="ink_paper">Ink Paper (Minimal Serif)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="acctAccent">Couleur d'accent (hex)</label>
+            <input id="acctAccent" type="text" placeholder="#1D4ED8" />
+          </div>
+          <div class="field">
+            <label for="acctStage">Phase de monétisation</label>
+            <select id="acctStage">
+              <option value="growth">Phase 1 : Croissance X</option>
+              <option value="x_subscriptions">Phase 2 : X Subscriptions</option>
+              <option value="substack_bundle">Phase 3 : X + Substack</option>
+            </select>
+          </div>
         </div>
+
+        <div class="field">
+          <label for="acctPillars">Piliers éditoriaux (1 par ligne)</label>
+          <textarea id="acctPillars" rows="2" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:13px;"></textarea>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="acctRss">Flux RSS / Substack (<code>Nom | URL</code>, 1 par ligne)</label>
+            <textarea id="acctRss" rows="3" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); font-size:12px;" placeholder="Krebs on Security | https://krebsonsecurity.com/feed/"></textarea>
+          </div>
+          <div class="field">
+            <label for="acctHn">Mots-clés Hacker News (séparés par virgule)</label>
+            <input id="acctHn" type="text" placeholder="ransomware, CVE, zero-day, cybersecurity" />
+            <label for="acctSubs" style="margin-top:8px;">Subreddits (séparés par virgule)</label>
+            <input id="acctSubs" type="text" placeholder="netsec, cybersecurity" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Direct X API & Substack Connection (persisted in local vault!) -->
+      <div id="acctPaneApis" style="display:none; flex-direction:column; gap:14px;">
+        <div style="padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div>
+              <div style="font-size:13px; font-weight:700;">Connexion X (Twitter API v2 — OAuth 1.0a)</div>
+              <div id="xVaultStatus" style="font-size:11.5px; color:var(--muted);">Stocké en mémoire locale chiffrée par permissions (fichier gitignored, jamais envoyé sur GitHub).</div>
+            </div>
+            <button class="btn btn-sm" onclick="testAccountX()">Tester connexion X</button>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="secXKey">API Key (Consumer Key)</label><input id="secXKey" type="password" autocomplete="off" placeholder="Coller la clé..." /></div>
+            <div class="field"><label for="secXSecret">API Secret (Consumer Secret)</label><input id="secXSecret" type="password" autocomplete="off" placeholder="Coller le secret..." /></div>
+            <div class="field"><label for="secXTok">Access Token</label><input id="secXTok" type="password" autocomplete="off" placeholder="Coller le token..." /></div>
+            <div class="field"><label for="secXTokSec">Access Token Secret</label><input id="secXTokSec" type="password" autocomplete="off" placeholder="Coller le secret..." /></div>
+            <div class="field" style="grid-column:1/-1;"><label for="secXBearer">Bearer Token (optionnel, pour scraping X)</label><input id="secXBearer" type="password" autocomplete="off" placeholder="AAAA..." /></div>
+          </div>
+        </div>
+
+        <div style="padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div>
+              <div style="font-size:13px; font-weight:700;">Connexion Substack (Brouillons directs + Paywall + Graphique)</div>
+              <div id="subVaultStatus" style="font-size:11.5px; color:var(--muted);">Astuce : ouvrez votre Substack connecté → F12 → Application → Cookies → copiez <code>substack.sid</code>.</div>
+            </div>
+            <button class="btn btn-sm" onclick="testAccountSubstack()">Tester Substack</button>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="acctSubstackUrl">URL de votre Substack</label><input id="acctSubstackUrl" type="text" placeholder="https://marketsignallab.substack.com" /></div>
+            <div class="field"><label for="secSubstackSid">Cookie <code>substack.sid</code></label><input id="secSubstackSid" type="password" autocomplete="off" placeholder="s%3A..." /></div>
+            <div class="field" style="grid-column:1/-1;"><label for="secWebhook">Webhook Discord / Telegram (optionnel)</label><input id="secWebhook" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." /></div>
+          </div>
+        </div>
+
+        <details style="font-size:12px; color:var(--muted);">
+          <summary style="cursor:pointer; font-weight:600;">Avancé : noms des variables GitHub Secrets / .env pour ce compte</summary>
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="field"><label for="envXKey">X API Key (env)</label><input id="envXKey" type="text" placeholder="X_API_KEY" /></div>
+            <div class="field"><label for="envXSecret">X API Secret (env)</label><input id="envXSecret" type="text" placeholder="X_API_SECRET" /></div>
+            <div class="field"><label for="envXTok">X Access Token (env)</label><input id="envXTok" type="text" placeholder="X_ACCESS_TOKEN" /></div>
+            <div class="field"><label for="envXTokSec">X Access Secret (env)</label><input id="envXTokSec" type="text" placeholder="X_ACCESS_TOKEN_SECRET" /></div>
+            <div class="field"><label for="envXBearer">X Bearer Token (env)</label><input id="envXBearer" type="text" placeholder="X_BEARER_TOKEN" /></div>
+            <div class="field"><label for="envWebhook">Webhook (env)</label><input id="envWebhook" type="text" placeholder="WEBHOOK_URL" /></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Tab 3: Autopilot & Automatic Publishing -->
+      <div id="acctPaneAuto" style="display:none; flex-direction:column; gap:14px;">
+        <div class="field">
+          <label for="acctAutoMode">Niveau d'automatisation pour ce compte</label>
+          <select id="acctAutoMode">
+            <option value="manual">Manuel — Chasse les idées 10/10, vous validez chaque étape</option>
+            <option value="auto_generate">Auto-Brouillons — Chasse → Génère automatiquement texte + graphique prêts dans le Studio</option>
+            <option value="auto_publish">Pilote Auto Complet — Chasse → Génère → Publie automatiquement sur X (si note Critic ≥ seuil)</option>
+          </select>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="acctMinAutoScore">Note Qualité minimum pour publier seul</label>
+            <select id="acctMinAutoScore">
+              <option value="9.8">9.8 / 10 (Quasi-perfection)</option>
+              <option value="9.5">9.5 / 10 (Recommandé)</option>
+              <option value="9.0">9.0 / 10 (Standard élevé)</option>
+              <option value="8.5">8.5 / 10 (Plus fréquent)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="acctMaxPerDay">Plafond publications auto / jour</label>
+            <select id="acctMaxPerDay">
+              <option value="1">1 post / jour</option>
+              <option value="2">2 posts / jour</option>
+              <option value="3">3 posts / jour</option>
+              <option value="5">5 posts / jour</option>
+            </select>
+          </div>
+        </div>
+        <label class="src-chip" style="align-self:flex-start;">
+          <input type="checkbox" id="acctAutoSubstack" />
+          <span>Créer aussi automatiquement le brouillon Substack lors des publications auto</span>
+        </label>
+        <p style="font-size:12px; color:var(--muted);">
+          Sécurité : le mode <strong>Pilote Auto Complet</strong> vérifie systématiquement que le Fact-Checker est <code>VERIFIED</code>, que la note de l'Agent Qualité atteint votre seuil, et ne dépasse jamais votre plafond quotidien.
+        </p>
       </div>
     </div>
     <div class="dialog-foot">
-      <button id="deleteAccountBtn" class="btn btn-sm btn-danger" onclick="deleteEditingAccount()" style="display:none;">Supprimer ce compte</button>
+      <button id="deleteAccountBtn" class="btn btn-sm btn-danger" onclick="deleteEditingAccount()" style="display:none;">Supprimer</button>
       <div style="display:flex; gap:8px; margin-left:auto;">
         <button class="btn btn-sm" onclick="document.getElementById('accountsDialog').close()">Fermer</button>
-        <button class="btn btn-primary btn-sm" onclick="saveAccountForm()">Enregistrer le compte</button>
+        <button class="btn btn-primary btn-sm" onclick="saveAccountForm()">Enregistrer &amp; mémoriser</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Schedule Post Dialog (<dialog>) -->
+  <dialog id="scheduleDialog" class="sheet-dialog" style="width:min(420px, calc(100vw - 24px));" aria-labelledby="schedTitle">
+    <div class="dialog-head">
+      <h2 id="schedTitle">Programmer la publication sur X</h2>
+      <button class="btn btn-ghost btn-icon" onclick="document.getElementById('scheduleDialog').close()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="quickScheduleHours(2)">Dans 2 heures</button>
+        <button class="btn btn-sm" onclick="quickScheduleHours(5)">Dans 5 heures</button>
+        <button class="btn btn-sm" onclick="quickScheduleTomorrow(14)">Demain 14h00</button>
+      </div>
+      <div class="field">
+        <label for="schedDateTimeInput">Ou choisissez date &amp; heure précise</label>
+        <input id="schedDateTimeInput" type="datetime-local" />
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-sm" onclick="document.getElementById('scheduleDialog').close()">Annuler</button>
+      <button class="btn btn-primary btn-sm" onclick="confirmScheduleIdea()">Programmer</button>
     </div>
   </dialog>
 
@@ -1505,6 +1666,7 @@
     let activeAccountId = lsGetSafe(ACCOUNT_STORAGE_KEY) || 'market_signal_lab';
     let accountsList = [];
     let editingAccountId = null;
+    let schedulingIdeaId = null;
     let currentView = 'inbox'; // 'inbox' | 'studio' | 'published'
     let inboxFormatFilter = 'all';
     let selectedIdeaId = null; // Active idea in Studio
@@ -2142,14 +2304,7 @@
       }
       if (brand.handle) document.getElementById('brandHandle').textContent = brand.handle;
 
-      const quickSel = document.getElementById('accountQuickSelect');
-      if (quickSel && Array.isArray(accountsList) && accountsList.length) {
-        const optsHtml = accountsList.map(a =>
-          `<option value="${esc(a.account_id)}" ${a.account_id === activeAccountId ? 'selected' : ''}>${esc(a.name)} (${esc(a.handle)})</option>`
-        ).join('');
-        if (quickSel.innerHTML !== optsHtml) quickSel.innerHTML = optsHtml;
-        quickSel.value = activeAccountId;
-      }
+      renderAccountMenu();
 
       // Mode & Settings visibility
       const modeTag = document.getElementById('modeTag');
@@ -2212,7 +2367,7 @@
       const visibleIdeas = (data.ideas || []).filter(i => i.status !== 'archived' && !hiddenIdeaIds.has(i.idea_id));
       const inboxCount = visibleIdeas.filter(i => i.status === 'queued' || i.status === 'generating').length;
       const studioCount = visibleIdeas.filter(i => i.status === 'ready').length;
-      const pubCount = visibleIdeas.filter(i => i.status === 'published').length;
+      const pubCount = visibleIdeas.filter(i => i.status === 'published' || i.status === 'scheduled').length;
 
       document.getElementById('cntInbox').textContent = inboxCount;
       document.getElementById('cntStudio').textContent = studioCount;
@@ -2230,7 +2385,7 @@
     }
 
     function updateHeaderCTA(data) {
-      const titles = { inbox: 'Inbox', studio: 'Studio de contenu', published: 'Publiés' };
+      const titles = { inbox: 'Inbox', studio: 'Studio de contenu', published: 'File & Publiés' };
       document.getElementById('viewTitle').textContent = titles[currentView] || 'Inbox';
 
       const btn = document.getElementById('headerPrimaryBtn');
@@ -2240,7 +2395,7 @@
         const active = getActiveStudioIdea(data);
         if (active && active.draft) {
           btn.disabled = false;
-          btn.textContent = rt.x_publish_configured ? 'Publier sur X' : 'Marquer publié';
+          btn.textContent = rt.x_publish_configured ? 'Publier sur X' : 'Connecter X & Publier';
           return;
         }
       }
@@ -2262,7 +2417,7 @@
         const active = getActiveStudioIdea(lastState);
         if (active && active.draft) {
           if (rt.x_publish_configured) publishToX(active.idea_id);
-          else markStatus(active.idea_id, 'published');
+          else openAccountsDialog('apis');
           return;
         }
       }
@@ -2318,9 +2473,11 @@
       const tgt = document.getElementById('targetSelect').value || cfg.target_ideas || 2;
       const sc = document.getElementById('scoreSelect').value || cfg.min_quality_score || 10;
       const days = document.getElementById('freshnessSelect').value || cfg.freshness_days || 3;
+      const autoCfg = (data.runtime && data.runtime.automation) || {};
+      const autoModeLabels = { manual: 'Manuel', auto_generate: 'Auto-Brouillons', auto_publish: 'Pilote Auto X' };
       const autoTxt = appMode === 'github_pages'
         ? 'Cron 3×/jour'
-        : (cfg.enabled ? `Auto-Hunt (${cfg.interval_minutes} min)` : 'Manuel');
+        : `${autoModeLabels[autoCfg.mode || 'manual'] || 'Manuel'}${cfg.enabled ? ` (${cfg.interval_minutes} min)` : ''}`;
 
       return `
         <div class="watch-strip">
@@ -2329,11 +2486,14 @@
             <span>·</span>
             <span>Fenêtre <strong>${esc(days)}j</strong></span>
             <span>·</span>
-            <span><strong>${srcs.length}</strong> sources (${esc(srcs.join(', '))})</span>
+            <span><strong>${srcs.length}</strong> sources</span>
             <span>·</span>
             <span><strong>${esc(stageLbl)}</strong> · ${esc(autoTxt)}</span>
           </div>
-          <button class="btn btn-sm btn-ghost" onclick="openSettings()" style="color:var(--accent);">Modifier</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            ${appMode === 'api' ? `<button class="btn btn-sm" onclick="startHunt(false, true)" title="Chasse 10/10 puis génère automatiquement texte + graphique">Chasser + Générer</button>` : ''}
+            <button class="btn btn-sm btn-ghost" onclick="openSettings()" style="color:var(--accent);">Modifier</button>
+          </div>
         </div>
       `;
     }
@@ -2646,6 +2806,9 @@
             <div class="studio-footer-bar">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <button class="btn btn-sm btn-primary" onclick="copyAllTweets('${esc(item.idea_id)}')">Copier tout (C)</button>
+                ${appMode === 'api' ? `<button class="btn btn-sm" onclick="openScheduleDialog('${esc(item.idea_id)}')">Programmer</button>` : ''}
+                ${appMode === 'api' ? `<button class="btn btn-sm" onclick="publishToSubstack('${esc(item.idea_id)}')">Brouillon Substack</button>` : ''}
+                <button class="btn btn-sm" onclick="markStatus('${esc(item.idea_id)}', 'published')">Marquer publié</button>
                 <button id="saveDraftBtn" class="btn btn-sm" style="display:${copy.isDirty ? 'inline-flex' : 'none'};" onclick="saveEditedDraft('${esc(item.idea_id)}')">Enregistrer</button>
                 <span id="dirtyBadge" class="dirty-badge ${copy.isDirty ? 'visible' : ''}">● Modifié</span>
               </div>
@@ -2707,39 +2870,51 @@
     }
 
     function renderPublishedView(data) {
-      const items = (data.ideas || []).filter(i => i.status === 'published' && !hiddenIdeaIds.has(i.idea_id));
+      const items = (data.ideas || []).filter(
+        i => (i.status === 'published' || i.status === 'scheduled') && !hiddenIdeaIds.has(i.idea_id)
+      );
       if (!items.length) {
         return `
           <div class="empty-state">
-            <h3>Aucun post publié pour l’instant</h3>
-            <p>Une fois un thread copié ou publié depuis le <strong>Studio</strong>, cliquez sur <strong>Marquer publié</strong> pour garder un historique propre ici.</p>
+            <h3>Aucun post programmé ou publié</h3>
+            <p>Depuis le <strong>Studio</strong>, publiez directement sur X, envoyez un brouillon Substack, ou programmez une heure de publication automatique.</p>
           </div>
         `;
       }
 
-      return `<div class="idea-list">${items.map(item => `
+      const rt = (data && data.runtime) || {};
+      return `<div class="idea-list">${items.map(item => {
+        const isSched = item.status === 'scheduled';
+        return `
         <article class="idea-card">
           <div class="idea-meta">
             <div class="pill-row">
-              <span class="pill score-perfect">✓ Publié</span>
+              ${isSched
+                ? `<span class="pill fmt">⏰ Programmé · ${fmtTime(item.scheduled_at)}</span>`
+                : `<span class="pill score-perfect">✓ Publié${item.published_at ? ' · ' + fmtTime(item.published_at) : ''}</span>`
+              }
               <span class="pill tabular">${item.quality_score}/10</span>
-              ${item.draft ? `<span class="pill fmt">${esc(formatLabel(item.draft.format_type))}</span>` : ''}
+              ${item.draft ? `<span class="pill">${esc(formatLabel(item.draft.format_type))}</span>` : ''}
             </div>
             <span style="font-size:11.5px; color:var(--muted);" class="tabular">${fmtTime(item.created_at)}</span>
           </div>
           <h2 class="idea-title">${esc(item.topic.title)}</h2>
           <p class="idea-angle">${esc(item.topic.angle)}</p>
           <div class="idea-actions">
-            <div style="font-size:12px; color:var(--muted);">
-              ${item.draft ? `${(item.draft.tweets || []).length} tweet(s)` : ''}
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted);">
+              ${item.draft ? `<span>${(item.draft.tweets || []).length} tweet(s)</span>` : ''}
+              ${item.published_x_url ? `<a href="${esc(item.published_x_url)}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
+              ${item.published_substack_url ? `<a href="${esc(item.published_substack_url)}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
             </div>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${isSched && rt.x_publish_configured ? `<button class="btn btn-sm btn-primary" onclick="publishToX('${esc(item.idea_id)}')">Publier maintenant</button>` : ''}
+              ${isSched ? `<button class="btn btn-sm" onclick="cancelSchedule('${esc(item.idea_id)}')">Annuler programmation</button>` : ''}
               <button class="btn btn-sm" onclick="markStatus('${esc(item.idea_id)}', 'ready')">Rouvrir dans le Studio</button>
               <button class="btn btn-sm btn-ghost" onclick="deleteIdeaWithUndo('${esc(item.idea_id)}')" style="color:var(--red);">Supprimer</button>
             </div>
           </div>
-        </article>
-      `).join('')}</div>`;
+        </article>`;
+      }).join('')}</div>`;
     }
 
     function renderLogs(data) {
@@ -2926,7 +3101,7 @@
       fetchState(true);
     }
 
-    async function startHunt(demoMode) {
+    async function startHunt(demoMode, autoChain = false) {
       const target = document.getElementById('targetSelect').value || '2';
       const minScore = document.getElementById('scoreSelect').value || '10';
       const freshness = document.getElementById('freshnessSelect').value || '3';
@@ -2955,6 +3130,7 @@
           min_quality_score: Number(minScore),
           freshness_days: Number(freshness),
           preferred_sources: sources,
+          auto_chain_generate: !!autoChain,
           demo_mode: !!demoMode,
           dry_run: !!demoMode,
         }),
@@ -2965,7 +3141,7 @@
         return;
       }
       ghProgress.startedAtMs = Date.now();
-      showToast(demoMode ? 'Chasse Démo lancée.' : 'Chasse aux idées lancée.');
+      showToast(autoChain ? 'Pipeline complet lancé (Chasse → Génération auto)...' : (demoMode ? 'Chasse Démo lancée.' : 'Chasse aux idées lancée.'));
       fetchState(true);
     }
 
@@ -3026,13 +3202,84 @@
     }
 
     async function publishToX(ideaId) {
+      showToast('Publication sur X en cours (avec graphique PNG)...');
       const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-x` + acctQs(), { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data.detail || 'Échec de publication sur X.', { type: 'error' });
+        showToast(data.detail || 'Échec de publication sur X.', { type: 'error', duration: 6000 });
         return;
       }
-      showToast(`Publié sur X (${(data.tweet_ids || []).length} tweets) ✓`);
+      showToast(`Publié sur X (${(data.tweet_ids || []).length} tweet(s)) ✓`);
+      fetchState(true);
+    }
+
+    async function publishToSubstack(ideaId) {
+      const rt = (lastState && lastState.runtime) || {};
+      if (!rt.substack_publish_configured) {
+        openAccountsDialog('apis');
+        showToast('Renseignez votre URL Substack + cookie substack.sid pour envoyer des brouillons directs.', { duration: 5000 });
+        return;
+      }
+      showToast('Envoi du brouillon vers Substack...');
+      const res = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/publish-substack` + acctQs(), { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || 'Échec Substack.', { type: 'error', duration: 6000 });
+        return;
+      }
+      showToast('Brouillon créé dans votre dashboard Substack ✓');
+      if (data.published_substack_url) window.open(data.published_substack_url, '_blank', 'noopener');
+      fetchState(true);
+    }
+
+    function openScheduleDialog(ideaId) {
+      schedulingIdeaId = ideaId;
+      const d = new Date(Date.now() + 2 * 3600 * 1000);
+      d.setMinutes(0, 0, 0);
+      const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('schedDateTimeInput').value = localIso;
+      document.getElementById('scheduleDialog').showModal();
+    }
+
+    function quickScheduleHours(hours) {
+      const d = new Date(Date.now() + hours * 3600 * 1000);
+      const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('schedDateTimeInput').value = localIso;
+      confirmScheduleIdea();
+    }
+
+    function quickScheduleTomorrow(hour) {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      d.setHours(hour, 0, 0, 0);
+      const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('schedDateTimeInput').value = localIso;
+      confirmScheduleIdea();
+    }
+
+    async function confirmScheduleIdea() {
+      if (!schedulingIdeaId) return;
+      const val = document.getElementById('schedDateTimeInput').value;
+      if (!val) return;
+      const iso = new Date(val).toISOString();
+      const res = await fetch(`/api/ideas/${encodeURIComponent(schedulingIdeaId)}/schedule` + acctQs(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: iso }),
+      });
+      document.getElementById('scheduleDialog').close();
+      if (!res.ok) { showToast('Erreur de programmation.', { type: 'error' }); return; }
+      showToast(`Publication programmée (${fmtTime(iso)}) ✓`);
+      fetchState(true);
+    }
+
+    async function cancelSchedule(ideaId) {
+      await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/schedule` + acctQs(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: null }),
+      });
+      showToast('Programmation annulée — brouillon remis dans le Studio.');
       fetchState(true);
     }
 
@@ -3074,8 +3321,58 @@
        Modals, Drawer, Lightbox & Command Palette (⌘K)
        ========================================================================= */
     /* =========================================================================
-       Multi-Account Switcher & Account Manager Dialog
+       Top-Left Account Switcher Popover & Multi-Account Manager Dialog
        ========================================================================= */
+    function toggleAccountMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const menu = document.getElementById('accountMenu');
+      const btn = document.getElementById('accountSwitcherBtn');
+      const willOpen = !menu.classList.contains('open');
+      if (willOpen) renderAccountMenu();
+      menu.classList.toggle('open', willOpen);
+      btn.setAttribute('aria-expanded', String(willOpen));
+    }
+
+    function closeAccountMenu() {
+      const menu = document.getElementById('accountMenu');
+      const btn = document.getElementById('accountSwitcherBtn');
+      if (menu) menu.classList.remove('open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    document.addEventListener('click', (e) => {
+      const wrap = document.querySelector('.account-switcher-wrap');
+      if (wrap && !wrap.contains(e.target)) closeAccountMenu();
+    });
+
+    function renderAccountMenu() {
+      const box = document.getElementById('accountMenuItems');
+      if (!box) return;
+      if (!accountsList.length) {
+        box.innerHTML = '<div style="padding:8px; font-size:12px; color:var(--muted);">Aucun compte chargé</div>';
+        return;
+      }
+      box.innerHTML = accountsList.map(a => {
+        const st = a.credentials_status || {};
+        const autoMode = (a.automation && a.automation.mode) || 'manual';
+        const initials = (a.name || 'MS').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+        const isActive = a.account_id === activeAccountId;
+        return `
+          <button class="acct-menu-item ${isActive ? 'active' : ''}" onclick="closeAccountMenu(); switchAccount('${esc(a.account_id)}');">
+            <span class="brand-square" style="width:24px; height:24px; font-size:10px; background:${esc(a.accent_color || '#1D4ED8')};">${esc(initials)}</span>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:12.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(a.name)}</div>
+              <div style="font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(a.handle)}</div>
+            </div>
+            <div style="display:flex; gap:3px; flex-shrink:0;">
+              <span class="conn-badge ${st.x_publish_configured ? 'ok' : ''}" title="${st.x_publish_configured ? 'API X connectée' : 'API X non connectée'}">X</span>
+              <span class="conn-badge ${st.substack_publish_configured ? 'ok' : ''}" title="${st.substack_publish_configured ? 'Substack connecté' : 'Substack non connecté'}">S</span>
+              ${autoMode !== 'manual' ? `<span class="conn-badge auto">Auto</span>` : ''}
+            </div>
+          </button>`;
+      }).join('');
+    }
+
     function switchAccount(accountId) {
       if (!accountId || accountId === activeAccountId) return;
       activeAccountId = accountId;
@@ -3089,11 +3386,28 @@
       if (acct) showToast(`Compte actif : ${acct.name} (${acct.handle})`);
     }
 
-    function openAccountsDialog() {
+    function setAcctModalTab(tab) {
+      ['identity', 'apis', 'auto'].forEach(t => {
+        const btn = document.getElementById(`acctTab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const pane = document.getElementById(`acctPane${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        if (btn) btn.classList.toggle('active', t === tab);
+        if (pane) pane.style.display = t === tab ? 'flex' : 'none';
+      });
+    }
+
+    function openAccountsDialog(initialTab = 'identity') {
       renderAccountsListStrip();
       const cur = accountsList.find(a => a.account_id === activeAccountId) || accountsList[0];
       if (cur) loadAccountIntoForm(cur);
       else startNewAccountForm();
+      setAcctModalTab(initialTab);
+      document.getElementById('accountsDialog').showModal();
+    }
+
+    function openNewAccountDialog() {
+      renderAccountsListStrip();
+      startNewAccountForm();
+      setAcctModalTab('identity');
       document.getElementById('accountsDialog').showModal();
     }
 
@@ -3102,10 +3416,10 @@
       if (!strip) return;
       strip.innerHTML = accountsList.map(a => {
         const st = a.credentials_status || {};
-        const xDot = st.x_publish_configured ? '✓ X' : 'X';
+        const badge = st.x_publish_configured ? 'X ✓' : 'X';
         return `<button class="btn btn-sm ${a.account_id === editingAccountId ? 'btn-primary' : ''}" onclick="selectAccountToEdit('${esc(a.account_id)}')">
           <span style="display:inline-block; width:8px; height:8px; border-radius:2px; background:${esc(a.accent_color || '#1D4ED8')};"></span>
-          ${esc(a.name)} · <span style="opacity:0.75;">${xDot}</span>
+          ${esc(a.name)} · <span style="opacity:0.8;">${badge}</span>
         </button>`;
       }).join('');
     }
@@ -3113,6 +3427,13 @@
     function selectAccountToEdit(accountId) {
       const acct = accountsList.find(a => a.account_id === accountId);
       if (acct) { loadAccountIntoForm(acct); renderAccountsListStrip(); }
+    }
+
+    function _setSecretField(id, maskedVal, defaultPlaceholder) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = '';
+      el.placeholder = maskedVal ? `Mémorisé (${maskedVal}) — laisser vide pour conserver` : defaultPlaceholder;
     }
 
     function loadAccountIntoForm(a) {
@@ -3123,12 +3444,14 @@
       document.getElementById('acctLang').value = a.language || 'en';
       document.getElementById('acctStyle').value = a.default_visual_style || 'datawrapper_clean';
       document.getElementById('acctAccent').value = a.accent_color || '#1D4ED8';
+      document.getElementById('acctStage').value = a.monetization_stage || 'growth';
       document.getElementById('acctSubstackUrl').value = (a.credentials && a.credentials.substack_publication_url) || '';
       document.getElementById('acctPillars').value = (a.editorial_pillars || []).join('\n');
       const rssLines = ((a.sources && a.sources.substacks) || []).map(s => `${s.name} | ${s.url}`);
       document.getElementById('acctRss').value = rssLines.join('\n');
       document.getElementById('acctHn').value = ((a.sources && a.sources.hackernews_queries) || []).join(', ');
       document.getElementById('acctSubs').value = ((a.sources && a.sources.subreddits) || []).map(s => s.name).join(', ');
+
       const c = a.credentials || {};
       document.getElementById('envXKey').value = c.x_api_key_env || 'X_API_KEY';
       document.getElementById('envXSecret').value = c.x_api_secret_env || 'X_API_SECRET';
@@ -3136,6 +3459,32 @@
       document.getElementById('envXTokSec').value = c.x_access_token_secret_env || 'X_ACCESS_TOKEN_SECRET';
       document.getElementById('envXBearer').value = c.x_bearer_token_env || 'X_BEARER_TOKEN';
       document.getElementById('envWebhook').value = c.webhook_url_env || 'WEBHOOK_URL';
+
+      const st = a.credentials_status || {};
+      const m = st.masked_secrets || {};
+      _setSecretField('secXKey', m.x_api_key, 'Coller X API Key...');
+      _setSecretField('secXSecret', m.x_api_secret, 'Coller X API Secret...');
+      _setSecretField('secXTok', m.x_access_token, 'Coller X Access Token...');
+      _setSecretField('secXTokSec', m.x_access_token_secret, 'Coller X Access Token Secret...');
+      _setSecretField('secXBearer', m.x_bearer_token, 'Bearer Token (optionnel)...');
+      _setSecretField('secSubstackSid', m.substack_sid_cookie, 'Coller cookie substack.sid...');
+      _setSecretField('secWebhook', m.webhook_url, 'URL webhook Discord/Telegram...');
+
+      const xSt = document.getElementById('xVaultStatus');
+      xSt.innerHTML = st.x_publish_configured
+        ? '<strong style="color:var(--green);">✓ Clés X mémorisées et prêtes pour publication directe.</strong>'
+        : 'Aucune clé X enregistrée pour ce compte. Collez vos clés ci-dessous : elles resteront en mémoire localement.';
+      const sSt = document.getElementById('subVaultStatus');
+      sSt.innerHTML = st.substack_publish_configured
+        ? '<strong style="color:var(--green);">✓ Substack connecté (envoi direct de brouillons actif).</strong>'
+        : 'Astuce : sur Substack connecté → F12 → Application → Cookies → copiez <code>substack.sid</code>.';
+
+      const auto = a.automation || {};
+      document.getElementById('acctAutoMode').value = auto.mode || 'manual';
+      document.getElementById('acctMinAutoScore').value = String(auto.min_auto_publish_score || 9.5);
+      document.getElementById('acctMaxPerDay').value = String(auto.max_posts_per_day || 2);
+      document.getElementById('acctAutoSubstack').checked = !!auto.auto_publish_substack;
+
       document.getElementById('deleteAccountBtn').style.display = a.account_id === 'market_signal_lab' ? 'none' : 'inline-flex';
       renderAccountsListStrip();
     }
@@ -3148,6 +3497,7 @@
       document.getElementById('acctLang').value = 'en';
       document.getElementById('acctStyle').value = 'datawrapper_clean';
       document.getElementById('acctAccent').value = '#0F766E';
+      document.getElementById('acctStage').value = 'growth';
       document.getElementById('acctSubstackUrl').value = '';
       document.getElementById('acctPillars').value = '';
       document.getElementById('acctRss').value = '';
@@ -3159,6 +3509,11 @@
       document.getElementById('envXTokSec').value = 'ACCT2_X_ACCESS_TOKEN_SECRET';
       document.getElementById('envXBearer').value = 'ACCT2_X_BEARER_TOKEN';
       document.getElementById('envWebhook').value = 'ACCT2_WEBHOOK_URL';
+      ['secXKey','secXSecret','secXTok','secXTokSec','secXBearer','secSubstackSid','secWebhook'].forEach(id => _setSecretField(id, '', 'Coller...'));
+      document.getElementById('acctAutoMode').value = 'manual';
+      document.getElementById('acctMinAutoScore').value = '9.5';
+      document.getElementById('acctMaxPerDay').value = '2';
+      document.getElementById('acctAutoSubstack').checked = false;
       document.getElementById('deleteAccountBtn').style.display = 'none';
       renderAccountsListStrip();
       document.getElementById('acctName').focus();
@@ -3184,6 +3539,7 @@
         language: document.getElementById('acctLang').value || 'en',
         accent_color: document.getElementById('acctAccent').value.trim() || '#1D4ED8',
         default_visual_style: document.getElementById('acctStyle').value || 'datawrapper_clean',
+        monetization_stage: document.getElementById('acctStage').value || 'growth',
         editorial_pillars: pillars,
         sources: {
           preferred_sources: ['substack', 'hackernews', 'reddit'],
@@ -3199,12 +3555,19 @@
           x_access_token_secret_env: document.getElementById('envXTokSec').value.trim(),
           x_bearer_token_env: document.getElementById('envXBearer').value.trim(),
           substack_publication_url: document.getElementById('acctSubstackUrl').value.trim(),
+          substack_sid_env: `${slug.toUpperCase()}_SUBSTACK_SID`,
           webhook_url_env: document.getElementById('envWebhook').value.trim(),
+        },
+        automation: {
+          mode: document.getElementById('acctAutoMode').value || 'manual',
+          min_auto_publish_score: Number(document.getElementById('acctMinAutoScore').value || 9.5),
+          max_posts_per_day: Number(document.getElementById('acctMaxPerDay').value || 2),
+          auto_publish_substack: document.getElementById('acctAutoSubstack').checked,
         },
       };
 
       if (appMode !== 'api') {
-        await copyText(JSON.stringify(profile, null, 2), 'Config JSON du compte copiée (ajoutez-la dans config/accounts.json puis push).');
+        await copyText(JSON.stringify(profile, null, 2), 'Config JSON du compte copiée (sur GitHub Pages, les clés API se mettent dans GitHub Secrets).');
         return;
       }
 
@@ -3217,11 +3580,91 @@
       });
       if (!res.ok) { showToast('Impossible de sauvegarder ce compte.', { type: 'error' }); return; }
       const saved = await res.json();
-      accountsList = saved.accounts || accountsList;
-      activeAccountId = saved.account.account_id;
+      const targetId = saved.account.account_id;
+
+      // Persist any entered X / Substack API keys into the local chmod-600 vault
+      const secretsPayload = {
+        x_api_key: document.getElementById('secXKey').value.trim() || null,
+        x_api_secret: document.getElementById('secXSecret').value.trim() || null,
+        x_access_token: document.getElementById('secXTok').value.trim() || null,
+        x_access_token_secret: document.getElementById('secXTokSec').value.trim() || null,
+        x_bearer_token: document.getElementById('secXBearer').value.trim() || null,
+        substack_sid_cookie: document.getElementById('secSubstackSid').value.trim() || null,
+        webhook_url: document.getElementById('secWebhook').value.trim() || null,
+      };
+      if (Object.values(secretsPayload).some(Boolean)) {
+        const sRes = await fetch(`/api/accounts/${encodeURIComponent(targetId)}/secrets`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(secretsPayload),
+        });
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          accountsList = sData.accounts || saved.accounts || accountsList;
+        }
+      } else {
+        accountsList = saved.accounts || accountsList;
+      }
+
+      activeAccountId = targetId;
       lsSet(ACCOUNT_STORAGE_KEY, activeAccountId);
       document.getElementById('accountsDialog').close();
-      showToast(`Compte '${name}' enregistré et activé ✓`);
+      showToast(`Compte '${name}' enregistré & clés mémorisées ✓`);
+      fetchState(true);
+    }
+
+    async function testAccountX() {
+      if (appMode !== 'api') {
+        showToast('Le test direct API X est disponible en mode Serveur Local / VPS.', { type: 'error' });
+        return;
+      }
+      const targetId = editingAccountId || activeAccountId;
+      // Save any newly typed keys first before testing
+      const secretsPayload = {
+        x_api_key: document.getElementById('secXKey').value.trim() || null,
+        x_api_secret: document.getElementById('secXSecret').value.trim() || null,
+        x_access_token: document.getElementById('secXTok').value.trim() || null,
+        x_access_token_secret: document.getElementById('secXTokSec').value.trim() || null,
+      };
+      if (Object.values(secretsPayload).some(Boolean)) {
+        await fetch(`/api/accounts/${encodeURIComponent(targetId)}/secrets`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(secretsPayload),
+        });
+      }
+      const res = await fetch(`/api/accounts/${encodeURIComponent(targetId)}/test-x`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || 'Connexion X refusée.', { type: 'error', duration: 6000 });
+        return;
+      }
+      const u = data.user || {};
+      showToast(`✓ Connecté à X en tant que @${u.username || u.name || 'OK'}`);
+      fetchState(true);
+    }
+
+    async function testAccountSubstack() {
+      if (appMode !== 'api') {
+        showToast('Le test direct Substack est disponible en mode Serveur Local / VPS.', { type: 'error' });
+        return;
+      }
+      const targetId = editingAccountId || activeAccountId;
+      const sid = document.getElementById('secSubstackSid').value.trim();
+      if (sid) {
+        await fetch(`/api/accounts/${encodeURIComponent(targetId)}/secrets`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ substack_sid_cookie: sid }),
+        });
+      }
+      const res = await fetch(`/api/accounts/${encodeURIComponent(targetId)}/test-substack`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || 'Connexion Substack refusée.', { type: 'error', duration: 6000 });
+        return;
+      }
+      showToast(`✓ Substack connecté (${data.publication_url})`);
       fetchState(true);
     }
 

@@ -1,11 +1,10 @@
 """FastAPI Multi-Account Workflow Studio backend for Personal Monetizer.
 
-Supports managing multiple independent X + Substack publications (e.g. Finance, Cybersecurity)
-from a single control center:
-- Isolated Idea Queues, Drafts, History, Sources, and API credential env mappings per account.
-- Stage 1: On-demand & scheduled Auto-Hunt across all active accounts with early-stopping.
-- Stage 2: Single-click content + human Apache ECharts PNG + Fact-Check + 10/10 Quality Agent.
-- Inline draft editing (`PATCH /api/ideas/{id}/draft`) and full UI account configuration.
+Supports managing multiple independent X + Substack publications from one UI:
+- Top-level multi-account registry (`config/accounts.json`) + gitignored chmod-600 SecretsVault (`data/secrets_vault.json`).
+- Direct publishing to X (API v2 + PNG chart upload + live URL) and Substack (native draft with paywall).
+- Live credential verification (`POST /api/accounts/{id}/test-x` and `/test-substack`).
+- Per-account Autopilot (`manual` | `auto_generate` | `auto_publish`) + scheduled post queue (`scheduled_at`).
 """
 
 from __future__ import annotations
@@ -26,7 +25,15 @@ from pydantic import BaseModel, Field
 from src.engine import generate_content_for_idea, hunt_ideas
 from src.main import _build_demo_posts
 from src.processors.models import ContentFormat, VisualStyle
-from src.publishers.x_publisher import publish_draft_to_x
+from src.publishers.substack_publisher import (
+    publish_draft_to_substack,
+    verify_substack_connection,
+)
+from src.publishers.x_publisher import (
+    publish_draft_to_x,
+    tweet_url_from_id,
+    verify_x_credentials,
+)
 from src.utils.accounts import (
     DEFAULT_ACCOUNTS_PATH,
     FLAGSHIP_ACCOUNT_ID,
@@ -35,11 +42,13 @@ from src.utils.accounts import (
     account_credentials_status,
     resolve_account_paths,
     resolve_account_settings,
+    resolve_substack_cookie,
     slugify_account_id,
 )
 from src.utils.config import DATA_DIR, MonetizationStage, Settings, load_settings
 from src.utils.logger import get_logger
 from src.utils.pipeline_store import DEFAULT_STORE_PATH, PipelineStore
+from src.utils.secrets_vault import DEFAULT_VAULT_PATH, SecretsVault
 
 logger = get_logger(__name__)
 
@@ -55,6 +64,7 @@ class HuntRequest(BaseModel):
     freshness_days: Optional[int] = Field(default=None, ge=1, le=14)
     enable_last30days: Optional[bool] = None
     preferred_sources: Optional[List[str]] = None
+    auto_chain_generate: bool = False
     dry_run: bool = False
     demo_mode: bool = False
 
@@ -70,9 +80,15 @@ class GenerateRequest(BaseModel):
 
 
 class StatusUpdateRequest(BaseModel):
-    """Payload to mark an idea as published, archived, or queued."""
+    """Payload to mark an idea as published, archived, scheduled, or queued."""
 
     status: str
+
+
+class ScheduleRequest(BaseModel):
+    """Payload to schedule a ready draft for automatic publishing (or clear schedule)."""
+
+    scheduled_at: Optional[str] = None
 
 
 class DraftUpdateRequest(BaseModel):
@@ -82,6 +98,19 @@ class DraftUpdateRequest(BaseModel):
     x_article_markdown: Optional[str] = None
     substack_article_markdown: Optional[str] = None
     subscriber_only_bonus: Optional[str] = None
+
+
+class AccountSecretsUpdateRequest(BaseModel):
+    """Payload to store per-account X API & Substack credentials in the local chmod-600 vault."""
+
+    x_api_key: Optional[str] = None
+    x_api_secret: Optional[str] = None
+    x_access_token: Optional[str] = None
+    x_access_token_secret: Optional[str] = None
+    x_bearer_token: Optional[str] = None
+    substack_sid_cookie: Optional[str] = None
+    webhook_url: Optional[str] = None
+    clear_fields: List[str] = Field(default_factory=list)
 
 
 class ConfigUpdateRequest(BaseModel):
@@ -98,16 +127,18 @@ class ConfigUpdateRequest(BaseModel):
 
 
 class JobManager:
-    """Manages per-account background Idea Hunt, generation jobs, and multi-account Auto-Hunt."""
+    """Manages per-account hunts, generation, Autopilot chaining, and scheduled publishing."""
 
     def __init__(
         self,
         registry: AccountRegistry,
+        vault: SecretsVault,
         base_data_dir: Path = DATA_DIR,
         flagship_store_override: Optional[Path] = None,
         settings: Optional[Settings] = None,
     ) -> None:
         self.registry = registry
+        self.vault = vault
         self.base_data_dir = Path(base_data_dir)
         self._flagship_store_override = Path(flagship_store_override) if flagship_store_override else None
         self._settings_override = settings
@@ -140,7 +171,12 @@ class JobManager:
     def get_account_settings(self, account_id: Optional[str] = None) -> Settings:
         acct = self.get_account(account_id)
         base = self.get_base_settings()
-        return resolve_account_settings(acct, base, base_data_dir=self.base_data_dir)
+        return resolve_account_settings(
+            acct,
+            base,
+            base_data_dir=self.base_data_dir,
+            vault=self.vault,
+        )
 
     def is_hunt_running(self, account_id: str) -> bool:
         t = self._hunt_threads.get(account_id)
@@ -151,8 +187,8 @@ class JobManager:
             return
         self._scheduler_stop.clear()
         self._scheduler_thread = threading.Thread(
-            target=self._auto_hunt_loop,
-            name="multi-account-auto-hunt",
+            target=self._automation_loop,
+            name="multi-account-autopilot",
             daemon=True,
         )
         self._scheduler_thread.start()
@@ -162,34 +198,183 @@ class JobManager:
         for ev in self._hunt_cancels.values():
             ev.set()
 
-    def _auto_hunt_loop(self) -> None:
+    def publish_idea_everywhere(
+        self,
+        account_id: str,
+        idea_id: str,
+        include_x: bool = True,
+        include_substack: bool = False,
+    ) -> Dict[str, Any]:
+        """Publish an idea's ready draft to X and/or Substack and record live links."""
+        acct = self.get_account(account_id)
+        store = self.get_store(acct.account_id)
+        idea = store.get_idea(idea_id)
+        if not idea or not idea.draft:
+            raise KeyError("Generated draft not found for this idea.")
+
+        cur_settings = self.get_account_settings(acct.account_id)
+        x_url: Optional[str] = None
+        tweet_ids: List[str] = []
+        sub_url: Optional[str] = None
+
+        if include_x:
+            tweet_ids = publish_draft_to_x(idea.draft, cur_settings)
+            if tweet_ids:
+                x_url = tweet_url_from_id(tweet_ids[0], acct.handle)
+
+        if include_substack:
+            sid = resolve_substack_cookie(acct, vault=self.vault)
+            pub_url = acct.credentials.substack_publication_url
+            if pub_url and sid:
+                sub_res = publish_draft_to_substack(idea.draft, pub_url, sid)
+                sub_url = sub_res.get("edit_url")
+            elif not include_x:
+                raise ValueError("URL Substack et cookie substack.sid requis dans Comptes & API.")
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        store.update_idea_status(
+            idea_id,
+            "published" if include_x else idea.status,
+            clear_schedule=include_x,
+            published_at=now_iso if include_x else idea.published_at,
+            published_x_url=x_url or idea.published_x_url,
+            published_substack_url=sub_url or idea.published_substack_url,
+            error_message=None,
+        )
+
+        msg_parts = []
+        if x_url:
+            msg_parts.append(f"X ({len(tweet_ids)} tweet(s))")
+        if sub_url:
+            msg_parts.append("brouillon Substack")
+        store.add_activity(
+            f"Publié '{idea.topic.title[:55]}' sur {' + '.join(msg_parts) or acct.handle}."
+        )
+        return {
+            "published": True,
+            "tweet_ids": tweet_ids,
+            "published_x_url": x_url,
+            "published_substack_url": sub_url,
+        }
+
+    def _maybe_auto_publish(self, acct: AccountProfile, idea_id: str) -> None:
+        """If account is in ``auto_publish`` mode and quality meets the bar, publish automatically."""
+        if acct.automation.mode != "auto_publish":
+            return
+        store = self.get_store(acct.account_id)
+        idea = store.get_idea(idea_id)
+        if not idea or not idea.draft or idea.status != "ready":
+            return
+
+        if store.count_published_today() >= acct.automation.max_posts_per_day:
+            store.add_activity(
+                f"Pilote auto : limite quotidienne atteinte ({acct.automation.max_posts_per_day}/jour) pour {acct.name}.",
+                level="warning",
+            )
+            return
+
+        fc = idea.draft.fact_check
+        cr = idea.draft.critic_review
+        score = cr.overall_score if cr else 0.0
+        fact_ok = (fc is None) or (fc.status == "VERIFIED")
+        cred = account_credentials_status(acct, self.get_base_settings(), vault=self.vault)
+
+        if not fact_ok or score < acct.automation.min_auto_publish_score:
+            store.add_activity(
+                f"Pilote auto : brouillon gardé en Studio pour relecture "
+                f"(Critic {score:.1f}/10 < {acct.automation.min_auto_publish_score}, Fact-Check {fc.status if fc else 'N/A'}).",
+                level="warning",
+            )
+            return
+
+        if not cred["x_publish_configured"]:
+            store.add_activity(
+                f"Pilote auto : clés API X manquantes pour {acct.name} — brouillon prêt en Studio.",
+                level="warning",
+            )
+            return
+
+        try:
+            self.publish_idea_everywhere(
+                acct.account_id,
+                idea_id,
+                include_x=True,
+                include_substack=acct.automation.auto_publish_substack and cred["substack_publish_configured"],
+            )
+        except Exception as exc:
+            store.add_activity(f"Pilote auto : échec publication X ({exc}).", level="error")
+
+    def _automation_loop(self) -> None:
+        """Every 30s across all accounts: run due scheduled posts AND due Auto-Hunt/Autopilot jobs."""
         while not self._scheduler_stop.wait(timeout=30.0):
+            now = datetime.now(timezone.utc)
             for acct in self.registry.list_accounts():
                 try:
                     store = self.get_store(acct.account_id)
-                    cfg = store.get_state().config
+                    state = store.get_state()
+
+                    # 1. Publish due scheduled drafts
+                    for item in state.ideas:
+                        if item.status != "scheduled" or not item.scheduled_at or not item.draft:
+                            continue
+                        try:
+                            due_dt = datetime.fromisoformat(item.scheduled_at.replace("Z", "+00:00"))
+                        except ValueError:
+                            continue
+                        if now >= due_dt:
+                            cred = account_credentials_status(acct, self.get_base_settings(), vault=self.vault)
+                            if not cred["x_publish_configured"]:
+                                store.update_idea_status(
+                                    item.idea_id,
+                                    "ready",
+                                    clear_schedule=True,
+                                    error_message="Publication programmée annulée : clés API X non configurées.",
+                                )
+                                continue
+                            try:
+                                self.publish_idea_everywhere(
+                                    acct.account_id,
+                                    item.idea_id,
+                                    include_x=True,
+                                    include_substack=acct.automation.auto_publish_substack
+                                    and cred["substack_publish_configured"],
+                                )
+                            except Exception as exc:
+                                store.update_idea_status(
+                                    item.idea_id,
+                                    "ready",
+                                    clear_schedule=True,
+                                    error_message=f"Échec publication programmée : {exc}",
+                                )
+
+                    # 2. Trigger due Auto-Hunt (+ optional Auto-Generate / Auto-Publish chain)
+                    cfg = state.config
                     if not cfg.enabled or self.is_hunt_running(acct.account_id):
                         continue
 
                     due = True
                     if cfg.last_hunt_at:
                         last_dt = datetime.fromisoformat(cfg.last_hunt_at.replace("Z", "+00:00"))
-                        due = datetime.now(timezone.utc) >= last_dt + timedelta(minutes=cfg.interval_minutes)
+                        due = now >= last_dt + timedelta(minutes=cfg.interval_minutes)
 
                     if due:
                         settings = self.get_account_settings(acct.account_id)
                         if not settings.gemini_api_key:
                             store.add_activity(
-                                "Auto-Hunt skipped: GEMINI_API_KEY not configured in .env.",
+                                "Auto-Hunt ignoré : GEMINI_API_KEY manquant dans .env.",
                                 level="warning",
                             )
                             continue
+                        chain = acct.automation.mode in {"auto_generate", "auto_publish"}
                         store.add_activity(
-                            f"Auto-Hunt triggered for {acct.name} (every {cfg.interval_minutes} min)."
+                            f"Auto-Hunt déclenché pour {acct.name} (mode={acct.automation.mode})."
                         )
-                        self.start_hunt(HuntRequest(account_id=acct.account_id), account_id=acct.account_id)
+                        self.start_hunt(
+                            HuntRequest(account_id=acct.account_id, auto_chain_generate=chain),
+                            account_id=acct.account_id,
+                        )
                 except Exception as exc:
-                    logger.warning("Auto-Hunt check failed for %s: %s", acct.account_id, exc)
+                    logger.warning("Automation loop check failed for %s: %s", acct.account_id, exc)
 
     def start_hunt(self, req: HuntRequest, account_id: Optional[str] = None) -> bool:
         acct = self.get_account(account_id or req.account_id)
@@ -217,6 +402,7 @@ class JobManager:
                 if req.preferred_sources is not None
                 else (cfg.preferred_sources or acct.sources.preferred_sources)
             )
+            should_chain = req.auto_chain_generate or acct.automation.mode in {"auto_generate", "auto_publish"}
 
             def _on_progress(msg: str) -> None:
                 meta = self._hunt_meta.setdefault(aid, {})
@@ -238,7 +424,7 @@ class JobManager:
                 try:
                     settings = self.get_account_settings(aid)
                     demo_posts = _build_demo_posts() if req.demo_mode else None
-                    hunt_ideas(
+                    added = hunt_ideas(
                         store=store,
                         settings=settings,
                         target_ideas=target,
@@ -253,6 +439,21 @@ class JobManager:
                         on_progress=_on_progress,
                     )
                     self._hunt_meta.setdefault(aid, {})["percent"] = 100
+
+                    if should_chain and added and not cancel_ev.is_set():
+                        for idea in added:
+                            if cancel_ev.is_set():
+                                break
+                            self.start_generation(
+                                idea.idea_id,
+                                GenerateRequest(
+                                    account_id=aid,
+                                    visual_style=acct.default_visual_style,
+                                    dry_run=req.dry_run or req.demo_mode,
+                                ),
+                                account_id=aid,
+                                allow_autopublish=not (req.dry_run or req.demo_mode),
+                            )
                 except Exception as exc:
                     logger.error("Idea hunt failed for %s: %s", aid, exc)
                     store.add_activity(f"Idea hunt error: {exc}", level="error")
@@ -272,10 +473,16 @@ class JobManager:
         ev = self._hunt_cancels.get(aid)
         if ev:
             ev.set()
-        self.get_store(aid).add_activity("Stop requested by user — halting current Idea Hunt...", level="warning")
+        self.get_store(aid).add_activity("Arrêt demandé par l'utilisateur...", level="warning")
         return True
 
-    def start_generation(self, idea_id: str, req: GenerateRequest, account_id: Optional[str] = None) -> bool:
+    def start_generation(
+        self,
+        idea_id: str,
+        req: GenerateRequest,
+        account_id: Optional[str] = None,
+        allow_autopublish: bool = False,
+    ) -> bool:
         acct = self.get_account(account_id or req.account_id)
         aid = acct.account_id
         store = self.get_store(aid)
@@ -304,6 +511,8 @@ class JobManager:
                     account=acct,
                     dry_run=req.dry_run,
                 )
+                if allow_autopublish:
+                    self._maybe_auto_publish(acct, idea_id)
             except Exception as exc:
                 logger.error("Generation failed for %s (%s): %s", idea_id, aid, exc)
             finally:
@@ -329,7 +538,7 @@ class JobManager:
             else:
                 next_run_iso = datetime.now(timezone.utc).isoformat()
 
-        cred_status = account_credentials_status(acct, self.get_base_settings())
+        cred_status = account_credentials_status(acct, self.get_base_settings(), vault=self.vault)
         return {
             "account_id": aid,
             "hunt_running": running,
@@ -340,7 +549,9 @@ class JobManager:
             "gemini_configured": bool(settings.gemini_api_key),
             "gemini_model": settings.gemini_model,
             "x_publish_configured": cred_status["x_publish_configured"],
+            "substack_publish_configured": cred_status["substack_publish_configured"],
             "credentials_status": cred_status,
+            "automation": acct.automation.model_dump(),
             "next_auto_hunt_at": next_run_iso,
             "brand": {
                 "name": acct.name,
@@ -372,14 +583,18 @@ def create_app(
     store_path: str | Path = DEFAULT_STORE_PATH,
     settings: Optional[Settings] = None,
     accounts_path: str | Path = DEFAULT_ACCOUNTS_PATH,
+    vault_path: Optional[str | Path] = None,
     enable_scheduler: bool = True,
 ) -> FastAPI:
     """Create and configure the Multi-Account Workflow Studio FastAPI app."""
     store_p = Path(store_path)
     base_data_dir = store_p.parent if store_p != DEFAULT_STORE_PATH else DATA_DIR
+    resolved_vault_path = Path(vault_path) if vault_path else (base_data_dir / "secrets_vault.json")
     registry = AccountRegistry(path=accounts_path)
+    vault = SecretsVault(path=resolved_vault_path)
     manager = JobManager(
         registry=registry,
+        vault=vault,
         base_data_dir=base_data_dir,
         flagship_store_override=store_p,
         settings=settings,
@@ -394,6 +609,7 @@ def create_app(
 
     app = FastAPI(title="Personal Monetizer — Multi-Account Workflow Studio", lifespan=lifespan)
     app.state.registry = registry
+    app.state.vault = vault
     app.state.manager = manager
 
     studio_user = os.getenv("STUDIO_USERNAME", "admin").strip()
@@ -433,7 +649,7 @@ def create_app(
         out = []
         for acct in registry.list_accounts():
             row = acct.model_dump()
-            row["credentials_status"] = account_credentials_status(acct, base)
+            row["credentials_status"] = account_credentials_status(acct, base, vault=vault)
             out.append(row)
         return out
 
@@ -451,7 +667,7 @@ def create_app(
         )
         saved = registry.upsert_account(clean)
         manager.get_store(saved.account_id).add_activity(
-            f"Account '{saved.name}' ({saved.handle}) configured in Workflow Studio."
+            f"Compte '{saved.name}' ({saved.handle}) créé dans Workflow Studio."
         )
         return {"account": saved.model_dump(), "accounts": _serialize_accounts()}
 
@@ -459,9 +675,46 @@ def create_app(
     def update_account(account_id: str, profile: AccountProfile) -> Dict[str, Any]:
         saved = registry.upsert_account(profile.model_copy(update={"account_id": account_id}))
         manager.get_store(saved.account_id).add_activity(
-            f"Updated account settings & API mapping for '{saved.name}'."
+            f"Paramètres & automatisation mis à jour pour '{saved.name}'."
         )
         return {"account": saved.model_dump(), "accounts": _serialize_accounts()}
+
+    @app.put("/api/accounts/{account_id}/secrets")
+    def save_account_secrets(account_id: str, req: AccountSecretsUpdateRequest) -> Dict[str, Any]:
+        acct = manager.get_account(account_id)
+        masked = vault.set_account_secrets(
+            acct.account_id,
+            req.model_dump(exclude={"clear_fields"}),
+            clear_fields=req.clear_fields,
+        )
+        manager.get_store(acct.account_id).add_activity(
+            f"Clés API enregistrées localement (coffre sécurisé) pour '{acct.name}'."
+        )
+        return {
+            "account_id": acct.account_id,
+            "masked_secrets": masked,
+            "credentials_status": account_credentials_status(acct, manager.get_base_settings(), vault=vault),
+            "accounts": _serialize_accounts(),
+        }
+
+    @app.post("/api/accounts/{account_id}/test-x")
+    def test_account_x(account_id: str) -> Dict[str, Any]:
+        cur_settings = manager.get_account_settings(account_id)
+        try:
+            user = verify_x_credentials(cur_settings)
+            return {"connected": True, "user": user}
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/accounts/{account_id}/test-substack")
+    def test_account_substack(account_id: str) -> Dict[str, Any]:
+        acct = manager.get_account(account_id)
+        sid = resolve_substack_cookie(acct, vault=vault) or ""
+        try:
+            res = verify_substack_connection(acct.credentials.substack_publication_url, sid)
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.delete("/api/accounts/{account_id}")
     def remove_account(account_id: str) -> Dict[str, Any]:
@@ -469,8 +722,9 @@ def create_app(
         if not deleted:
             raise HTTPException(
                 status_code=400,
-                detail="Cannot delete the primary flagship account or unknown account.",
+                detail="Impossible de supprimer le compte principal ou compte introuvable.",
             )
+        vault.clear_account_secrets(account_id)
         return {"deleted": True, "accounts": _serialize_accounts()}
 
     @app.get("/api/state")
@@ -513,8 +767,8 @@ def create_app(
         updated = store.update_config(req.model_dump(exclude_none=True))
         state_txt = "ON" if updated.enabled else "OFF"
         store.add_activity(
-            f"Settings updated ({acct.name}): Auto-Hunt {state_txt} (every {updated.interval_minutes}m, "
-            f"target {updated.target_ideas} ideas >= {updated.min_quality_score}/10, freshness {updated.freshness_days}d)."
+            f"Réglages ({acct.name}) : Auto-Hunt {state_txt} ({updated.interval_minutes}m, "
+            f"{updated.target_ideas} idées >= {updated.min_quality_score}/10, {updated.freshness_days}j)."
         )
         return {"config": updated.model_dump(), "runtime": manager.get_runtime_status(acct.account_id)}
 
@@ -526,7 +780,7 @@ def create_app(
         aid = account_id or req.account_id
         started = manager.start_hunt(req, account_id=aid)
         if not started:
-            raise HTTPException(status_code=409, detail="An Idea Hunt is already running for this account.")
+            raise HTTPException(status_code=409, detail="Une chasse est déjà en cours pour ce compte.")
         return {"started": True, "runtime": manager.get_runtime_status(aid)}
 
     @app.post("/api/hunt/stop")
@@ -546,7 +800,7 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         if not started:
-            raise HTTPException(status_code=409, detail="Generation already running for this idea.")
+            raise HTTPException(status_code=409, detail="Génération déjà en cours pour cette idée.")
         return {"started": True, "idea_id": idea_id}
 
     @app.post("/api/ideas/{idea_id}/status")
@@ -555,14 +809,43 @@ def create_app(
         req: StatusUpdateRequest,
         account_id: Optional[str] = Query(default=None),
     ) -> Dict[str, Any]:
-        if req.status not in {"queued", "ready", "published", "archived"}:
+        if req.status not in {"queued", "ready", "scheduled", "published", "archived"}:
             raise HTTPException(status_code=400, detail="Invalid status.")
         store = manager.get_store(account_id)
-        updated = store.update_idea_status(idea_id, req.status)  # type: ignore[arg-type]
+        pub_at = datetime.now(timezone.utc).isoformat() if req.status == "published" else None
+        updated = store.update_idea_status(
+            idea_id,
+            req.status,  # type: ignore[arg-type]
+            clear_schedule=(req.status != "scheduled"),
+            published_at=pub_at,
+        )
         if not updated:
             raise HTTPException(status_code=404, detail="Idea not found.")
-        store.add_activity(f"Marked '{updated.topic.title[:60]}' as {req.status}.")
+        store.add_activity(f"Marqué '{updated.topic.title[:60]}' comme {req.status}.")
         return {"idea": updated.model_dump()}
+
+    @app.post("/api/ideas/{idea_id}/schedule")
+    def schedule_idea(
+        idea_id: str,
+        req: ScheduleRequest,
+        account_id: Optional[str] = Query(default=None),
+    ) -> Dict[str, Any]:
+        store = manager.get_store(account_id)
+        idea = store.get_idea(idea_id)
+        if not idea or not idea.draft:
+            raise HTTPException(status_code=404, detail="Brouillon prêt introuvable.")
+        if req.scheduled_at:
+            updated = store.update_idea_status(
+                idea_id,
+                "scheduled",
+                scheduled_at=req.scheduled_at,
+                error_message=None,
+            )
+            store.add_activity(f"Publication programmée pour '{idea.topic.title[:50]}' ({req.scheduled_at}).")
+        else:
+            updated = store.update_idea_status(idea_id, "ready", clear_schedule=True)
+            store.add_activity(f"Programmation annulée pour '{idea.topic.title[:50]}'.")
+        return {"idea": updated.model_dump() if updated else None}
 
     @app.patch("/api/ideas/{idea_id}/draft")
     def update_idea_draft(
@@ -580,7 +863,7 @@ def create_app(
         )
         if not updated:
             raise HTTPException(status_code=404, detail="Idea or generated draft not found.")
-        store.add_activity(f"Saved manual copy edits for '{updated.topic.title[:60]}'.")
+        store.add_activity(f"Modifications enregistrées pour '{updated.topic.title[:60]}'.")
         return {"idea": updated.model_dump()}
 
     @app.delete("/api/ideas/{idea_id}")
@@ -599,18 +882,33 @@ def create_app(
         account_id: Optional[str] = Query(default=None),
     ) -> Dict[str, Any]:
         acct = manager.get_account(account_id)
-        store = manager.get_store(acct.account_id)
-        idea = store.get_idea(idea_id)
-        if not idea or not idea.draft:
-            raise HTTPException(status_code=404, detail="Generated draft not found for this idea.")
-        cur_settings = manager.get_account_settings(acct.account_id)
         try:
-            tweet_ids = publish_draft_to_x(idea.draft, cur_settings)
-            store.update_idea_status(idea_id, "published")
-            store.add_activity(
-                f"Published '{idea.topic.title[:55]}' to {acct.handle} ({len(tweet_ids)} tweets)."
+            return manager.publish_idea_everywhere(
+                acct.account_id,
+                idea_id,
+                include_x=True,
+                include_substack=False,
             )
-            return {"published": True, "tweet_ids": tweet_ids}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/ideas/{idea_id}/publish-substack")
+    def publish_idea_to_substack(
+        idea_id: str,
+        account_id: Optional[str] = Query(default=None),
+    ) -> Dict[str, Any]:
+        acct = manager.get_account(account_id)
+        try:
+            return manager.publish_idea_everywhere(
+                acct.account_id,
+                idea_id,
+                include_x=False,
+                include_substack=True,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

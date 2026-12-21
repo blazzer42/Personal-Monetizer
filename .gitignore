@@ -31,11 +31,13 @@ wheels/
 # Playwright
 /pw-browsers/
 
-# Generated runtime data (keep folder structure via .gitkeep)
+# Generated runtime data & local secrets vault (NEVER commit secrets!)
 _site/
 _pages_prev/
 data/history.json
 data/pipeline_store.json
 data/pipeline_store.tmp
+data/secrets_vault.json
+data/accounts/
 data/drafts/
 !data/.gitkeep

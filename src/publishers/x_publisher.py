@@ -25,7 +25,54 @@ from src.utils.logger import get_logger
 logger = get_logger(__name__)
 
 X_TWEETS_ENDPOINT = "https://api.x.com/2/tweets"
+X_USERS_ME_ENDPOINT = "https://api.x.com/2/users/me"
 X_MEDIA_UPLOAD_ENDPOINT = "https://upload.twitter.com/1.1/media/upload.json"
+
+
+def tweet_url_from_id(tweet_id: str, handle: str = "") -> str:
+    """Return a clickable X status URL for a published tweet ID."""
+    clean_handle = handle.strip().lstrip("@")
+    if clean_handle:
+        return f"https://x.com/{clean_handle}/status/{tweet_id}"
+    return f"https://x.com/i/web/status/{tweet_id}"
+
+
+def verify_x_credentials(settings: Settings) -> Dict[str, str]:
+    """Verify OAuth 1.0a X API credentials by calling ``GET /2/users/me``."""
+    required = [
+        settings.x_api_key,
+        settings.x_api_secret,
+        settings.x_access_token,
+        settings.x_access_token_secret,
+    ]
+    if not all(required):
+        raise ValueError(
+            "Clés X incomplètes (API Key, API Secret, Access Token et Access Token Secret requis)."
+        )
+
+    auth_header = build_oauth1_header(
+        method="GET",
+        url=X_USERS_ME_ENDPOINT,
+        api_key=settings.x_api_key or "",
+        api_secret=settings.x_api_secret or "",
+        access_token=settings.x_access_token or "",
+        access_token_secret=settings.x_access_token_secret or "",
+    )
+    response = requests.get(
+        X_USERS_ME_ENDPOINT,
+        headers={"Authorization": auth_header},
+        timeout=15,
+    )
+    if not (200 <= response.status_code < 300):
+        raise RuntimeError(
+            f"Échec d'authentification X ({response.status_code}): {response.text[:220]}"
+        )
+    data = response.json().get("data", {})
+    return {
+        "id": str(data.get("id", "")),
+        "username": str(data.get("username", "")),
+        "name": str(data.get("name", "")),
+    }
 
 
 def _percent_encode(value: str) -> str:

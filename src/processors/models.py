@@ -171,7 +171,7 @@ class GeneratedDraft(BaseModel):
     editorial_notes: str = ""
 
 
-IdeaStatus = Literal["queued", "generating", "ready", "published", "archived"]
+IdeaStatus = Literal["queued", "generating", "ready", "scheduled", "published", "archived"]
 
 
 class IdeaItem(BaseModel):
@@ -188,5 +188,9 @@ class IdeaItem(BaseModel):
     topic: CuratedTopic
     source_posts: List[Dict[str, Any]] = Field(default_factory=list)
     draft: Optional[GeneratedDraft] = None
+    scheduled_at: Optional[str] = None
+    published_at: Optional[str] = None
+    published_x_url: Optional[str] = None
+    published_substack_url: Optional[str] = None
     error_message: Optional[str] = None
 

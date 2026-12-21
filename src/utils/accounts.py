@@ -1,8 +1,9 @@
-"""Multi-account registry and per-account credential/path resolution.
+"""Multi-account registry and per-account credential/path/automation resolution.
 
 Allows managing multiple independent X + Substack publications (e.g. Finance, Cybersecurity, Tech)
-from one Workflow Studio UI, with isolated queues, sources, visual styling, and API env-var names.
-Zero raw secrets are ever stored in JSON.
+from one Workflow Studio UI, with isolated queues, sources, autopilot settings, and credentials.
+Raw secrets are NEVER stored in ``config/accounts.json``—they live strictly in the gitignored
+local ``data/secrets_vault.json`` (chmod 0600) or environment variables / GitHub Secrets.
 """
 
 from __future__ import annotations
@@ -12,18 +13,21 @@ import os
 import re
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field
 
 from src.processors.models import VisualStyle
 from src.utils.config import CONFIG_DIR, DATA_DIR, MonetizationStage, Settings
 from src.utils.logger import get_logger
+from src.utils.secrets_vault import SecretsVault
 
 logger = get_logger(__name__)
 
 DEFAULT_ACCOUNTS_PATH = CONFIG_DIR / "accounts.json"
 FLAGSHIP_ACCOUNT_ID = "market_signal_lab"
+
+AutomationMode = Literal["manual", "auto_generate", "auto_publish"]
 
 
 class AccountCredentialsEnv(BaseModel):
@@ -35,7 +39,17 @@ class AccountCredentialsEnv(BaseModel):
     x_access_token_secret_env: str = "X_ACCESS_TOKEN_SECRET"
     x_bearer_token_env: str = "X_BEARER_TOKEN"
     substack_publication_url: str = ""
+    substack_sid_env: str = "SUBSTACK_SID"
     webhook_url_env: str = "WEBHOOK_URL"
+
+
+class AccountAutomationConfig(BaseModel):
+    """Per-account end-to-end automation settings."""
+
+    mode: AutomationMode = "manual"
+    min_auto_publish_score: float = Field(default=9.5, ge=7.0, le=10.0)
+    max_posts_per_day: int = Field(default=2, ge=1, le=10)
+    auto_publish_substack: bool = False
 
 
 class AccountSources(BaseModel):
@@ -66,6 +80,7 @@ class AccountProfile(BaseModel):
     editorial_pillars: List[str] = Field(default_factory=list)
     sources: AccountSources = Field(default_factory=AccountSources)
     credentials: AccountCredentialsEnv = Field(default_factory=AccountCredentialsEnv)
+    automation: AccountAutomationConfig = Field(default_factory=AccountAutomationConfig)
 
 
 class AccountsFile(BaseModel):
@@ -85,10 +100,7 @@ def resolve_account_paths(
     account_id: str,
     base_data_dir: Path = DATA_DIR,
 ) -> Tuple[Path, Path, Path]:
-    """Return ``(store_path, history_path, drafts_dir)`` isolated per account.
-
-    The flagship account keeps the root ``data/`` paths for 100% backward compatibility.
-    """
+    """Return ``(store_path, history_path, drafts_dir)`` isolated per account."""
     clean_id = slugify_account_id(account_id)
     if clean_id == FLAGSHIP_ACCOUNT_ID:
         return (
@@ -108,16 +120,20 @@ def resolve_account_settings(
     account: AccountProfile,
     base_settings: Settings,
     base_data_dir: Optional[Path] = None,
+    vault: Optional[SecretsVault] = None,
 ) -> Settings:
-    """Resolve account-specific env credentials and isolated storage paths into ``Settings``."""
+    """Resolve credentials (Vault -> Env var -> Flagship fallback) & isolated storage paths."""
     data_root = base_data_dir or base_settings.history_file.parent
     _, history_path, drafts_dir = resolve_account_paths(account.account_id, base_data_dir=data_root)
 
     creds = account.credentials
     is_flagship = account.account_id == FLAGSHIP_ACCOUNT_ID
+    vault_secrets = vault.get_account_secrets(account.account_id) if vault else {}
 
-    def _env(var_name: str, fallback: Optional[str]) -> Optional[str]:
-        val = os.getenv(var_name.strip()) if var_name and var_name.strip() else None
+    def _pick(vault_key: str, env_name: str, fallback: Optional[str]) -> Optional[str]:
+        if vault_secrets.get(vault_key):
+            return vault_secrets[vault_key]
+        val = os.getenv(env_name.strip()) if env_name and env_name.strip() else None
         if val:
             return val
         return fallback if is_flagship else None
@@ -127,19 +143,48 @@ def resolve_account_settings(
             "monetization_stage": account.monetization_stage,
             "drafts_dir": drafts_dir,
             "history_file": history_path,
-            "x_api_key": _env(creds.x_api_key_env, base_settings.x_api_key),
-            "x_api_secret": _env(creds.x_api_secret_env, base_settings.x_api_secret),
-            "x_access_token": _env(creds.x_access_token_env, base_settings.x_access_token),
-            "x_access_token_secret": _env(creds.x_access_token_secret_env, base_settings.x_access_token_secret),
-            "x_bearer_token": _env(creds.x_bearer_token_env, base_settings.x_bearer_token),
-            "webhook_url": _env(creds.webhook_url_env, base_settings.webhook_url),
+            "x_api_key": _pick("x_api_key", creds.x_api_key_env, base_settings.x_api_key),
+            "x_api_secret": _pick("x_api_secret", creds.x_api_secret_env, base_settings.x_api_secret),
+            "x_access_token": _pick("x_access_token", creds.x_access_token_env, base_settings.x_access_token),
+            "x_access_token_secret": _pick(
+                "x_access_token_secret",
+                creds.x_access_token_secret_env,
+                base_settings.x_access_token_secret,
+            ),
+            "x_bearer_token": _pick("x_bearer_token", creds.x_bearer_token_env, base_settings.x_bearer_token),
+            "webhook_url": _pick("webhook_url", creds.webhook_url_env, base_settings.webhook_url),
         }
     )
 
 
-def account_credentials_status(account: AccountProfile, base_settings: Settings) -> Dict[str, Any]:
-    """Return safe boolean status of whether this account's X/Webhook env vars are populated."""
-    resolved = resolve_account_settings(account, base_settings)
+def resolve_substack_cookie(
+    account: AccountProfile,
+    vault: Optional[SecretsVault] = None,
+) -> Optional[str]:
+    """Resolve persisted Substack ``substack.sid`` session cookie from Vault or env var."""
+    if vault:
+        saved = vault.get_account_secrets(account.account_id).get("substack_sid_cookie")
+        if saved:
+            return saved
+    env_name = account.credentials.substack_sid_env.strip()
+    if env_name:
+        val = os.getenv(env_name)
+        if val:
+            return val.strip()
+    if account.account_id == FLAGSHIP_ACCOUNT_ID:
+        return (os.getenv("SUBSTACK_SID") or "").strip() or None
+    return None
+
+
+def account_credentials_status(
+    account: AccountProfile,
+    base_settings: Settings,
+    vault: Optional[SecretsVault] = None,
+) -> Dict[str, Any]:
+    """Return safe boolean status + masked tails of this account's X & Substack credentials."""
+    resolved = resolve_account_settings(account, base_settings, vault=vault)
+    sid = resolve_substack_cookie(account, vault=vault)
+    pub_url = account.credentials.substack_publication_url.strip()
     return {
         "x_publish_configured": all(
             [
@@ -151,7 +196,9 @@ def account_credentials_status(account: AccountProfile, base_settings: Settings)
         ),
         "x_bearer_configured": bool(resolved.x_bearer_token),
         "webhook_configured": bool(resolved.webhook_url),
-        "substack_configured": bool(account.credentials.substack_publication_url.strip()),
+        "substack_url_configured": bool(pub_url),
+        "substack_publish_configured": bool(pub_url and sid),
+        "masked_secrets": vault.get_masked_summary(account.account_id) if vault else {},
     }
 
 
