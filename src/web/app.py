@@ -83,6 +83,7 @@ class StatusUpdateRequest(BaseModel):
     """Payload to mark an idea as published, archived, scheduled, or queued."""
 
     status: str
+    published_x_url: Optional[str] = None
 
 
 class ScheduleRequest(BaseModel):
@@ -845,6 +846,11 @@ def create_app(
             req.status,  # type: ignore[arg-type]
             clear_schedule=(req.status != "scheduled"),
             published_at=pub_at,
+            published_x_url=(
+                req.published_x_url
+                if req.published_x_url and req.published_x_url.startswith(("https://x.com/", "https://twitter.com/"))
+                else None
+            ),
         )
         if not updated:
             raise HTTPException(status_code=404, detail="Idea not found.")

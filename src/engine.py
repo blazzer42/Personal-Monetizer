@@ -105,7 +105,7 @@ def scrape_fresh_posts_parallel(
         tasks["last30days"] = lambda: scrape_last30days(
             lookback_days=freshness_days,
             max_queries=1,
-            timeout_seconds=12,
+            timeout_seconds=75,  # 12s almost always timed out on Actions runners
             sources_override=l30_arg,
         )
 

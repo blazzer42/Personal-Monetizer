@@ -17,7 +17,10 @@ on:
           - hunt
           - generate
           - hunt_generate
+          - submit_idea
           - edit
+          - rewrite
+          - config
           - status
           - delete
           - deploy_only
@@ -156,14 +159,14 @@ jobs:
         env:
           ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || 'hunt' }}
         run: |
-          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ]; then
+          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ]; then
             uv pip install --system -r requirements.txt
           else
             uv pip install --system -r requirements-hunt.txt
           fi
 
       - name: Install Playwright Chromium (only when generating charts)
-        if: ${{ github.event.inputs.action == 'generate' || github.event.inputs.action == 'hunt_generate' || github.event.schedule == '30 10 * * *' }}
+        if: ${{ github.event.inputs.action == 'generate' || github.event.inputs.action == 'hunt_generate' || github.event.inputs.action == 'submit_idea' || github.event.schedule == '30 10 * * *' }}
         run: |
           playwright install --with-deps chromium
 
@@ -204,6 +207,7 @@ jobs:
           IN_SOURCES: ${{ github.event.inputs.preferred_sources || 'substack,hackernews,reddit,last30days' }}
           IN_PAYLOAD: ${{ github.event.inputs.payload }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          IS_SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           for n in "$IN_MAX_POSTS" "$IN_MIN_SCORE" "$IN_FRESHNESS"; do
@@ -213,6 +217,10 @@ jobs:
           EXTRA_FLAGS=()
           if [ "$IN_DRY_RUN" = "true" ]; then
             EXTRA_FLAGS=(--demo-mode --dry-run)
+          fi
+          if [ "$IS_SCHEDULED" = "true" ]; then
+            # Sources and counts chosen in the studio ("Prochain run auto").
+            EXTRA_FLAGS+=(--from-config)
           fi
 
           python src/cli_actions.py \

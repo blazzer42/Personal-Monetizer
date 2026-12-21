@@ -157,6 +157,7 @@ def build_fallback_draft(
         source_urls=topic.source_urls,
         source_names=topic.source_names,
         editorial_notes="Generated in dry-run preview mode (no Gemini API call made).",
+        link_reply=_link_reply("", topic.source_urls),
     )
 
 
@@ -221,6 +222,7 @@ def generate_draft(
         "visual_idea": topic.visual_idea,
         "tickers": topic.tickers,
         "key_facts": topic.key_facts,
+        "source_urls": topic.source_urls[:3],
     }
 
     include_sub_bonus = bool(stage_cfg.get("generate_subscriber_bonus", False))
@@ -288,7 +290,9 @@ Return strictly valid JSON:
   "substack_article_markdown": null,
   "cta": "Short summary of CTA",
   "hashtags": [],
-  "editorial_notes": "1-sentence note on angle and verified numbers"
+  "editorial_notes": "1-sentence note on angle and verified numbers",
+  "link_reply": "First reply under the post (<= 250 chars): one extra plain-language fact + 'Source:' + the best source URL from the brief",
+  "hook_variants": ["3 alternative versions of tweet 1, each a different hook style: a shocking number, a relatable everyday comparison, a curiosity question. Same facts, same length limit."]
 }}
 """
 
@@ -331,6 +335,10 @@ Return strictly valid JSON:
         source_comments_used=len(community_comments or []),
         revision_count=(previous_draft.revision_count + 1) if previous_draft else 0,
         editorial_notes=str(payload.get("editorial_notes", "")),
+        hook_variants=[
+            str(v).strip() for v in (payload.get("hook_variants") or []) if str(v).strip()
+        ][:3],
+        link_reply=_link_reply(payload.get("link_reply"), topic.source_urls),
     )
 
     logger.info(
@@ -342,3 +350,70 @@ Return strictly valid JSON:
         draft.revision_count,
     )
     return draft
+
+
+def _link_reply(raw: Any, source_urls: List[str]) -> str:
+    """Keep the model's link reply, or build a plain one, and make sure it carries a real source URL."""
+    text = str(raw or "").strip()
+    first_url = next((u for u in source_urls if u.startswith("http")), "")
+    if not first_url:
+        return text
+    if "http" not in text:
+        text = (text + "\n\nSource: " if text else "Source: ") + first_url
+    return text[:280]
+
+
+REWRITE_PRESETS = {
+    "stronger_hook": "Rewrite tweet 1 with a much stronger hook: lead with the most surprising verified number or contrast in the first 8 words. Keep the other tweets unless they now repeat it.",
+    "simpler": "Make every tweet simpler for a general audience: shorter words, explain or remove any finance jargon, add one everyday comparison people feel.",
+    "shorter": "Make the copy about 30% shorter. Cut filler, keep the key number and the payoff.",
+    "question": "End the last tweet with one specific question normal people can answer from their own life (never 'Thoughts?').",
+    "variant": "Write a fresh alternative version of the same post with a different angle on the same verified facts.",
+}
+
+
+def rewrite_tweets(
+    tweets: List[str],
+    instruction: str,
+    settings: Settings,
+    topic_title: str = "",
+    key_facts: Optional[List[str]] = None,
+    llm_client: Optional[GeminiClient] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Rewrite an existing tweet set following one short instruction (phone "rewrite" chips).
+
+    ``instruction`` is either a key of ``REWRITE_PRESETS`` or free text from the creator.
+    Returns ``{"tweets": [...], "hook_variants": [...]}`` with the same number of tweets.
+    """
+    resolved = REWRITE_PRESETS.get(instruction, instruction).strip()
+    if not resolved:
+        raise ValueError("Empty rewrite instruction.")
+    if dry_run:
+        return {"tweets": [f"{t} (rewritten)" if i == 0 else t for i, t in enumerate(tweets)], "hook_variants": []}
+
+    client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
+    prompts = load_prompts_config()
+    user_prompt = f"""Topic: {topic_title}
+Verified facts you may use (do not invent others): {json.dumps(key_facts or [], ensure_ascii=False)}
+
+Current tweets:
+{json.dumps(tweets, ensure_ascii=False)}
+
+Instruction from the editor: {resolved}
+
+Rules: keep exactly {len(tweets)} tweet(s), each <= 270 characters, zero em-dashes, zero hashtags, no new numbers.
+Return strictly valid JSON: {{"tweets": ["..."], "hook_variants": ["2 alternative versions of tweet 1"]}}"""
+    payload = client.complete_json(
+        system_prompt=prompts.get("writer_system", "You are a sharp independent analyst writer."),
+        user_prompt=user_prompt,
+        max_tokens=2048,
+        temperature=0.6,
+    )
+    new_tweets = [str(t).strip() for t in payload.get("tweets", []) if str(t).strip()]
+    if not new_tweets:
+        raise ValueError("Rewrite returned no tweets.")
+    return {
+        "tweets": new_tweets,
+        "hook_variants": [str(v).strip() for v in payload.get("hook_variants", []) if str(v).strip()][:3],
+    }

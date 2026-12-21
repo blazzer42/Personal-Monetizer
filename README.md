@@ -98,6 +98,13 @@ Everything runs on GitHub Actions; the phone only shows the page and triggers ru
 3. **Aujourd'hui** tab: drafts ready to post. **Publier sur X** opens the share sheet with the text + chart, pick the X app, post. For a thread, the sheet gives one button per tweet (copy, then reply in X).
 4. Tick several ideas and tap **Rédiger la sélection** to draft them in a single run (GitHub keeps only one pending run, so batch instead of tapping one by one).
 
+5. **Proposer une idée**: type a topic in a sentence. A run researches it (Google Search through Gemini + last30days on Reddit, Hacker News, Polymarket), develops a general-audience angle with sourced numbers, and drafts it.
+6. **Prochain run auto**: pick which sources the daily 10:30 UTC run scans and how many posts it drafts.
+7. In a draft: alternative hooks, one-tap AI rewrites (stronger hook, simpler, shorter...), and a first reply carrying the source link (links in the main post lose reach on X). For threads, paste the link of post 1 and each reply opens already threaded under it.
+8. **Copier pour Substack** copies the article with its formatting and opens your Substack editor (set `credentials.substack_publication_url` in `config/accounts.json`). Substack has no official publishing API.
+
+Brand assets (logo in the chart style) are in `brand/`.
+
 No paid X API needed for this flow. The local studio keeps the API auto-publish for when you have a key.
 
 > The repo is public, so the `gh-pages` branch (including paid newsletter drafts) is readable by anyone. Make the repo private (Pages on a private repo needs GitHub Pro) before posting paid content.

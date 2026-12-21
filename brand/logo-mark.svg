@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <title>Equity Open Lab</title>
+  <rect width="1000" height="1000" fill="#FFFFFF"/>
+  <!-- baseline -->
+  <rect x="230" y="712" width="540" height="14" rx="7" fill="#18181B"/>
+  <!-- rising bars, last one in the chart accent -->
+  <rect x="250" y="532" width="120" height="166" rx="18" fill="#A1A1AA"/>
+  <rect x="440" y="412" width="120" height="286" rx="18" fill="#52525B"/>
+  <rect x="630" y="292" width="120" height="406" rx="18" fill="#1D4ED8"/>
+  <!-- the "open" ring above the last bar -->
+  <circle cx="780" cy="214" r="44" fill="none" stroke="#1D4ED8" stroke-width="22"/>
+</svg>
