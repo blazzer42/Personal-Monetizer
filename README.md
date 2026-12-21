@@ -96,7 +96,7 @@ Everything runs on GitHub Actions; the phone only shows the page and triggers ru
 1. Open the Pages URL in Safari (iPhone) or Chrome (Android) → **Share → Add to Home Screen**. It opens full screen like an app.
 2. Paste the fine-grained token once (Settings icon, top right).
 3. **Aujourd'hui** tab: drafts ready to post. **Publier sur X** opens the share sheet with the text + chart, pick the X app, post. For a thread, the sheet gives one button per tweet (copy, then reply in X).
-4. Tick several ideas and tap **Générer la sélection** to draft them in a single run (GitHub keeps only one pending run, so batch instead of tapping one by one).
+4. Tick several ideas and tap **Rédiger la sélection** to draft them in a single run (GitHub keeps only one pending run, so batch instead of tapping one by one).
 
 No paid X API needed for this flow. The local studio keeps the API auto-publish for when you have a key.
 
