@@ -86,6 +86,9 @@ class ChartDataSpec(BaseModel):
     callout_index: Optional[int] = None
     kpis: List[KPIHighlight] = Field(default_factory=list)
     takeaway_note: str = ""
+    # One huge number printed beside the headline (e.g. "35%") + its 3-6 word meaning.
+    big_number: str = ""
+    big_number_label: str = ""
 
     @field_validator("theme", mode="before")
     @classmethod
@@ -200,6 +203,8 @@ class IdeaItem(BaseModel):
     published_substack_url: Optional[str] = None
     error_message: Optional[str] = None
     # "hunt" = found by the scrapers, "user" = submitted from the studio and developed with research.
-    origin: Literal["hunt", "user"] = "hunt"
+    origin: Literal["hunt", "user", "digest"] = "hunt"
+    # Results typed in from the X app after posting (impressions, likes, reposts, replies, bookmarks, follows).
+    metrics: Dict[str, int] = Field(default_factory=dict)
     user_prompt: Optional[str] = None
 

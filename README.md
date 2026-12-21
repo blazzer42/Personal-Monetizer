@@ -119,6 +119,16 @@ docker compose up -d --build
 ```
 The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and persists all ideas, history, and Chart.js PNGs in `./data`.
 
+## Daily loop from the phone (v3)
+
+- **Today**: generated drafts with 4:5 charts, a suggested posting slot (08:00, 12:30 or 16:30 New York time), one tap to post on X.
+- **Ideas**: type your own idea, the pipeline researches it and writes the draft.
+- **Published**: type the numbers from the X app (impressions, likes, reposts, replies, bookmarks, follows). The best performers are fed back into the topic judge and the writer.
+- **Sunday 09:00 UTC**: the workflow builds "the N charts that explained the week" as a Substack draft from the week's best posts.
+- Taps made while a run is in progress are queued on the phone and sent when the run ends.
+- Set `newsletter_url` in `config/strategy.json` (or `substack_publication_url` in the account) so link replies point to the newsletter.
+- `GEMINI_MAX_CALLS` (default 60) caps Gemini calls per run.
+
 ## Running Tests
 
 ```bash

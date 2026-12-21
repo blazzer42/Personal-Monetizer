@@ -1,4 +1,6 @@
 name: "Financial Content Pipeline"
+# The phone matches its dispatch to the run through this title (request id).
+run-name: "${{ inputs.action || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'scheduled' }} ${{ inputs.request_id }}"
 
 on:
   schedule:
@@ -6,6 +8,8 @@ on:
     - cron: '30 10 * * *'
     # Mon-Fri 15:00 and 19:00 UTC (midday / near close US): hunt only, fresh ideas to pick from.
     - cron: '0 15,19 * * 1-5'
+    # Sunday 09:00 UTC: weekly newsletter issue built from the week's best posts.
+    - cron: '0 9 * * 0'
   workflow_dispatch:
     inputs:
       action:
@@ -21,6 +25,8 @@ on:
           - edit
           - rewrite
           - config
+          - metrics
+          - weekly_digest
           - status
           - delete
           - deploy_only
@@ -40,14 +46,10 @@ on:
         default: "published"
         type: string
       monetization_stage:
-        description: "Monetization stage"
+        description: "Monetization stage (empty = the account's own stage)"
         required: false
-        default: "growth"
-        type: choice
-        options:
-          - growth
-          - x_subscriptions
-          - substack_bundle
+        default: ""
+        type: string
       content_format:
         description: "Content format override (auto uses Judge suggestion)"
         required: false
@@ -60,34 +62,34 @@ on:
           - x_article
           - substack_article
       visual_style:
-        description: "Human chart style (auto, datawrapper_clean, analyst_note, ink_paper)"
+        description: "Chart style (auto = house style); validated by the CLI"
         required: false
         default: "auto"
-        type: choice
-        options:
-          - auto
-          - datawrapper_clean
-          - analyst_note
-          - ink_paper
+        type: string
       max_posts:
-        description: "Stop early once this many top ideas are found"
+        description: "Stop early once this many top ideas are found (empty = saved setting)"
         required: false
-        default: "2"
+        default: ""
         type: string
       min_score:
-        description: "Minimum Topic Quality Judge score (10 = perfect only)"
+        description: "Minimum judge score (empty = saved setting)"
         required: false
-        default: "10"
+        default: ""
         type: string
       freshness_days:
-        description: "Freshness lookback window in days (1-7)"
+        description: "Lookback window in days (empty = saved setting)"
         required: false
-        default: "3"
+        default: ""
         type: string
       preferred_sources:
-        description: "Comma-separated priority sources (substack,hackernews,reddit,x,last30days)"
+        description: "Comma-separated sources (empty = the sources chosen in the app)"
         required: false
-        default: "substack,hackernews,reddit,last30days"
+        default: ""
+        type: string
+      request_id:
+        description: "Set by the phone app to track its dispatch"
+        required: false
+        default: ""
         type: string
       payload:
         description: "JSON edits for action=edit, e.g. {\"tweets\": [\"...\"]}"
@@ -110,6 +112,8 @@ concurrency:
 jobs:
   run-pipeline:
     runs-on: ubuntu-latest
+    # A stuck Gemini call must not hold the single concurrency slot for 6 hours.
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -125,6 +129,7 @@ jobs:
           enable-cache: true
 
       - name: Restore durable state & media from gh-pages branch
+        id: restore
         run: |
           set -euo pipefail
           mkdir -p data/drafts data/accounts
@@ -157,16 +162,16 @@ jobs:
 
       - name: Install Python dependencies (fast via uv)
         env:
-          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || 'hunt' }}
+          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
         run: |
-          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ]; then
+          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ] || [ "$ACTION" = "weekly_digest" ]; then
             uv pip install --system -r requirements.txt
           else
             uv pip install --system -r requirements-hunt.txt
           fi
 
       - name: Install Playwright Chromium (only when generating charts)
-        if: ${{ github.event.inputs.action == 'generate' || github.event.inputs.action == 'hunt_generate' || github.event.inputs.action == 'submit_idea' || github.event.schedule == '30 10 * * *' }}
+        if: ${{ contains(fromJSON('["generate","hunt_generate","submit_idea","weekly_digest"]'), github.event.inputs.action) || github.event.schedule == '30 10 * * *' || github.event.schedule == '0 9 * * 0' }}
         run: |
           playwright install --with-deps chromium
 
@@ -194,29 +199,34 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           # Workflow inputs are untrusted text: they reach the script only as environment
           # variables (never interpolated into the shell), and cli_actions.py validates them.
-          IN_ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || 'hunt' }}
+          IN_ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
           IN_ACCOUNT_ID: ${{ github.event.inputs.account_id || 'market_signal_lab' }}
           IN_IDEA_ID: ${{ github.event.inputs.idea_id }}
           IN_TARGET_STATUS: ${{ github.event.inputs.target_status || 'published' }}
-          IN_STAGE: ${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}
+          IN_STAGE: ${{ github.event.inputs.monetization_stage }}
           IN_FORMAT: ${{ github.event.inputs.content_format || 'auto' }}
           IN_VISUAL_STYLE: ${{ github.event.inputs.visual_style || 'auto' }}
-          IN_MAX_POSTS: ${{ github.event.inputs.max_posts || '2' }}
-          IN_MIN_SCORE: ${{ github.event.inputs.min_score || '10' }}
-          IN_FRESHNESS: ${{ github.event.inputs.freshness_days || '3' }}
-          IN_SOURCES: ${{ github.event.inputs.preferred_sources || 'substack,hackernews,reddit,last30days' }}
+          IN_MAX_POSTS: ${{ github.event.inputs.max_posts }}
+          IN_MIN_SCORE: ${{ github.event.inputs.min_score }}
+          IN_FRESHNESS: ${{ github.event.inputs.freshness_days }}
+          IN_SOURCES: ${{ github.event.inputs.preferred_sources }}
+          IN_REQUEST_ID: ${{ github.event.inputs.request_id }}
           IN_PAYLOAD: ${{ github.event.inputs.payload }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
           IS_SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           for n in "$IN_MAX_POSTS" "$IN_MIN_SCORE" "$IN_FRESHNESS"; do
-            [[ "$n" =~ ^[0-9]{1,3}$ ]] || { echo "Invalid number input: $n"; exit 1; }
+            [[ "$n" =~ ^[0-9]{0,3}$ ]] || { echo "Invalid number input: $n"; exit 1; }
           done
           [[ "$IN_SOURCES" =~ ^[a-z0-9,]*$ ]] || { echo "Invalid sources list"; exit 1; }
           EXTRA_FLAGS=()
+          # Empty inputs mean "use the settings saved from the phone" (see cli_actions precedence).
+          [ -n "$IN_MAX_POSTS" ] && EXTRA_FLAGS+=(--target-ideas "$IN_MAX_POSTS")
+          [ -n "$IN_MIN_SCORE" ] && EXTRA_FLAGS+=(--min-score "$IN_MIN_SCORE")
+          [ -n "$IN_FRESHNESS" ] && EXTRA_FLAGS+=(--freshness-days "$IN_FRESHNESS")
           if [ "$IN_DRY_RUN" = "true" ]; then
-            EXTRA_FLAGS=(--demo-mode --dry-run)
+            EXTRA_FLAGS+=(--demo-mode --dry-run)
           fi
           if [ "$IS_SCHEDULED" = "true" ]; then
             # Sources and counts chosen in the studio ("Prochain run auto").
@@ -231,17 +241,16 @@ jobs:
             --stage "$IN_STAGE" \
             --format "$IN_FORMAT" \
             --visual-style "$IN_VISUAL_STYLE" \
-            --target-ideas "$IN_MAX_POSTS" \
-            --min-score "$IN_MIN_SCORE" \
-            --freshness-days "$IN_FRESHNESS" \
             --sources "$IN_SOURCES" \
             --payload "$IN_PAYLOAD" \
+            --request-id "$IN_REQUEST_ID" \
             "${EXTRA_FLAGS[@]}"
 
       # Build and deploy even when the action failed, so the phone shows the error
       # (engine.py stores error_message on the idea) instead of a run that silently vanished.
       - name: Build GitHub Pages bundle
-        if: ${{ always() && hashFiles('data/pipeline_store.json') != '' }}
+        # Never deploy after a failed/partial restore: it would publish a store missing accounts.
+        if: ${{ always() && steps.restore.outcome == 'success' && hashFiles('data/pipeline_store.json') != '' }}
         run: |
           python scripts/build_pages.py \
             --output-dir _site \
@@ -249,7 +258,7 @@ jobs:
             --workflow "pipeline.yml"
 
       - name: Publish Workflow Studio to gh-pages branch (history kept)
-        if: ${{ always() && hashFiles('_site/state.json') != '' }}
+        if: ${{ always() && steps.restore.outcome == 'success' && hashFiles('_site/state.json') != '' }}
         env:
           RUN_LABEL: ${{ github.event.inputs.action || 'scheduled' }} #${{ github.run_number }}
         run: |
@@ -274,7 +283,13 @@ jobs:
             exit 0
           fi
           git commit -q -m "deploy: update Workflow Studio ($RUN_LABEL)"
-          git push origin gh-pages
+          for attempt in 1 2 3; do
+            if git push origin gh-pages; then exit 0; fi
+            echo "Push failed (attempt $attempt); retrying in $((attempt * 5))s."
+            sleep $((attempt * 5))
+          done
+          echo "Could not push gh-pages after 3 attempts." >&2
+          exit 1
 
       - name: Upload daily drafts & PNG charts artifact
         if: always()

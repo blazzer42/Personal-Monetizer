@@ -1201,6 +1201,7 @@
     .mob-topbar-acct .brand-square { width: 32px; height: 32px; font-size: 12px; }
     .mob-topbar-acct strong { font-size: 15px; }
     .mob-only { display: none; }
+    body.mode-pages .local-only { display: none !important; }
     .input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; }
     .post-step-label { font-size: 13px; color: var(--muted); }
     .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1223,6 +1224,14 @@
     .pill-user { background: #E3ECFF; color: #1D3FA8; }
     .idea-row-go { margin-left: auto; flex-shrink: 0; }
     .review-nav { justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .pub-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .pub-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pub-hook { margin: 0; font-size: 15px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    .metric-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+    .metric-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .metric-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+    .metric-form .input { width: 100%; }
+    .slot-hint { font-size: 13.5px; color: var(--muted); margin: 0; }
 
     @media (max-width: 860px) {
       body { font-size: 16px; }
@@ -1634,7 +1643,7 @@
       <button class="btn btn-ghost btn-icon" onclick="document.getElementById('settingsDialog').close()" aria-label="Fermer">✕</button>
     </div>
     <div class="dialog-body">
-      <div id="apiAutoHuntBlock" class="switch-row">
+      <div id="apiAutoHuntBlock" class="switch-row local-only">
         <div>
           <div style="font-weight:600; font-size:13.5px;">Auto-Hunt automatique</div>
           <div id="autoHuntMeta" style="font-size:12px; color:var(--muted);">Désactivé</div>
@@ -1647,13 +1656,13 @@
 
       <div id="ghCronBlock" class="switch-row" style="display:none;">
         <div>
-          <div style="font-weight:600; font-size:13.5px;">GitHub Actions Cron actif</div>
-          <div style="font-size:12px; color:var(--muted);">3×/jour Lun–Ven (11h, 15h, 19h UTC) via vos GitHub Secrets.</div>
+          <div style="font-weight:600; font-size:13.5px;">Pilote automatique actif</div>
+          <div style="font-size:12px; color:var(--muted);">Chaque jour : recherche + rédaction (10h30 UTC). Dimanche : newsletter de la semaine. Sources et nombre de posts : écran Aujourd’hui.</div>
         </div>
         <button class="btn btn-sm" onclick="document.getElementById('settingsDialog').close(); openGhAuth();">Token GitHub</button>
       </div>
 
-      <div class="form-grid">
+      <div class="form-grid local-only">
         <div class="field" id="intervalField">
           <label for="intervalSelect">Fréquence Auto-Hunt</label>
           <select id="intervalSelect" onchange="saveConfig()">
@@ -1698,7 +1707,7 @@
         </div>
       </div>
 
-      <div class="field">
+      <div class="field local-only">
         <label>Sources à privilégier</label>
         <div class="sources-grid">
           <label class="src-chip"><input type="checkbox" class="src-cb" value="substack" checked onchange="saveConfig()" /> Substack &amp; Marchés</label>
@@ -1711,7 +1720,7 @@
 
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
         <span id="geminiMetaText">Moteur IA : Google Gemini</span>
-        <button class="btn btn-sm" onclick="document.getElementById('settingsDialog').close(); startHunt(true);">Test Démo (hors-ligne)</button>
+        <button class="btn btn-sm local-only" onclick="document.getElementById('settingsDialog').close(); startHunt(true);">Test Démo (hors-ligne)</button>
       </div>
     </div>
     <div class="dialog-foot">
@@ -2168,7 +2177,35 @@
     /* =========================================================================
        GitHub Actions Dispatch & Race-Free Polling
        ========================================================================= */
+    /* GitHub keeps only ONE pending run per concurrency group and cancels older pending ones.
+       So while a run is queued/running, new phone actions wait in a local outbox and are
+       sent one by one when the current run ends. Nothing tapped on the phone gets lost. */
+    function loadOutbox() { try { return JSON.parse(localStorage.getItem('pm_outbox') || '[]'); } catch (e) { return []; } }
+    function saveOutbox(q) { localStorage.setItem('pm_outbox', JSON.stringify(q.slice(0, 20))); }
+    function newRequestId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
     async function dispatchGitHubWorkflow(inputs) {
+      if (!getGhToken()) { openGhAuth(); showToast('Connectez votre token GitHub pour lancer cette action.', { type: 'error' }); return false; }
+      const req = Object.assign({ request_id: newRequestId() }, inputs);
+      if (ghActiveRun || loadOutbox().length) {
+        const q = loadOutbox(); q.push(req); saveOutbox(q);
+        showToast(`Ajouté à la file (${q.length}) : partira à la fin du run en cours.`);
+        renderActivityPill();
+        return true;
+      }
+      return sendDispatch(req);
+    }
+
+    async function flushOutbox() {
+      if (ghActiveRun) return;
+      const q = loadOutbox();
+      if (!q.length) return;
+      const next = q.shift(); saveOutbox(q);
+      const ok = await sendDispatch(next);
+      if (!ok) { q.unshift(next); saveOutbox(q); }
+    }
+
+    async function sendDispatch(inputs) {
       const token = getGhToken();
       if (!token) {
         openGhAuth();
@@ -2198,6 +2235,7 @@
         generate: 'Génération Studio', hunt: 'Chasse aux idées', hunt_generate: 'Chasse + rédaction',
         edit: 'Enregistrement du brouillon', status: 'Mise à jour du statut', delete: 'Suppression',
         submit_idea: 'Recherche + rédaction de ton idée', rewrite: 'Réécriture', config: 'Réglages du run auto',
+        metrics: 'Enregistrement des résultats', weekly_digest: 'Newsletter de la semaine',
       };
       const actionName = actionNames[inputs.action] || `Action : ${inputs.action}`;
 
@@ -2212,6 +2250,7 @@
         stageIndex: 0,
         status: 'running',
         runId: null,
+        requestId: inputs.request_id || '',
         runUrl: `https://github.com/${slug}/actions`,
         estimateText: (inputs.action === 'generate' || inputs.action === 'hunt_generate' || inputs.action === 'submit_idea') ? 'Est. ~3–5 min. Vous pouvez fermer l’app.' : 'Est. ~1 min',
       };
@@ -2227,17 +2266,19 @@
       const { slug, workflow } = getRepoInfo();
       try {
         const res = await fetch(
-          `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=3`,
+          `https://api.github.com/repos/${slug}/actions/workflows/${workflow}/runs?per_page=6`,
           { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${token}` } }
         );
         if (!res.ok) return;
         const runs = (await res.json()).workflow_runs || [];
         if (!runs.length) return;
 
-        // Ignore older runs created before our dispatch click
+        // Match our dispatch by the request id in the run title (run-name), not by timestamps.
         let latest = runs[0];
         if (ghProgress.active && ghProgress.startedAtMs && !ghProgress.runId) {
-          const matchingNew = runs.find(r => new Date(r.created_at).getTime() >= ghProgress.startedAtMs - 10000);
+          const matchingNew = ghProgress.requestId
+            ? runs.find(r => (r.display_title || '').includes(ghProgress.requestId))
+            : runs.find(r => new Date(r.created_at).getTime() >= ghProgress.startedAtMs - 10000);
           if (!matchingNew) { setTimeout(checkGhRuns, 3500); return; }
           latest = matchingNew;
         } else if (ghProgress.runId) {
@@ -2293,6 +2334,7 @@
           setTimeout(checkGhRuns, 4000);
         } else {
           ghActiveRun = null;
+          if (loadOutbox().length) setTimeout(flushOutbox, 1500);
           if (wasRunning) {
             if (latest.conclusion === 'success') {
               const completedAction = ghProgress.actionType;
@@ -2373,6 +2415,7 @@
 
         if (!data) {
           appMode = 'github_pages';
+          document.body.classList.add('mode-pages');
           const res = await fetch(`./state.json?t=${Date.now()}`, { cache: 'no-store' });
           if (res.ok) {
             const raw = await res.json();
@@ -2594,7 +2637,7 @@
       if (currentView === 'today') {
         root.innerHTML = renderTodayView(data);
       } else if (currentView === 'inbox') {
-        root.innerHTML = renderInboxView(data);
+        root.innerHTML = renderIdeasView(data);
       } else if (currentView === 'studio') {
         root.innerHTML = renderStudioView(data);
         requestAnimationFrame(() => {
@@ -3036,52 +3079,93 @@
       `;
     }
 
+    const METRIC_FIELDS = [['impressions', 'Vues'], ['likes', 'J’aime'], ['reposts', 'Reposts'], ['replies', 'Réponses'], ['bookmarks', 'Signets'], ['follows', 'Abonnés']];
+    let metricsOpenId = null;
+
+    function engagementScore(m) {
+      const actions = (m.bookmarks || 0) * 3 + (m.reposts || 0) * 2 + (m.replies || 0) * 2 + (m.likes || 0) + (m.follows || 0) * 20;
+      return (m.impressions || 0) >= 50 ? Math.round(actions * 10000 / m.impressions) / 10 : actions;
+    }
+
+    function fmtCount(n) { return n >= 10000 ? (Math.round(n / 100) / 10) + 'k' : String(n); }
+
     function renderPublishedView(data) {
-      const items = (data.ideas || []).filter(
-        i => (i.status === 'published' || i.status === 'scheduled') && !hiddenIdeaIds.has(i.idea_id)
-      );
+      const items = (data.ideas || [])
+        .filter(i => (i.status === 'published' || i.status === 'scheduled') && !hiddenIdeaIds.has(i.idea_id))
+        .sort((a, b) => String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at)));
       if (!items.length) {
         return `
           <div class="empty-state">
-            <h3>Aucun post programmé ou publié</h3>
-            <p>Quand tu publies un brouillon depuis <strong>Aujourd’hui</strong>, il arrive ici avec le lien vers ton post.</p>
-          </div>
-        `;
+            <h3>Rien de publié pour l’instant</h3>
+            <p>Quand tu publies un brouillon depuis <strong>Aujourd’hui</strong>, il arrive ici. Note ses résultats le lendemain : l’app apprend ce qui marche.</p>
+          </div>`;
       }
+      const weekAgo = Date.now() - 7 * 864e5;
+      const week = items.filter(i => i.published_at && new Date(i.published_at).getTime() >= weekAgo);
+      const weekViews = week.reduce((n, i) => n + ((i.metrics || {}).impressions || 0), 0);
+      const weekFollows = week.reduce((n, i) => n + ((i.metrics || {}).follows || 0), 0);
+      const missing = items.filter(i => i.status === 'published' && !(i.metrics && i.metrics.impressions)).length;
 
-      const rt = (data && data.runtime) || {};
-      return `<div class="idea-list">${items.map(item => {
-        const isSched = item.status === 'scheduled';
+      const cards = items.map(item => {
+        const id = esc(item.idea_id);
+        const m = item.metrics || {};
+        const hook = item.draft && item.draft.tweets && item.draft.tweets[0] ? item.draft.tweets[0] : item.topic.title;
+        const results = m.impressions
+          ? `<div class="metric-row tabular">
+               <span><strong>${fmtCount(m.impressions)}</strong> vues</span>
+               ${m.bookmarks != null ? `<span><strong>${fmtCount(m.bookmarks)}</strong> signets</span>` : ''}
+               ${m.follows != null ? `<span><strong>${fmtCount(m.follows)}</strong> abonnés</span>` : ''}
+               <span class="pill">score ${engagementScore(m)}</span>
+             </div>` : '';
+        const form = metricsOpenId === item.idea_id ? `
+          <div class="metric-form">
+            ${METRIC_FIELDS.map(([k, label]) => `<label>${label}<input class="input" inputmode="numeric" pattern="[0-9]*" id="m_${k}" value="${m[k] ?? ''}"></label>`).join('')}
+            <button class="btn btn-primary" style="grid-column:1/-1;" onclick="saveMetrics('${id}')">Enregistrer</button>
+          </div>` : '';
         return `
-        <article class="idea-card">
-          <div class="idea-meta">
-            <div class="pill-row">
-              ${isSched
-                ? `<span class="pill fmt">⏰ Programmé · ${fmtTime(item.scheduled_at)}</span>`
-                : `<span class="pill score-perfect">✓ Publié${item.published_at ? ' · ' + fmtTime(item.published_at) : ''}</span>`
-              }
-              <span class="pill tabular">${item.quality_score}/10</span>
-              ${item.draft ? `<span class="pill">${esc(formatLabel(item.draft.format_type))}</span>` : ''}
+          <article class="pub-card">
+            <div class="pub-head">
+              <span class="tabular" style="color:var(--muted); font-size:13px;">${item.status === 'scheduled' ? '⏰ ' + fmtTime(item.scheduled_at) : fmtTime(item.published_at || item.created_at)}</span>
+              ${item.published_x_url ? `<a href="${esc(safeUrl(item.published_x_url))}" target="_blank" rel="noopener" style="font-weight:600; font-size:14px;">Voir sur X ↗</a>` : ''}
             </div>
-            <span style="font-size:11.5px; color:var(--muted);" class="tabular">${fmtTime(item.created_at)}</span>
-          </div>
-          <h2 class="idea-title">${esc(item.topic.title)}</h2>
-          <p class="idea-angle">${esc(item.topic.angle)}</p>
-          <div class="idea-actions">
-            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted);">
-              ${item.draft ? `<span>${(item.draft.tweets || []).length} tweet(s)</span>` : ''}
-              ${item.published_x_url ? `<a href="${esc(safeUrl(item.published_x_url))}" target="_blank" rel="noopener" style="font-weight:600;">Voir sur X ↗</a>` : ''}
-              ${item.published_substack_url ? `<a href="${esc(safeUrl(item.published_substack_url))}" target="_blank" rel="noopener" style="font-weight:600;">Ouvrir Substack ↗</a>` : ''}
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              ${isSched && rt.x_publish_configured ? `<button class="btn btn-sm btn-primary" onclick="publishToX('${esc(item.idea_id)}')">Publier maintenant</button>` : ''}
-              ${isSched ? `<button class="btn btn-sm" onclick="cancelSchedule('${esc(item.idea_id)}')">Annuler programmation</button>` : ''}
-              <button class="btn btn-sm" onclick="markStatus('${esc(item.idea_id)}', 'ready')">Rouvrir dans le Studio</button>
-              <button class="btn btn-sm btn-ghost" onclick="deleteIdeaWithUndo('${esc(item.idea_id)}')" style="color:var(--red);">Supprimer</button>
-            </div>
-          </div>
-        </article>`;
-      }).join('')}</div>`;
+            <p class="pub-hook" lang="en">${esc(hook)}</p>
+            ${results}
+            ${item.status === 'published' ? `<button class="btn btn-sm ${m.impressions ? 'btn-ghost' : ''}" onclick="toggleMetrics('${id}')">${metricsOpenId === item.idea_id ? 'Fermer' : (m.impressions ? 'Mettre à jour les résultats' : 'Ajouter les résultats (vus dans X)')}</button>` : ''}
+            ${form}
+          </article>`;
+      }).join('');
+
+      return `
+        <div class="today">
+          <p class="run-line">7 derniers jours : <strong>${week.length}</strong> post(s)${weekViews ? `, <strong>${fmtCount(weekViews)}</strong> vues` : ''}${weekFollows ? `, <strong>+${weekFollows}</strong> abonnés` : ''}.${missing ? ` ${missing} post(s) sans résultats : les noter aide l’IA à viser juste.` : ''}</p>
+          ${cards}
+        </div>`;
+    }
+
+    function toggleMetrics(ideaId) {
+      metricsOpenId = metricsOpenId === ideaId ? null : ideaId;
+      lastRenderSignature = ''; renderWorkspace(lastState);
+    }
+
+    async function saveMetrics(ideaId) {
+      const metrics = {};
+      for (const [k] of METRIC_FIELDS) {
+        const v = (document.getElementById('m_' + k) || {}).value;
+        if (v !== undefined && String(v).trim() !== '') {
+          const n = Number(String(v).replace(/[\s,]/g, ''));
+          if (!Number.isFinite(n) || n < 0) { showToast('Nombre invalide : ' + k, { type: 'error' }); return; }
+          metrics[k] = Math.round(n);
+        }
+      }
+      if (!metrics.impressions) { showToast('Indique au moins le nombre de vues.', { type: 'error' }); return; }
+      if (appMode !== 'github_pages') { showToast('Disponible sur la version en ligne (GitHub Pages).'); return; }
+      const ok = await dispatchGitHubWorkflow({ action: 'metrics', idea_id: ideaId, payload: JSON.stringify({ metrics }) });
+      if (ok) {
+        const it = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+        if (it) it.metrics = Object.assign({}, it.metrics || {}, metrics);
+        metricsOpenId = null; lastRenderSignature = ''; renderWorkspace(lastState);
+        showToast('Résultats enregistrés ✓');
+      }
     }
 
     function renderLogs(data) {
@@ -3297,15 +3381,8 @@
       const sources = getSelectedSources();
 
       if (appMode === 'github_pages') {
-        await dispatchGitHubWorkflow({
-          action: autoChain ? 'hunt_generate' : 'hunt',
-          monetization_stage: stage,
-          max_posts: String(target),
-          min_score: String(minScore),
-          freshness_days: String(freshness),
-          preferred_sources: sources.join(','),
-          dry_run: String(!!demoMode),
-        });
+        // Sources, counts and stage come from the settings saved in the app (one source of truth).
+        await dispatchGitHubWorkflow({ action: autoChain ? 'hunt_generate' : 'hunt', dry_run: String(!!demoMode) });
         return;
       }
 
@@ -3344,7 +3421,6 @@
         await dispatchGitHubWorkflow({
           action: 'generate',
           idea_id: ideaId,
-          monetization_stage: stage,
           content_format: contentFormat,
           visual_style: visualStyle,
           dry_run: 'false',
@@ -4123,6 +4199,7 @@
         </div>`).join('');
 
       document.getElementById('postSheetBody').innerHTML = `
+        <p class="slot-hint">${esc(postingSlotHint())}</p>
         ${alreadyShared ? '<p style="font-size:14.5px; margin:0;">Le partage s’est ouvert. Le texte est aussi copié si X ne l’a pas repris.</p>' : ''}
         ${firstHtml}${urlHtml}${repliesHtml}
         <div class="post-step-actions" style="margin-top:4px;">
@@ -4170,7 +4247,7 @@
       if (!ids.length) return;
       if (appMode === 'github_pages') {
         const stage = (document.getElementById('stageSelect') || {}).value || 'growth';
-        const ok = await dispatchGitHubWorkflow({ action: 'generate', idea_id: ids.join(','), monetization_stage: stage, content_format: 'auto', visual_style: 'auto', dry_run: 'false' });
+        const ok = await dispatchGitHubWorkflow({ action: 'generate', idea_id: ids.join(','), content_format: 'auto', visual_style: 'auto', dry_run: 'false' });
         if (ok && lastState) {
           (lastState.ideas || []).forEach(i => { if (ids.includes(i.idea_id)) i.status = 'generating'; });
           todaySelected.clear(); lastRenderSignature = ''; renderWorkspace(lastState);
@@ -4179,6 +4256,34 @@
       }
       for (const id of ids) await generateIdea(id);
       todaySelected.clear();
+    }
+
+    // Best US posting slots (New York time), same as config/strategy.json posting_slots_et.
+    const POSTING_SLOTS_ET = ['08:00', '12:30', '16:30'];
+
+    function etSlotToDate(hhmm, dayOffset) {
+      const now = new Date();
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+        .formatToParts(now).map(x => [x.type, x.value]));
+      const etNowAsUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+      const offset = etNowAsUtc - Math.floor(now.getTime() / 60000) * 60000;
+      const [H, M] = hhmm.split(':').map(Number);
+      return new Date(Date.UTC(+p.year, +p.month - 1, +p.day + dayOffset, H, M) - offset);
+    }
+
+    function postingSlotHint() {
+      const now = Date.now();
+      for (const d of [0, 1]) {
+        for (const slot of POSTING_SLOTS_ET) {
+          const t = etSlotToDate(slot, d).getTime();
+          if (now >= t && now <= t + 75 * 60000) return 'C’est un bon moment pour publier (heure de pointe US).';
+          if (t > now) {
+            const local = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return `Meilleur créneau : ${d ? 'demain ' : ''}${local} (${slot} à New York).`;
+          }
+        }
+      }
+      return '';
     }
 
     // Fresh news decays within hours: rank by timeliness first, then quality.
@@ -4341,13 +4446,13 @@
             <div class="idea-row-title">${esc(item.topic.title)}</div>
             <div class="idea-row-sub">${item.origin === 'user' ? 'Ton idée · ' : ''}${esc(formatLabel(item.topic.recommended_format))} · <span class="tabular">${item.quality_score}/10</span>${item.error_message ? ' · <span style="color:var(--red);">échec : ' + esc(String(item.error_message).slice(0, 80)) + '</span>' : ''}</div>
           </div>
-          <button class="btn btn-sm idea-row-go" ${busy ? 'disabled' : ''} onclick="generateOne('${esc(item.idea_id)}')">Rédiger</button>
+          <button class="btn btn-sm idea-row-go" onclick="generateOne('${esc(item.idea_id)}')">Rédiger</button>
         </div>`).join('');
 
       const lastRun = (data.config && data.config.last_hunt_at) || data.updated_at;
       return `
         <div class="today">
-          <p class="run-line">Mis à jour ${esc(fmtAgo(lastRun))} · prochain run auto ${esc(nextAutoRunLabel())}</p>
+          <p class="run-line">Mis à jour ${esc(fmtAgo(lastRun))} · prochain run auto ${esc(nextAutoRunLabel())}<br>${esc(postingSlotHint())}</p>
           ${ready.length || generating.length ? `<h2 class="today-h">Prêt à publier · ${ready.length}</h2>${genHtml}${readyHtml}` : `
             <div class="empty-state">
               <h3>Rien à publier pour l’instant</h3>
@@ -4365,6 +4470,43 @@
         </div>`;
     }
 
+    // Ideas tab: every idea waiting, each with why it matters, its sources and one-tap actions.
+    function renderIdeasView(data) {
+      const ideas = (data.ideas || []).filter(i => !hiddenIdeaIds.has(i.idea_id) && (i.status === 'queued' || i.status === 'generating'))
+        .sort((a, b) => readyRank(b) - readyRank(a));
+      const busy = !!ghActiveRun;
+      if (!ideas.length) {
+        return `<div class="today">${renderComposeCard()}
+          <div class="empty-state"><h3>Aucune idée en attente</h3><p>Propose une idée ci-dessus, ou lance une recherche.</p>
+          <button class="btn btn-primary" ${busy ? 'disabled' : ''} onclick="startHunt(false)">Trouver des idées (~1 min)</button></div></div>`;
+      }
+      const cards = ideas.map(item => {
+        const id = esc(item.idea_id);
+        const gen = item.status === 'generating';
+        const links = (item.topic.source_urls || []).slice(0, 3).map((u, k) =>
+          `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc((item.topic.source_names || [])[k] || (() => { try { return new URL(u).hostname; } catch (e) { return 'source'; } })())}</a>`).join(' · ');
+        return `
+          <article class="pub-card">
+            <div class="ready-title" lang="en" style="font-size:17px;">${esc(item.topic.title)}</div>
+            <div class="why-line" style="-webkit-line-clamp:3;">${esc(item.judge_rationale || item.topic.angle || '')}</div>
+            <div class="ready-meta">
+              ${(item.timeliness_score || 0) >= 9 ? '<span class="pill pill-hot">Chaud</span>' : ''}
+              ${item.origin === 'user' ? '<span class="pill pill-user">Ton idée</span>' : ''}
+              <span class="pill fmt">${esc(formatLabel(item.topic.recommended_format))}</span>
+              <span class="tabular">${item.quality_score}/10</span>
+              <span>${esc(fmtAgo(item.created_at))}</span>
+            </div>
+            ${links ? `<div style="font-size:13px; color:var(--muted);">Sources : ${links}</div>` : ''}
+            ${item.error_message ? `<div style="font-size:13px; color:var(--red);">Échec : ${esc(String(item.error_message).slice(0, 140))}</div>` : ''}
+            <div class="ready-actions">
+              <button class="btn" onclick="deleteIdeaWithUndo('${id}')">Écarter</button>
+              <button class="btn btn-primary" ${gen ? 'disabled' : ''} onclick="generateOne('${id}')">${gen ? '<span class="spinner"></span> Rédaction…' : 'Rédiger'}</button>
+            </div>
+          </article>`;
+      }).join('');
+      return `<div class="today">${renderComposeCard()}<h2 class="today-h">Idées en attente · ${ideas.length}</h2>${cards}</div>`;
+    }
+
     /* ---------- Rewrite tools (review screen) ---------- */
     const REWRITE_CHIPS = [
       ['stronger_hook', 'Accroche plus forte'], ['simpler', 'Plus simple'], ['shorter', 'Plus court'],
@@ -4376,14 +4518,13 @@
       const id = esc(item.idea_id);
       const variants = (d.hook_variants || []).filter(Boolean);
       const lr = (d.link_reply || '').trim();
-      const busy = !!ghActiveRun;
       return `
         <div class="tools-card">
           ${variants.length ? `<h4>Autres accroches (touche pour remplacer le post 1)</h4>
             ${variants.map((v, i) => `<button class="hook-option" lang="en" onclick="applyHookVariant('${id}', ${i})">${esc(v)}</button>`).join('')}` : ''}
           <h4>Réécrire avec l’IA</h4>
           <div class="chip-row">
-            ${REWRITE_CHIPS.map(([k, label]) => `<button class="chip" ${busy ? 'disabled' : ''} onclick="requestRewrite('${id}', '${k}')">${esc(label)}</button>`).join('')}
+            ${REWRITE_CHIPS.map(([k, label]) => `<button class="chip" onclick="requestRewrite('${id}', '${k}')">${esc(label)}</button>`).join('')}
           </div>
           ${lr ? `<h4>Réponse avec le lien (à poster sous le post)</h4><p lang="en" style="margin:0; font-size:14px; white-space:pre-wrap;">${esc(lr)}</p>` : ''}
         </div>`;

@@ -21,7 +21,9 @@ from src.processors.topic_judge import judge_topics_early_stop
 from src.publishers.draft_exporter import export_drafts
 from src.publishers.webhook import notify_drafts
 from src.scrapers.hackernews import scrape_hackernews
+from src.processors.performance import performance_notes
 from src.scrapers.last30days_scraper import scrape_last30days
+from src.utils.config import load_strategy_config
 from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
@@ -229,6 +231,7 @@ def hunt_ideas(
         preferred_sources=active_sources,
         recent_titles=recent_titles,
         account_niche=account.niche if account else None,
+        performance_block=performance_notes(existing_state.ideas),
         editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
         llm_client=shared_llm,
         dry_run=dry_run,
@@ -314,7 +317,15 @@ def generate_content_for_idea(
             draft_id_override=idea.idea_id,
             format_override=format_override,
             visual_style=visual_style,
-            account_context=account.model_dump() if account else None,
+            account_context={
+                **(account.model_dump() if account else {}),
+                "performance_notes": performance_notes(store.get_state().ideas),
+                "newsletter_url": str(
+                    load_strategy_config().get("newsletter_url")
+                    or (account.credentials.substack_publication_url if account else "")
+                    or ""
+                ),
+            },
         )
 
         # Export standalone JSON/MD/HTML alongside the PNG

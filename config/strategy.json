@@ -19,61 +19,51 @@
       "publish_free_content": true,
       "generate_subscriber_bonus": false,
       "generate_substack_article": false,
-      "cta_style": "Soft growth CTA inviting bookmarks, thoughtful replies, or a follow for daily data-backed breakdowns."
+      "cta_style": "No CTA in tweet 1, ever. Single posts: no CTA. Threads: at most 1 in 3 ends with 'I post one chart like this every day. Follow @EquityOpenLab so you don't miss tomorrow's.' The link_reply may add 'Free weekly breakdown: <newsletter link>' when a newsletter link is provided."
     },
     "x_subscriptions": {
       "description": "Phase 2: Convert engaged followers into paying X Subscribers using free viral teasers + subscriber-only alpha.",
       "publish_free_content": true,
       "generate_subscriber_bonus": true,
       "generate_substack_article": false,
-      "cta_style": "Value-first free insight followed by a specific preview of the Subscriber-Only deep dive (exact tickers, valuation table, or playbook)."
+      "cta_style": "No CTA in tweet 1. Last tweet of threads may preview what subscribers get (the full table, the watchlist) in one plain sentence."
     },
     "substack_bundle": {
       "description": "Phase 3: Full funnel from X posts/threads to X Subscriptions AND a paid Substack newsletter.",
       "publish_free_content": true,
       "generate_subscriber_bonus": true,
       "generate_substack_article": true,
-      "cta_style": "High-signal X thread that builds curiosity for both X Subscriber-only updates and the full weekly Substack deep dive."
+      "cta_style": "No CTA in tweet 1. link_reply carries the newsletter link. Final thread tweet may say: 'The full story (and the chart I didn't post) is in Sunday's free issue.'"
     }
   },
   "visual_defaults": {
-    "theme": "stone_paper",
+    "theme": "datawrapper_clean",
     "width": 1200,
     "height": 675,
     "device_scale_factor": 2,
-    "accent_primary": "#0F5C5C",
-    "accent_secondary": "#C84B31",
-    "accent_negative": "#C84B31",
-    "background": "#F6F3EC",
-    "surface": "#ECE7DC",
-    "text_primary": "#14171A",
-    "text_muted": "#5C6268"
-  },
-  "sub_brands": {
-    "flagship_macro": {
-      "label": "Flagship Macro",
-      "stone_accent": "#0F5C5C",
-      "night_accent": "#2DD4BF"
-    },
-    "tech_ai": {
-      "label": "Tech & AI",
-      "stone_accent": "#2A4B9B",
-      "night_accent": "#60A5FA"
-    },
-    "europe_energy": {
-      "label": "Europe & Energy",
-      "stone_accent": "#B84327",
-      "night_accent": "#F07152"
-    },
-    "wealth_behavior": {
-      "label": "Wealth & Behavior",
-      "stone_accent": "#1F5E3B",
-      "night_accent": "#34D399"
-    }
+    "accent_primary": "#1D4ED8",
+    "accent_secondary": "#DC2626",
+    "accent_negative": "#DC2626",
+    "background": "#FFFFFF",
+    "surface": "#F8FAFC",
+    "text_primary": "#18181B",
+    "text_muted": "#52525B"
   },
   "pipeline": {
     "lookback_days": 14,
     "max_raw_posts_for_curation": 45,
     "daily_topics_to_select": 2
-  }
+  },
+  "series": {
+    "single_post": "The Daily Chart",
+    "thread": "Money Explained",
+    "x_article": "Money Explained",
+    "substack_article": "The Sunday Lab"
+  },
+  "posting_slots_et": [
+    "08:00",
+    "12:30",
+    "16:30"
+  ],
+  "newsletter_url": ""
 }

@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +45,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
             "edit",
             "rewrite",
             "config",
+            "metrics",
+            "weekly_digest",
             "status",
             "delete",
             "deploy_only",
@@ -72,8 +75,15 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--status", type=str, default=None)
     parser.add_argument(
         "--stage",
-        choices=["growth", "x_subscriptions", "substack_bundle"],
-        default=None,
+        choices=["", "growth", "x_subscriptions", "substack_bundle"],
+        default="",
+        help="Empty = the account's own monetization stage.",
+    )
+    parser.add_argument(
+        "--request-id",
+        type=str,
+        default="",
+        help="Id sent by the phone with each dispatch (shown in the run name, makes submit_idea idempotent).",
     )
     parser.add_argument(
         "--format",
@@ -97,9 +107,9 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         default="auto",
         help="Human chart style (auto, datawrapper_clean, analyst_note, ink_paper).",
     )
-    parser.add_argument("--target-ideas", type=int, default=2)
-    parser.add_argument("--min-score", type=int, default=10)
-    parser.add_argument("--freshness-days", type=int, default=3)
+    parser.add_argument("--target-ideas", type=int, default=None)
+    parser.add_argument("--min-score", type=int, default=None)
+    parser.add_argument("--freshness-days", type=int, default=None)
     parser.add_argument(
         "--sources",
         type=str,
@@ -183,8 +193,30 @@ def _summary(lines: List[str]) -> None:
             handle.write("\n".join(lines) + "\n")
 
 
+REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{0,40}$")
+
+
+def _on_sigterm(signum, frame):  # noqa: ANN001
+    # GitHub cancels a run with SIGTERM: turn it into an exception so the engine's
+    # except-path puts the idea back in the queue instead of leaving it "generating".
+    raise KeyboardInterrupt("Run cancelled (SIGTERM)")
+
+
 def main(argv: Optional[List[str]] = None) -> None:
-    args = parse_args(argv)
+    signal.signal(signal.SIGTERM, _on_sigterm)
+    try:
+        _run(parse_args(argv))
+    finally:
+        from src.processors.llm_client import USAGE, usage_summary
+
+        if USAGE["calls"]:
+            logger.info(usage_summary())
+            _summary(["", f"_{usage_summary()}_"])
+
+
+def _run(args: argparse.Namespace) -> None:
+    if not REQUEST_ID_RE.match(args.request_id or ""):
+        raise ValueError(f"Invalid request id: {args.request_id!r}")
     if not ACCOUNT_ID_RE.match(args.account_id or ""):
         raise ValueError(f"Invalid account id: {args.account_id!r}")
     registry = AccountRegistry()
@@ -195,7 +227,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     account = registry.get_account(args.account_id)
     idea_ids = _idea_ids(args.idea_id)
 
-    stage_override: Optional[MonetizationStage] = args.stage
+    stage_override: Optional[MonetizationStage] = args.stage or None  # type: ignore[assignment]
     base_settings = load_settings(stage_override=stage_override)
     settings = resolve_account_settings(account, base_settings)
     if stage_override:
@@ -206,14 +238,24 @@ def main(argv: Optional[List[str]] = None) -> None:
     store_path, _, _ = resolve_account_paths(account.account_id)
     store = PipelineStore(store_path=store_path)
 
-    if args.from_config:
-        cfg = store.get_state().config
-        args.sources = ",".join(cfg.preferred_sources)
+    stale = store.reset_stale_generating()
+    if stale:
+        logger.warning("Reset %d idea(s) left in 'generating' by an interrupted run.", stale)
+
+    # One precedence rule for every run parameter:
+    # explicit input > settings saved from the phone (store config) > account profile > constants.
+    cfg = store.get_state().config
+    if not args.sources:
+        args.sources = ",".join(cfg.preferred_sources or account.sources.preferred_sources)
+    if args.target_ideas is None:
         args.target_ideas = cfg.target_ideas
+    if args.min_score is None:
         args.min_score = cfg.min_quality_score
+    if args.freshness_days is None:
         args.freshness_days = cfg.freshness_days
+    if args.from_config:
         args.generate_count = cfg.auto_generate_count
-        logger.info("Using saved schedule settings: sources=%s, draft %d.", args.sources, args.generate_count)
+        logger.info("Scheduled run: sources=%s, draft %d.", args.sources, args.generate_count)
 
     if args.action == "config":
         cfg = store.update_config(_parse_config_payload(args.payload))
@@ -237,7 +279,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             min_quality_score=args.min_score,
             freshness_days=args.freshness_days,
             enable_last30days=settings.enable_last30days,
-            preferred_sources=parsed_sources or account.sources.preferred_sources,
+            preferred_sources=parsed_sources,
             account=account,
             dry_run=args.dry_run or args.demo_mode,
             demo_posts=demo_posts,
@@ -271,6 +313,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         dry = args.dry_run or args.demo_mode
         store.add_activity(f"Recherche sur ton idée : « {text[:70]} »…")
         posts = [] if dry else research_idea(text, settings, emit=store.add_activity)
+        if args.request_id and store.get_idea(f"idea_user_{args.request_id}"):
+            logger.info("submit_idea %s already processed; skipping duplicate dispatch.", args.request_id)
+            return
         idea = develop_user_idea(
             text,
             settings,
@@ -278,6 +323,8 @@ def main(argv: Optional[List[str]] = None) -> None:
             posts=posts,
             dry_run=dry,
         )
+        if args.request_id:
+            idea.idea_id = f"idea_user_{args.request_id}"
         store.add_ideas([idea])
         store.add_activity(f"Idée développée : {idea.topic.title[:70]} ({len(idea.topic.source_urls)} source(s)).")
         _summary([f"## Idea developed — {idea.topic.title}", "", *[f"- {u}" for u in idea.topic.source_urls]])
@@ -285,7 +332,32 @@ def main(argv: Optional[List[str]] = None) -> None:
             return
         idea_ids = [idea.idea_id]
 
-    if args.action in {"generate", "hunt_generate", "submit_idea"}:
+    if args.action == "metrics":
+        from src.processors.performance import clean_metrics
+
+        if len(idea_ids) != 1:
+            raise ValueError("action=metrics needs exactly one --idea-id.")
+        metrics = clean_metrics(_json_object(args.payload).get("metrics") or {})
+        if not metrics:
+            raise ValueError("payload.metrics is empty.")
+        if not store.set_metrics(idea_ids[0], metrics):
+            raise KeyError(f"Idea not found: {idea_ids[0]}")
+        store.add_activity(f"Résultats enregistrés ({metrics.get('impressions', 0):,} vues).")
+        return
+
+    if args.action == "weekly_digest":
+        from src.processors.digest import build_weekly_digest
+
+        digest = build_weekly_digest(store, dry_run=args.dry_run or args.demo_mode)
+        if digest is None:
+            store.add_activity("Pas assez de posts cette semaine pour la newsletter.")
+            return
+        idea_ids = [digest.idea_id]
+        args.format = "substack_article"
+        stage_override = "substack_bundle"
+        settings = settings.model_copy(update={"monetization_stage": "substack_bundle"})
+
+    if args.action in {"generate", "hunt_generate", "submit_idea", "weekly_digest"}:
         if not idea_ids:
             raise ValueError("--idea-id is required for action=generate.")
         fmt_override = None if args.format == "auto" else args.format

@@ -116,7 +116,7 @@ class PipelineStore:
             state.activity_log = state.activity_log[:60]
             self._save_unlocked(state)
 
-    def add_ideas(self, new_ideas: List[IdeaItem]) -> List[IdeaItem]:
+    def add_ideas(self, new_ideas: List[IdeaItem], dedupe: bool = True) -> List[IdeaItem]:
         """Insert newly discovered ideas at the top of the queue, avoiding duplicate URLs/titles."""
         with self._lock:
             state = self._load_unlocked()
@@ -127,7 +127,9 @@ class PipelineStore:
             for idea in new_ideas:
                 title_key = idea.topic.title.strip().lower()
                 url_overlap = any(u in existing_urls for u in idea.topic.source_urls)
-                if title_key in existing_titles or url_overlap:
+                if dedupe and (title_key in existing_titles or url_overlap):
+                    continue
+                if any(item.idea_id == idea.idea_id for item in state.ideas):
                     continue
                 state.ideas.insert(0, idea)
                 existing_titles.add(title_key)
@@ -225,6 +227,35 @@ class PipelineStore:
                     self._save_unlocked(state)
                     return item
             return None
+
+    def reset_stale_generating(self, reason: str = "Run interrompu avant la fin. Relance la rédaction.") -> int:
+        """Put ideas left in 'generating' by a killed run back in the queue.
+
+        Workflow runs are serialized (one concurrency group), so any 'generating'
+        idea found when a run starts belongs to a run that died.
+        """
+        with self._lock:
+            state = self._load_unlocked()
+            count = 0
+            for item in state.ideas:
+                if item.status == "generating":
+                    item.status = "queued"
+                    item.error_message = reason
+                    count += 1
+            if count:
+                self._save_unlocked(state)
+            return count
+
+    def set_metrics(self, idea_id: str, metrics: Dict[str, int]) -> bool:
+        """Store the post's results (typed from the X app) for the feedback loop."""
+        with self._lock:
+            state = self._load_unlocked()
+            for item in state.ideas:
+                if item.idea_id == idea_id:
+                    item.metrics = {**item.metrics, **metrics}
+                    self._save_unlocked(state)
+                    return True
+            return False
 
     def set_hook_variants(self, idea_id: str, variants: List[str]) -> None:
         """Replace the alternative hooks offered for tweet 1."""

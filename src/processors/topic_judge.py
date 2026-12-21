@@ -34,7 +34,7 @@ CALIBRATED QUALITY SCORE (strict — do NOT inflate):
 - 7–8: Solid but predictable or thin on hard numbers.
 - <= 6: Generic recap, vague opinion, hype without data, or repetitive cliché.
 
-FORMAT DECISION MATRIX (choose strictly ONE):
+FORMAT DECISION MATRIX (choose strictly ONE; DEFAULT to "single_post": a chart + 2-3 sentences is what grows a finance account. Choose "thread" only if quality_score >= 9 AND the mechanism cannot fit in 2 sentences):
 - "single_post": ONE self-explanatory shocking stat, divergence, or ratio where the chart tells 80% of the story and 1 ultra-simple X post (2-3 plain sentences) says the rest.
 - "thread": ONE non-obvious mechanism or debate that takes 4–6 concise tweets to flip the reader's intuition.
 - "x_article": Detailed deep dive best read natively on X (700-1050 words, clear sections, concrete case study or breakdown) with strong viral shareability on X.
@@ -90,6 +90,7 @@ def judge_topics_early_stop(
     preferred_sources: Optional[List[str]] = None,
     recent_titles: Optional[List[str]] = None,
     account_niche: Optional[str] = None,
+    performance_block: str = "",
     editorial_pillars: Optional[List[str]] = None,
     llm_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
@@ -200,6 +201,7 @@ We need {remaining} MORE standout idea(s) scoring at least {min_quality_score}/1
 
 Brand editorial pillars:
 {pillars_text}
+{performance_block}
 
 IMPORTANT:
 1. Write `angle`, `why_it_works`, `judge_rationale` and `format_rationale` in punchy newsroom FRENCH. Write `title`, `visual_idea` and `key_facts` in ENGLISH (they appear on the published chart).
