@@ -651,6 +651,19 @@ def create_app(
                 )
             return await call_next(request)
 
+    @app.get("/{asset}", include_in_schema=False)
+    def serve_pwa_asset(asset: str) -> Response:
+        """Manifest, service worker and icons that make the Studio installable on a phone."""
+        media_types = {
+            "manifest.webmanifest": "application/manifest+json",
+            "sw.js": "application/javascript",
+            "icon-192.png": "image/png",
+            "icon-512.png": "image/png",
+        }
+        if asset not in media_types or not (STATIC_DIR / asset).is_file():
+            return Response(status_code=404)
+        return Response((STATIC_DIR / asset).read_bytes(), media_type=media_types[asset])
+
     @app.get("/", response_class=HTMLResponse)
     def serve_dashboard() -> HTMLResponse:
         index_file = STATIC_DIR / "index.html"
