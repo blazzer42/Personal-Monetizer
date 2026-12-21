@@ -23,8 +23,8 @@ SKILLS_DIR = PROJECT_ROOT / ".agents" / "skills"
 class BrandConfig(BaseModel):
     """Editorial brand identity configuration."""
 
-    name: str = "Market Signal Lab"
-    handle: str = "@MarketSignalLab"
+    name: str = "Equity Open Lab"
+    handle: str = "@EquityOpenLab"
     tagline: str = "Data-backed stock market & macro insights for curious retail investors"
     language: str = "en"
     disclaimer: str = "Not financial advice. For educational and informational purposes only."

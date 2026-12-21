@@ -205,8 +205,8 @@ def account_credentials_status(
 def _default_flagship_account() -> AccountProfile:
     return AccountProfile(
         account_id=FLAGSHIP_ACCOUNT_ID,
-        name="Market Signal Lab",
-        handle="@MarketSignalLab",
+        name="Equity Open Lab",
+        handle="@EquityOpenLab",
         niche="Global Economy, Stock Markets & Macro",
         language="en",
         accent_color="#1D4ED8",
