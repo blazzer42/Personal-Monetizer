@@ -32,6 +32,8 @@ class AutoHuntConfig(BaseModel):
     preferred_sources: List[str] = Field(
         default_factory=lambda: ["substack", "hackernews", "reddit", "last30days"]
     )
+    # How many of the best new ideas the daily scheduled run drafts right away.
+    auto_generate_count: int = Field(default=2, ge=0, le=5)
     last_hunt_at: Optional[str] = None
 
 
@@ -223,6 +225,16 @@ class PipelineStore:
                     self._save_unlocked(state)
                     return item
             return None
+
+    def set_hook_variants(self, idea_id: str, variants: List[str]) -> None:
+        """Replace the alternative hooks offered for tweet 1."""
+        with self._lock:
+            state = self._load_unlocked()
+            for item in state.ideas:
+                if item.idea_id == idea_id and item.draft is not None:
+                    item.draft.hook_variants = [str(v) for v in variants][:3]
+                    self._save_unlocked(state)
+                    return
 
     def delete_idea(self, idea_id: str) -> bool:
         """Permanently remove an idea card from the queue."""

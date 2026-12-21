@@ -93,6 +93,7 @@ def scrape_last30days(
     script_path: Optional[str | Path] = None,
     sources_override: Optional[str] = None,
     mock: bool = False,
+    queries_override: Optional[List[str]] = None,
 ) -> List[RawPost]:
     """Run ``last30days.py`` across configured finance trend queries and return ``RawPost`` items.
 
@@ -114,7 +115,11 @@ def scrape_last30days(
         logger.info("last30days script not installed; skipping last30days trend discovery.")
         return []
 
-    queries = load_last30days_queries()
+    queries = (
+        [{"query": q, "category": "user_idea"} for q in queries_override if q and q.strip()]
+        if queries_override
+        else load_last30days_queries()
+    )
     if not queries:
         logger.info("No last30days_queries configured in config/sources.json.")
         return []

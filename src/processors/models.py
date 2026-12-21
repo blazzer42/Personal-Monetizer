@@ -171,6 +171,10 @@ class GeneratedDraft(BaseModel):
     source_comments_used: int = 0
     revision_count: int = 0
     editorial_notes: str = ""
+    # Alternative openers for tweet 1, so the phone can swap the hook in one tap.
+    hook_variants: List[str] = Field(default_factory=list)
+    # First reply carrying the source link (links in the main post lose reach on X).
+    link_reply: str = ""
 
 
 IdeaStatus = Literal["queued", "generating", "ready", "scheduled", "published", "archived"]
@@ -195,4 +199,7 @@ class IdeaItem(BaseModel):
     published_x_url: Optional[str] = None
     published_substack_url: Optional[str] = None
     error_message: Optional[str] = None
+    # "hunt" = found by the scrapers, "user" = submitted from the studio and developed with research.
+    origin: Literal["hunt", "user"] = "hunt"
+    user_prompt: Optional[str] = None
 

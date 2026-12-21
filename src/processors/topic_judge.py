@@ -24,6 +24,10 @@ Your sole job: reject 80% of noise and surface ONLY non-obvious, data-backed ang
 ANTI-REPETITION & NOVELTY GUARDRAILS:
 - Auto-cap quality_score at <= 6 for generic news recaps or vague hype UNLESS the source exposes a genuinely overlooked mechanism, hard data anomaly, or counter-intuitive ratio.
 
+MASS-AUDIENCE TEST (we write for the general public, not traders):
+- `viral_potential_score` measures whether a non-finance person would stop scrolling, understand it in 5 seconds and send it to a friend. Niche jargon-only stories (repo rates, options greeks, obscure tickers) score <= 6 unless they can be tied to something people feel (prices, jobs, rent, retirement, famous brands).
+- Prefer famous companies, everyday money, and surprising comparisons over insider detail.
+
 CALIBRATED QUALITY SCORE (strict — do NOT inflate):
 - 10: Rare gem. Surprising verified number/ratio + hidden mechanism + clean human chart potential + clear debate trigger.
 - 9: Strong publishable angle with real numbers and clear contrarian tension.

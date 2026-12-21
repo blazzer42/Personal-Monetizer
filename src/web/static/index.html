@@ -1201,6 +1201,28 @@
     .mob-topbar-acct .brand-square { width: 32px; height: 32px; font-size: 12px; }
     .mob-topbar-acct strong { font-size: 15px; }
     .mob-only { display: none; }
+    .input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; }
+    .post-step-label { font-size: 13px; color: var(--muted); }
+    .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { border: 1px solid var(--border-strong); background: var(--surface, var(--bg)); color: var(--ink); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 13.5px; cursor: pointer; min-height: 36px; text-align: left; }
+    .chip:hover { border-color: var(--accent); }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chip:disabled { opacity: .5; cursor: default; }
+    .hook-option { display: block; width: 100%; text-align: left; border: 1px dashed var(--border-strong); border-radius: 10px; padding: 9px 11px; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.4; cursor: pointer; }
+    .hook-option:hover { border-color: var(--accent); border-style: solid; }
+    .tools-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .tools-card h4 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 700; }
+    .compose-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel, transparent); }
+    .compose-card textarea { width: 100%; min-height: 76px; resize: vertical; border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.4; }
+    .compose-card summary { cursor: pointer; font-weight: 600; font-size: 15px; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; }
+    .compose-card summary::-webkit-details-marker { display: none; }
+    .compose-card[open] summary .chev { transform: rotate(180deg); }
+    .why-line { font-size: 14px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .run-line { font-size: 13px; color: var(--muted); margin: 0 2px; }
+    .pill-hot { background: #FDE7E2; color: #9A2A12; }
+    .pill-user { background: #E3ECFF; color: #1D3FA8; }
+    .idea-row-go { margin-left: auto; flex-shrink: 0; }
+    .review-nav { justify-content: space-between; align-items: center; margin-bottom: 6px; }
 
     @media (max-width: 860px) {
       body { font-size: 16px; }
@@ -1234,6 +1256,10 @@
       .copy-textarea { font-size: 17px; line-height: 1.45; min-height: 120px; }
       .sticky-post-bar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 20; padding-top: 8px; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
       .sticky-post-bar .btn { width: 100%; min-height: 56px; font-size: 17px; border-radius: 14px; }
+      .mob-only.review-nav { display: flex; }
+      body.view-studio .activity-pill-wrap { bottom: calc(142px + env(safe-area-inset-bottom)); }
+      body.view-studio .toast-stack { bottom: calc(200px + env(safe-area-inset-bottom)); }
+      .chip { min-height: 40px; }
     }
     @media (min-width: 861px) { .sticky-post-bar { display: none; } }
 
@@ -2171,6 +2197,7 @@
       const actionNames = {
         generate: 'Génération Studio', hunt: 'Chasse aux idées', hunt_generate: 'Chasse + rédaction',
         edit: 'Enregistrement du brouillon', status: 'Mise à jour du statut', delete: 'Suppression',
+        submit_idea: 'Recherche + rédaction de ton idée', rewrite: 'Réécriture', config: 'Réglages du run auto',
       };
       const actionName = actionNames[inputs.action] || `Action : ${inputs.action}`;
 
@@ -2186,7 +2213,7 @@
         status: 'running',
         runId: null,
         runUrl: `https://github.com/${slug}/actions`,
-        estimateText: (inputs.action === 'generate' || inputs.action === 'hunt_generate') ? 'Est. ~2–4 min. Vous pouvez fermer l’app.' : 'Est. ~1 min',
+        estimateText: (inputs.action === 'generate' || inputs.action === 'hunt_generate' || inputs.action === 'submit_idea') ? 'Est. ~3–5 min. Vous pouvez fermer l’app.' : 'Est. ~1 min',
       };
       renderActivityPill();
       setTimeout(checkGhRuns, 4500);
@@ -2497,8 +2524,8 @@
     }
 
     function updateHeaderCTA(data) {
-      const titles = { today: 'Aujourd’hui', inbox: 'Inbox', studio: 'Studio de contenu', published: 'File & Publiés' };
-      document.getElementById('viewTitle').textContent = titles[currentView] || 'Inbox';
+      const titles = { today: 'Aujourd’hui', inbox: 'Idées', studio: 'Brouillon', published: 'Publiés' };
+      document.getElementById('viewTitle').textContent = titles[currentView] || 'Idées';
 
       const btn = document.getElementById('headerPrimaryBtn');
       const rt = (data && data.runtime) || {};
@@ -2519,7 +2546,8 @@
         btn.disabled = false;
         const tgt = document.getElementById('targetSelect').value || '2';
         const sc = document.getElementById('scoreSelect').value || '10';
-        btn.textContent = `Chasser ${tgt} idées (${sc}/10)`;
+        btn.textContent = 'Trouver des idées';
+        btn.title = `${tgt} idée(s), score minimum ${sc}/10`;
       }
     }
 
@@ -2540,8 +2568,12 @@
       }
     }
 
-    function setView(view) {
+    function setView(view, fromHistory) {
+      if (!fromHistory && view !== currentView) {
+        history.pushState({ view, idea: view === 'studio' ? selectedIdeaId : null }, '', '#' + view);
+      }
       currentView = view;
+      document.body.classList.toggle('view-studio', view === 'studio');
       document.querySelectorAll('.nav-btn[data-view], .mob-tab[data-view]').forEach(el => {
         el.classList.toggle('active', el.dataset.view === view || (view === 'studio' && el.dataset.view === 'today' && el.classList.contains('mob-tab')));
         if (el.dataset.view === view) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
@@ -2645,11 +2677,11 @@
           ${renderWatchSummary(data)}
           ${filterBar}
           <div class="empty-state">
-            <h3>Votre Inbox est vide</h3>
+            <h3>Aucune idée pour l’instant</h3>
             <p>Lancez une chasse aux idées pour collecter les sujets économie &amp; finance les plus forts des dernières 72h, notés par le Juge Qualité.</p>
             <div style="display:flex; gap:8px; margin-top:6px;">
               <button class="btn btn-primary" onclick="startHunt(false)">Chasser des idées</button>
-              <button class="btn" onclick="startHunt(true)">Test Démo</button>
+              ${/[?&]debug/.test(location.search) ? '<button class="btn" onclick="startHunt(true)">Test Démo</button>' : ''}
             </div>
           </div>
         `;
@@ -2758,8 +2790,8 @@
         return `
           <div class="empty-state">
             <h3>Aucun brouillon prêt dans le Studio</h3>
-            <p>Sélectionnez une idée dans l’<strong>Inbox</strong> et cliquez sur <strong>Générer</strong> pour rédiger le post, fact-checker les chiffres et créer son graphique Stone Paper / Night Desk.</p>
-            <button class="btn btn-primary" onclick="setView('inbox')" style="margin-top:6px;">Aller à l’Inbox</button>
+            <p>Choisis une idée et touche <strong>Rédiger</strong> : l’app écrit le post, vérifie les chiffres et crée le graphique.</p>
+            <button class="btn btn-primary" onclick="setView('today')" style="margin-top:6px;">Voir les idées</button>
           </div>
         `;
       }
@@ -2823,6 +2855,7 @@
               `;
             }).join('')}
           </div>
+          ${renderRewriteTools(item)}
         `;
       } else if (studioCopyTab === 'x_article') {
         editorBody = copy.x_article
@@ -2840,8 +2873,11 @@
         editorBody = copy.substack
           ? `<div class="tweet-editor-card">
                <div class="tweet-editor-head">
-                 <span>Article Substack (Markdown)</span>
-                 <button class="btn btn-sm btn-ghost" onclick="copySubstack('${esc(item.idea_id)}')">Copier Markdown</button>
+                 <span>Article Substack</span>
+                 <span style="display:flex; gap:6px; flex-wrap:wrap;">
+                   <button class="btn btn-sm btn-primary" onclick="exportToSubstack('${esc(item.idea_id)}')">Copier pour Substack</button>
+                   <button class="btn btn-sm btn-ghost" onclick="copySubstack('${esc(item.idea_id)}')">Markdown</button>
+                 </span>
                </div>
                <textarea class="copy-textarea long-editor" oninput="onLongCopyInput(this, '${esc(item.idea_id)}', 'substack_article_markdown')">${esc(copy.substack)}</textarea>
              </div>`
@@ -2896,7 +2932,18 @@
       const copyHiddenMob = '';
       const visualHiddenMob = '';
 
+      const rIdx = ready.findIndex(r => r.idea_id === item.idea_id);
+      const backRow = `
+        <div class="mob-only review-nav">
+          <button class="btn btn-ghost" onclick="history.length > 1 ? history.back() : setView('today')">‹ Aujourd’hui</button>
+          ${ready.length > 1 ? `<span class="tabular" style="display:flex; align-items:center; gap:4px;">
+            <button class="btn btn-ghost btn-icon" aria-label="Brouillon précédent" ${rIdx <= 0 ? 'disabled' : ''} onclick="selectStudioIdea('${esc((ready[rIdx - 1] || {}).idea_id || '')}')">‹</button>
+            ${rIdx + 1}/${ready.length}
+            <button class="btn btn-ghost btn-icon" aria-label="Brouillon suivant" ${rIdx >= ready.length - 1 ? 'disabled' : ''} onclick="selectStudioIdea('${esc((ready[rIdx + 1] || {}).idea_id || '')}')">›</button>
+          </span>` : ''}
+        </div>`;
       return `
+        ${backRow}
         ${pickerHtml}
         ${mobileSegHtml}
         <div class="studio-split">
@@ -2921,7 +2968,7 @@
 
             <div class="studio-footer-bar">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <button class="btn btn-sm btn-x" onclick="shareToX('${esc(item.idea_id)}')">Publier sur X</button>
+                <button class="btn btn-sm btn-x desk-only" onclick="shareToX('${esc(item.idea_id)}')">Publier sur X</button>
                 <button class="btn btn-sm desk-only" onclick="copyAllTweets('${esc(item.idea_id)}')">Copier tout (C)</button>
                 ${appMode === 'api' ? `<button class="btn btn-sm" onclick="openScheduleDialog('${esc(item.idea_id)}')">Programmer</button>` : ''}
                 ${appMode === 'api' ? `<button class="btn btn-sm" onclick="publishToSubstack('${esc(item.idea_id)}')">Brouillon Substack</button>` : ''}
@@ -2997,7 +3044,7 @@
         return `
           <div class="empty-state">
             <h3>Aucun post programmé ou publié</h3>
-            <p>Depuis le <strong>Studio</strong>, publiez directement sur X, envoyez un brouillon Substack, ou programmez une heure de publication automatique.</p>
+            <p>Quand tu publies un brouillon depuis <strong>Aujourd’hui</strong>, il arrive ici avec le lien vers ton post.</p>
           </div>
         `;
       }
@@ -3082,6 +3129,14 @@
       openQaPanel = null;
       setView('studio');
     }
+
+    // Phone Back button / swipe-back: go back inside the app instead of closing it.
+    window.addEventListener('popstate', (e) => {
+      const st = e.state || {};
+      if (st.idea) selectedIdeaId = st.idea;
+      setView(st.view || 'today', true);
+    });
+    history.replaceState({ view: 'today' }, '', location.pathname + location.search);
 
     function setStudioCopyTab(tab) {
       studioCopyTab = tab;
@@ -3319,9 +3374,11 @@
       fetchState(true);
     }
 
-    async function markStatus(ideaId, status) {
+    async function markStatus(ideaId, status, postUrl) {
       if (appMode === 'github_pages') {
-        const ok = await dispatchGitHubWorkflow({ action: 'status', idea_id: ideaId, target_status: status });
+        const inputs = { action: 'status', idea_id: ideaId, target_status: status };
+        if (postUrl) inputs.payload = JSON.stringify({ post_url: postUrl });
+        const ok = await dispatchGitHubWorkflow(inputs);
         if (ok && lastState) {
           const it = (lastState.ideas || []).find(i => i.idea_id === ideaId);
           if (it) { it.status = status; lastRenderSignature = ''; renderWorkspace(lastState); }
@@ -3331,7 +3388,7 @@
       await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/status` + acctQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(postUrl ? { status, published_x_url: postUrl } : { status }),
       });
       showToast(status === 'published' ? 'Marqué comme publié ✓' : 'Brouillon rouvert dans le Studio.');
       if (status === 'ready') { selectedIdeaId = ideaId; setView('studio'); }
@@ -3998,34 +4055,96 @@
       openPostSheet(ideaId, false);
     }
 
+    // Post URL of tweet 1, per idea: lets every next tweet open X already "in reply to" it.
+    const sheetPostUrl = {};
+    const X_STATUS_RE = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/(\d{5,25})/;
+
+    function replyIntentUrl(text, statusId) {
+      return 'https://x.com/intent/tweet?in_reply_to=' + encodeURIComponent(statusId) + '&text=' + encodeURIComponent(text);
+    }
+
+    function sheetSteps(item) {
+      const copy = getEffectiveDraftCopy(item);
+      const steps = copy.tweets.map(t => (t || '').trim()).filter(Boolean).map((t, i, all) => ({
+        text: t, label: all.length > 1 ? `Post ${i + 1}/${all.length}` : 'Ton post', main: i === 0,
+      }));
+      const lr = ((item.draft && item.draft.link_reply) || '').trim();
+      if (lr) steps.push({ text: lr, label: 'Réponse avec le lien source', main: false, link: true });
+      return steps;
+    }
+
     function openPostSheet(ideaId, alreadyShared) {
       const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
       if (!item) return;
-      const tweets = getEffectiveDraftCopy(item).tweets.map(t => (t || '').trim()).filter(Boolean);
+      const steps = sheetSteps(item);
       const hasImg = !!mediaSrc(item);
       const canFiles = !!(navigator.share && navigator.canShare);
       const id = esc(ideaId);
-      const steps = alreadyShared ? '' : tweets.map((t, i) => `
+      const url = sheetPostUrl[ideaId] || '';
+      const m = url.match(X_STATUS_RE);
+      const statusId = m ? m[2] : '';
+      const replies = steps.filter(st => !st.main);
+
+      const first = steps[0];
+      const firstHtml = first ? `
         <div class="post-step">
-          <strong style="font-size:13px; color:var(--muted);">${tweets.length > 1 ? `Post ${i + 1}/${tweets.length}${i ? ' (en réponse au précédent)' : ''}` : 'Votre post'}</strong>
-          <p lang="en">${esc(t)}</p>
+          <strong class="post-step-label">${alreadyShared ? '✓ ' : ''}${esc(first.label)}</strong>
+          <p lang="en">${esc(first.text)}</p>
           <div class="post-step-actions">
-            ${i === 0 && navigator.share ? `<button class="btn btn-x" onclick="sheetShare('${id}', 0)">${xIcon()} Partager${hasImg && canFiles ? ' avec le graphique' : ''}</button>` : ''}
-            ${i === 0 ? `<a class="btn" href="${esc(intentUrl(t))}" target="_blank" rel="noopener">Ouvrir X</a>` : ''}
-            <button class="btn" onclick="copyTweetAt('${id}', ${i})">Copier</button>
-            ${i === 0 && hasImg ? `<button class="btn" onclick="downloadPng('${id}')">PNG</button>` : ''}
+            ${navigator.share ? `<button class="btn btn-x" style="flex:1 1 100%;" onclick="sheetShare('${id}', 0)">${xIcon()} ${alreadyShared ? 'Repartager' : 'Partager'}${hasImg && canFiles ? ' avec le graphique' : ''}</button>` : ''}
+            <a class="btn" href="${esc(intentUrl(first.text))}" target="_blank" rel="noopener">Ouvrir X</a>
+            <button class="btn" onclick="copyText(${esc(JSON.stringify(first.text))})">Copier</button>
+            ${hasImg ? `<button class="btn" onclick="downloadPng('${id}')">PNG</button>` : ''}
+          </div>
+        </div>` : '';
+
+      const urlHtml = replies.length ? `
+        <div class="post-step">
+          <strong class="post-step-label">Lien de ton post</strong>
+          <p style="font-size:13.5px; color:var(--muted); margin:0;">Sur X : Partager → Copier le lien, puis colle-le ici. Chaque réponse s’ouvrira directement sous ton post.</p>
+          <div class="post-step-actions">
+            <input id="sheetUrlInput" type="url" inputmode="url" placeholder="https://x.com/…/status/…" value="${esc(url)}"
+              style="flex:1 1 180px; min-width:0;" class="input" onchange="setSheetPostUrl('${id}', this.value)">
+            ${navigator.clipboard && navigator.clipboard.readText ? `<button class="btn" onclick="pastePostUrl('${id}')">Coller</button>` : ''}
+          </div>
+          ${url && !statusId ? '<p style="color:var(--red); font-size:13px; margin:0;">Ce lien ne ressemble pas à un post X.</p>' : ''}
+        </div>` : '';
+
+      const repliesHtml = replies.map((st, i) => `
+        <div class="post-step">
+          <strong class="post-step-label">${esc(st.label)}</strong>
+          <p lang="en">${esc(st.text)}</p>
+          <div class="post-step-actions">
+            ${statusId
+              ? `<a class="btn btn-x" style="flex:1;" href="${esc(replyIntentUrl(st.text, statusId))}" target="_blank" rel="noopener">${xIcon()} Publier la réponse</a>`
+              : `<button class="btn" disabled title="Colle d’abord le lien du post">Publier la réponse</button>`}
+            <button class="btn" onclick="copyText(${esc(JSON.stringify(st.text))})">Copier</button>
           </div>
         </div>`).join('');
+
       document.getElementById('postSheetBody').innerHTML = `
-        ${alreadyShared ? '<p style="font-size:15px;">Le partage s’est ouvert. Le texte est aussi dans le presse-papiers si X ne l’a pas repris.</p>' : ''}
-        ${!alreadyShared && tweets.length > 1 ? '<p style="font-size:14px; color:var(--muted);">Publiez le post 1, puis répondez-y avec les suivants (Copier → Répondre → Coller).</p>' : ''}
-        ${steps}
+        ${alreadyShared ? '<p style="font-size:14.5px; margin:0;">Le partage s’est ouvert. Le texte est aussi copié si X ne l’a pas repris.</p>' : ''}
+        ${firstHtml}${urlHtml}${repliesHtml}
         <div class="post-step-actions" style="margin-top:4px;">
-          <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('postSheet').close(); markStatus('${id}', 'published');">C’est publié</button>
+          <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('postSheet').close(); markStatus('${id}', 'published', sheetPostUrl['${id}'] && X_STATUS_RE.test(sheetPostUrl['${id}']) ? sheetPostUrl['${id}'] : null);">C’est publié</button>
           <button class="btn" onclick="document.getElementById('postSheet').close()">Pas encore</button>
         </div>`;
       const dlg = document.getElementById('postSheet');
       if (!dlg.open) dlg.showModal();
+    }
+
+    function setSheetPostUrl(ideaId, value) {
+      sheetPostUrl[ideaId] = (value || '').trim();
+      openPostSheet(ideaId, false);
+    }
+
+    async function pastePostUrl(ideaId) {
+      try { setSheetPostUrl(ideaId, await navigator.clipboard.readText()); }
+      catch (e) { showToast('Colle le lien à la main (le téléphone a refusé l’accès au presse-papiers).'); }
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('Copié ✓')).catch(() => {});
     }
 
     async function sheetShare(ideaId, idx) {
@@ -4062,13 +4181,120 @@
       todaySelected.clear();
     }
 
+    // Fresh news decays within hours: rank by timeliness first, then quality.
+    function readyRank(i) { return (i.timeliness_score || 0) * 0.6 + (i.quality_score || 0) * 0.4; }
+
+    function fmtAgo(iso) {
+      if (!iso) return '';
+      const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+      if (min < 60) return `il y a ${min} min`;
+      const h = Math.round(min / 60);
+      return h < 48 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`;
+    }
+
+    // Daily scheduled run: 10:30 UTC (pipeline.yml), shown in the phone's time zone.
+    function nextAutoRunLabel() {
+      const now = new Date();
+      const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 10, 30));
+      if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+      const sameDay = next.toDateString() === now.toDateString();
+      return `${sameDay ? 'aujourd’hui' : 'demain'} ${next.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    const AUTO_SOURCES = [
+      ['last30days', 'Tendances (last30days)'], ['reddit', 'Reddit'], ['hackernews', 'Hacker News'],
+      ['substack', 'Substack'], ['x', 'X (API payante)'],
+    ];
+    let autoDraft = null; // unsaved edits of the scheduled-run settings
+
+    function autoCfg(data) {
+      const c = (data && data.config) || {};
+      if (!autoDraft) autoDraft = { preferred_sources: [...(c.preferred_sources || ['substack', 'hackernews', 'reddit', 'last30days'])], auto_generate_count: c.auto_generate_count ?? 2 };
+      return autoDraft;
+    }
+
+    function toggleAutoSource(src) {
+      const d = autoCfg(lastState);
+      d.preferred_sources = d.preferred_sources.includes(src) ? d.preferred_sources.filter(x => x !== src) : [...d.preferred_sources, src];
+      d.dirty = true; lastRenderSignature = ''; renderWorkspace(lastState);
+    }
+
+    function setAutoCount(n) {
+      const d = autoCfg(lastState); d.auto_generate_count = n; d.dirty = true;
+      lastRenderSignature = ''; renderWorkspace(lastState);
+    }
+
+    async function saveAutoConfig() {
+      const d = autoCfg(lastState);
+      if (!d.preferred_sources.length) { showToast('Garde au moins une source.', { type: 'error' }); return; }
+      if (appMode !== 'github_pages') { showToast('Réglage disponible sur la version en ligne (GitHub Pages).'); return; }
+      const payload = { preferred_sources: d.preferred_sources, auto_generate_count: d.auto_generate_count };
+      const ok = await dispatchGitHubWorkflow({ action: 'config', payload: JSON.stringify(payload) });
+      if (ok) {
+        lastState.config = Object.assign({}, lastState.config || {}, payload);
+        d.dirty = false; lastRenderSignature = ''; renderWorkspace(lastState);
+        showToast('Enregistré pour le prochain run auto ✓');
+      }
+    }
+
+    async function submitIdea() {
+      const el = document.getElementById('ideaInput');
+      const text = ((el && el.value) || '').trim();
+      if (text.length < 8) { showToast('Décris ton idée en une phrase au moins.', { type: 'error' }); return; }
+      if (text.length > 600) { showToast('600 caractères maximum.', { type: 'error' }); return; }
+      if (appMode !== 'github_pages') { showToast('Disponible sur la version en ligne (GitHub Pages).'); return; }
+      const generate = !!(document.getElementById('ideaDraftNow') || {}).checked;
+      const ok = await dispatchGitHubWorkflow({ action: 'submit_idea', payload: JSON.stringify({ text, generate }) });
+      if (ok) {
+        localStorage.removeItem('pm_idea_draft');
+        el.value = '';
+        showToast(generate ? 'Recherche lancée : ton post sera prêt dans ~4 min.' : 'Recherche lancée : l’idée arrive dans la liste dans ~2 min.', { duration: 5000 });
+      }
+    }
+
+    async function generateOne(ideaId) {
+      todaySelected.clear(); todaySelected.add(ideaId);
+      await generateSelected();
+    }
+
+    function renderComposeCard() {
+      const saved = localStorage.getItem('pm_idea_draft') || '';
+      return `
+        <details class="compose-card" ${saved ? 'open' : ''}>
+          <summary>Proposer une idée <span class="chev" aria-hidden="true">▾</span></summary>
+          <textarea id="ideaInput" maxlength="600" placeholder="Ex : Pourquoi les loyers baissent alors que les prix immobiliers montent ?"
+            oninput="localStorage.setItem('pm_idea_draft', this.value)">${esc(saved)}</textarea>
+          <label style="display:flex; gap:8px; align-items:center; font-size:14px;">
+            <input id="ideaDraftNow" type="checkbox" checked style="width:18px; height:18px; accent-color:var(--accent);"> Rédiger le post directement
+          </label>
+          <button class="btn btn-primary" onclick="submitIdea()">Chercher les tendances et développer</button>
+          <p style="font-size:12.5px; color:var(--muted); margin:0;">Recherche Google + last30days (Reddit, Hacker News, Polymarket) sur ton sujet, puis angle grand public, chiffres sourcés et graphique.</p>
+        </details>`;
+    }
+
+    function renderAutoRunCard(data) {
+      const d = autoCfg(data);
+      return `
+        <details class="compose-card">
+          <summary>Prochain run auto · ${esc(nextAutoRunLabel())} <span class="chev" aria-hidden="true">▾</span></summary>
+          <div style="font-size:13.5px; color:var(--muted);">Sources à fouiller :</div>
+          <div class="chip-row">
+            ${AUTO_SOURCES.map(([k, label]) => `<button class="chip ${d.preferred_sources.includes(k) ? 'on' : ''}" aria-pressed="${d.preferred_sources.includes(k)}" onclick="toggleAutoSource('${k}')">${esc(label)}</button>`).join('')}
+          </div>
+          <div style="font-size:13.5px; color:var(--muted);">Posts rédigés automatiquement :</div>
+          <div class="chip-row">
+            ${[0, 1, 2, 3, 4].map(n => `<button class="chip ${d.auto_generate_count === n ? 'on' : ''}" onclick="setAutoCount(${n})">${n}</button>`).join('')}
+          </div>
+          <button class="btn ${d.dirty ? 'btn-primary' : ''}" ${d.dirty ? '' : 'disabled'} onclick="saveAutoConfig()">${d.dirty ? 'Enregistrer pour les prochains runs' : 'Enregistré'}</button>
+        </details>`;
+    }
+
     function renderTodayView(data) {
       const ideas = (data.ideas || []).filter(i => !hiddenIdeaIds.has(i.idea_id));
-      const ready = ideas.filter(i => i.status === 'ready' && i.draft)
-        .sort((a, b) => (b.quality_score || 0) - (a.quality_score || 0));
+      const ready = ideas.filter(i => i.status === 'ready' && i.draft).sort((a, b) => readyRank(b) - readyRank(a));
       const generating = ideas.filter(i => i.status === 'generating' || (data.runtime && (data.runtime.generating_ids || []).includes(i.idea_id)));
       const queued = ideas.filter(i => i.status === 'queued' && !generating.includes(i))
-        .sort((a, b) => (b.quality_score || 0) - (a.quality_score || 0));
+        .sort((a, b) => readyRank(b) - readyRank(a));
       const cnt = document.getElementById('cntToday'); if (cnt) cnt.textContent = ready.length;
       ready.forEach(prefetchShareFile);
 
@@ -4076,19 +4302,21 @@
         const copy = getEffectiveDraftCopy(item);
         const d = item.draft;
         const src = mediaSrc(item);
-        const cr = d.critic_review;
         const fc = d.fact_check;
         const id = esc(item.idea_id);
+        const why = item.judge_rationale || item.topic.angle || '';
         return `
           <article class="ready-card">
             ${src ? `<button class="btn-reset" style="padding:0;border:0;background:none;" onclick="openReview('${id}')" aria-label="Revoir ${esc(item.topic.title)}"><img src="${esc(src)}" alt="Graphique : ${esc(d.visual ? d.visual.title : item.topic.title)}" loading="lazy"></button>` : ''}
             <div class="ready-title" lang="en">${esc(item.topic.title)}</div>
             <div class="ready-tweet" lang="en">${esc(copy.tweets[0] || '')}</div>
+            ${why ? `<div class="why-line">Pourquoi maintenant : ${esc(why)}</div>` : ''}
             <div class="ready-meta">
-              <span class="pill fmt">${esc(formatLabel(d.format_type))}</span>
-              ${copy.tweets.length > 1 ? `<span>${copy.tweets.length} posts</span>` : `<span class="tabular">${(copy.tweets[0] || '').length}/280</span>`}
-              ${cr ? `<span class="tabular">★ ${cr.overall_score}/10</span>` : ''}
-              ${fc ? `<span>${fc.status === 'VERIFIED' ? '✓ Chiffres vérifiés' : '⚠ À vérifier'}</span>` : ''}
+              ${(item.timeliness_score || 0) >= 9 ? '<span class="pill pill-hot">Chaud</span>' : ''}
+              ${item.origin === 'user' ? '<span class="pill pill-user">Ton idée</span>' : ''}
+              <span class="pill fmt">${esc(formatLabel(d.format_type))}${copy.tweets.length > 1 ? ` · ${copy.tweets.length} posts` : ''}</span>
+              <span>${esc(fmtAgo(d.created_at || item.created_at))}</span>
+              ${fc && fc.status !== 'VERIFIED' ? '<span style="color:var(--amber);">⚠ Chiffres à vérifier</span>' : ''}
               ${copy.isDirty ? '<span>● modifié</span>' : ''}
             </div>
             <div class="ready-actions">
@@ -4105,23 +4333,27 @@
           <div class="ready-meta"><span class="spinner"></span> Rédaction + graphique en cours…</div>
         </article>`).join('');
 
+      const busy = !!ghActiveRun || !!(data.runtime && data.runtime.hunt_running);
       const ideasHtml = queued.slice(0, 8).map(item => `
-        <label class="idea-row">
+        <div class="idea-row">
           <input type="checkbox" ${todaySelected.has(item.idea_id) ? 'checked' : ''} onchange="toggleTodaySelect('${esc(item.idea_id)}', this)" aria-label="Sélectionner ${esc(item.topic.title)}">
           <div class="idea-row-main">
             <div class="idea-row-title">${esc(item.topic.title)}</div>
-            <div class="idea-row-sub">${esc(formatLabel(item.topic.recommended_format))} · <span class="tabular">${item.quality_score}/10</span>${item.error_message ? ' · <span style="color:var(--red);">échec : ' + esc(String(item.error_message).slice(0, 80)) + '</span>' : ''}</div>
+            <div class="idea-row-sub">${item.origin === 'user' ? 'Ton idée · ' : ''}${esc(formatLabel(item.topic.recommended_format))} · <span class="tabular">${item.quality_score}/10</span>${item.error_message ? ' · <span style="color:var(--red);">échec : ' + esc(String(item.error_message).slice(0, 80)) + '</span>' : ''}</div>
           </div>
-        </label>`).join('');
+          <button class="btn btn-sm idea-row-go" ${busy ? 'disabled' : ''} onclick="generateOne('${esc(item.idea_id)}')">Rédiger</button>
+        </div>`).join('');
 
-      const busy = !!ghActiveRun || !!(data.runtime && data.runtime.hunt_running);
+      const lastRun = (data.config && data.config.last_hunt_at) || data.updated_at;
       return `
         <div class="today">
+          <p class="run-line">Mis à jour ${esc(fmtAgo(lastRun))} · prochain run auto ${esc(nextAutoRunLabel())}</p>
           ${ready.length || generating.length ? `<h2 class="today-h">Prêt à publier · ${ready.length}</h2>${genHtml}${readyHtml}` : `
             <div class="empty-state">
               <h3>Rien à publier pour l’instant</h3>
-              <p>Lancez une recherche : l’app trouve les meilleurs sujets et rédige les 2 meilleurs avec leur graphique (~3 min). Chaque matin, c’est fait automatiquement.</p>
+              <p>Propose une idée ci-dessous, ou lance une recherche : l’app trouve les meilleurs sujets et rédige les meilleurs avec leur graphique (~3 min). Chaque matin, c’est fait automatiquement.</p>
             </div>`}
+          ${renderComposeCard()}
           <h2 class="today-h">Idées en attente · ${queued.length}</h2>
           ${ideasHtml || '<p style="color:var(--muted); font-size:14px; margin:0 2px;">Aucune idée en attente.</p>'}
           <div class="today-cta">
@@ -4129,7 +4361,104 @@
             <button class="btn ${queued.length ? '' : 'btn-primary'}" ${busy ? 'disabled' : ''} onclick="startHunt(false, true)">Trouver et rédiger de nouveaux posts (~3 min)</button>
             ${queued.length > 8 ? `<button class="btn btn-ghost" onclick="setView('inbox')">Voir toutes les idées (${queued.length})</button>` : ''}
           </div>
+          ${renderAutoRunCard(data)}
         </div>`;
+    }
+
+    /* ---------- Rewrite tools (review screen) ---------- */
+    const REWRITE_CHIPS = [
+      ['stronger_hook', 'Accroche plus forte'], ['simpler', 'Plus simple'], ['shorter', 'Plus court'],
+      ['question', 'Question finale'], ['variant', 'Autre version'],
+    ];
+
+    function renderRewriteTools(item) {
+      const d = item.draft || {};
+      const id = esc(item.idea_id);
+      const variants = (d.hook_variants || []).filter(Boolean);
+      const lr = (d.link_reply || '').trim();
+      const busy = !!ghActiveRun;
+      return `
+        <div class="tools-card">
+          ${variants.length ? `<h4>Autres accroches (touche pour remplacer le post 1)</h4>
+            ${variants.map((v, i) => `<button class="hook-option" lang="en" onclick="applyHookVariant('${id}', ${i})">${esc(v)}</button>`).join('')}` : ''}
+          <h4>Réécrire avec l’IA</h4>
+          <div class="chip-row">
+            ${REWRITE_CHIPS.map(([k, label]) => `<button class="chip" ${busy ? 'disabled' : ''} onclick="requestRewrite('${id}', '${k}')">${esc(label)}</button>`).join('')}
+          </div>
+          ${lr ? `<h4>Réponse avec le lien (à poster sous le post)</h4><p lang="en" style="margin:0; font-size:14px; white-space:pre-wrap;">${esc(lr)}</p>` : ''}
+        </div>`;
+    }
+
+    function applyHookVariant(ideaId, idx) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item || !item.draft) return;
+      const v = (item.draft.hook_variants || [])[idx];
+      if (!v) return;
+      const ta = document.querySelector(`textarea[data-idea-id="${CSS.escape(ideaId)}"][data-tweet-idx="0"]`);
+      if (ta) { ta.value = v; onTweetInput(ta, ideaId, 0); ta.focus(); }
+      showToast('Accroche remplacée. Pense à enregistrer si tu veux la garder.');
+    }
+
+    async function requestRewrite(ideaId, instruction) {
+      if (appMode !== 'github_pages') { showToast('Disponible sur la version en ligne (GitHub Pages).'); return; }
+      if (unsavedDraftEdits[ideaId]) { showToast('Enregistre d’abord tes modifications, la réécriture part de la version enregistrée.', { type: 'error', duration: 5000 }); return; }
+      const ok = await dispatchGitHubWorkflow({ action: 'rewrite', idea_id: ideaId, payload: JSON.stringify({ instruction }) });
+      if (ok) showToast('Réécriture lancée (~1 min).');
+    }
+
+    /* ---------- Substack export (no official API: rich copy + paste) ---------- */
+    function mdInline(t) {
+      return esc(t)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, a, u) => `<a href="${u}">${a}</a>`);
+    }
+
+    function mdToHtml(md) {
+      const out = []; let list = null;
+      const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+      for (const raw of String(md || '').split('\n')) {
+        const line = raw.trimEnd();
+        if (/^<!--\s*PAYWALL\s*-->$/i.test(line.trim())) { close(); out.push('<hr><p><em>[Paywall ici : insère le bloc « Paywall » de Substack]</em></p><hr>'); continue; }
+        let m;
+        if (!line.trim()) { close(); continue; }
+        if ((m = line.match(/^(#{1,4})\s+(.*)$/))) { close(); const n = Math.min(4, m[1].length); out.push(`<h${n}>${mdInline(m[2])}</h${n}>`); continue; }
+        if (/^---+$/.test(line.trim())) { close(); out.push('<hr>'); continue; }
+        if ((m = line.match(/^\s*[-*]\s+(.*)$/))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${mdInline(m[1])}</li>`); continue; }
+        if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${mdInline(m[1])}</li>`); continue; }
+        if ((m = line.match(/^>\s?(.*)$/))) { close(); out.push(`<blockquote>${mdInline(m[1])}</blockquote>`); continue; }
+        close(); out.push(`<p>${mdInline(line)}</p>`);
+      }
+      close();
+      return out.join('\n');
+    }
+
+    function substackPublishUrl() {
+      const acct = ((lastState && lastState.accounts) || []).find(a => a.account_id === activeAccountId) || {};
+      const raw = ((acct.credentials || {}).substack_publication_url || '').trim().replace(/\/+$/, '');
+      return /^https:\/\/[^\s/]+/.test(raw) ? `${raw}/publish/post` : 'https://substack.com/home';
+    }
+
+    async function exportToSubstack(ideaId) {
+      const item = (lastState.ideas || []).find(i => i.idea_id === ideaId);
+      if (!item) return;
+      const md = getEffectiveDraftCopy(item).substack || '';
+      if (!md || md.startsWith('[Hidden')) { showToast('Pas d’article Substack pour ce brouillon.', { type: 'error' }); return; }
+      const html = mdToHtml(md);
+      try {
+        if (window.ClipboardItem && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([md], { type: 'text/plain' }),
+          })]);
+        } else {
+          await navigator.clipboard.writeText(md);
+        }
+        showToast('Article copié avec sa mise en forme. Colle-le dans l’éditeur Substack.', { duration: 5000 });
+        window.open(substackPublishUrl(), '_blank', 'noopener');
+      } catch (e) {
+        showToast('Copie refusée par le navigateur. Utilise « Markdown ».', { type: 'error' });
+      }
     }
 
     function syncMobileAccount(data) {

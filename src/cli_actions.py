@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -35,7 +36,18 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--action",
-        choices=["hunt", "generate", "hunt_generate", "edit", "status", "delete", "deploy_only"],
+        choices=[
+            "hunt",
+            "generate",
+            "hunt_generate",
+            "submit_idea",
+            "edit",
+            "rewrite",
+            "config",
+            "status",
+            "delete",
+            "deploy_only",
+        ],
         required=True,
     )
     parser.add_argument("--account-id", type=str, default=FLAGSHIP_ACCOUNT_ID)
@@ -94,6 +106,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         default="",
         help="Comma-separated preferred sources (substack,hackernews,reddit,x,last30days).",
     )
+    parser.add_argument(
+        "--from-config",
+        action="store_true",
+        help="Scheduled runs: take sources / counts from the settings saved with action=config.",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--demo-mode", action="store_true")
     parser.add_argument("--skip-last30days", action="store_true")
@@ -103,6 +120,34 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 IDEA_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 ACCOUNT_ID_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 EDITABLE_FIELDS = {"tweets", "x_article_markdown", "substack_article_markdown", "subscriber_only_bonus"}
+CONFIG_FIELDS = {"preferred_sources", "target_ideas", "min_quality_score", "freshness_days", "auto_generate_count"}
+ALL_SOURCES = {"substack", "hackernews", "reddit", "x", "last30days"}
+X_STATUS_URL_RE = re.compile(r"^https://(x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/\d{5,25}(\?.*)?$")
+
+
+def _json_object(raw: str, name: str = "--payload") -> dict:
+    try:
+        payload = json.loads(raw or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{name} is not valid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{name} must be a JSON object.")
+    return payload
+
+
+def _parse_config_payload(raw: str) -> dict:
+    payload = _json_object(raw)
+    unknown = set(payload) - CONFIG_FIELDS
+    if not payload or unknown:
+        raise ValueError(f"config payload needs fields among {sorted(CONFIG_FIELDS)}; got unknown {sorted(unknown)}")
+    if "preferred_sources" in payload:
+        sources = payload["preferred_sources"]
+        if not isinstance(sources, list) or not sources or not set(sources) <= ALL_SOURCES:
+            raise ValueError(f"preferred_sources must be a non-empty list among {sorted(ALL_SOURCES)}.")
+    for key in CONFIG_FIELDS - {"preferred_sources"}:
+        if key in payload and not isinstance(payload[key], int):
+            raise ValueError(f"{key} must be an integer.")
+    return payload
 
 
 def _idea_ids(raw: Optional[str]) -> List[str]:
@@ -161,6 +206,23 @@ def main(argv: Optional[List[str]] = None) -> None:
     store_path, _, _ = resolve_account_paths(account.account_id)
     store = PipelineStore(store_path=store_path)
 
+    if args.from_config:
+        cfg = store.get_state().config
+        args.sources = ",".join(cfg.preferred_sources)
+        args.target_ideas = cfg.target_ideas
+        args.min_score = cfg.min_quality_score
+        args.freshness_days = cfg.freshness_days
+        args.generate_count = cfg.auto_generate_count
+        logger.info("Using saved schedule settings: sources=%s, draft %d.", args.sources, args.generate_count)
+
+    if args.action == "config":
+        cfg = store.update_config(_parse_config_payload(args.payload))
+        store.add_activity(
+            f"Réglages du run auto : sources {', '.join(cfg.preferred_sources)}, "
+            f"{cfg.auto_generate_count} brouillon(s) rédigé(s)."
+        )
+        return
+
     if args.action == "deploy_only":
         logger.info("Action 'deploy_only': keeping current stores unchanged.")
         return
@@ -201,7 +263,29 @@ def main(argv: Optional[List[str]] = None) -> None:
             logger.info("hunt_generate: no new idea to draft.")
             return
 
-    if args.action in {"generate", "hunt_generate"}:
+    if args.action == "submit_idea":
+        from src.processors.idea_developer import develop_user_idea, research_idea
+
+        payload = _json_object(args.payload)
+        text = str(payload.get("text", "")).strip()
+        dry = args.dry_run or args.demo_mode
+        store.add_activity(f"Recherche sur ton idée : « {text[:70]} »…")
+        posts = [] if dry else research_idea(text, settings, emit=store.add_activity)
+        idea = develop_user_idea(
+            text,
+            settings,
+            account_niche=account.niche,
+            posts=posts,
+            dry_run=dry,
+        )
+        store.add_ideas([idea])
+        store.add_activity(f"Idée développée : {idea.topic.title[:70]} ({len(idea.topic.source_urls)} source(s)).")
+        _summary([f"## Idea developed — {idea.topic.title}", "", *[f"- {u}" for u in idea.topic.source_urls]])
+        if not payload.get("generate", True):
+            return
+        idea_ids = [idea.idea_id]
+
+    if args.action in {"generate", "hunt_generate", "submit_idea"}:
         if not idea_ids:
             raise ValueError("--idea-id is required for action=generate.")
         fmt_override = None if args.format == "auto" else args.format
@@ -249,11 +333,47 @@ def main(argv: Optional[List[str]] = None) -> None:
         store.add_activity(f"Edited draft '{updated.topic.title[:60]}' from the phone.")
         return
 
+    if args.action == "rewrite":
+        from src.processors.writer import rewrite_tweets
+
+        if len(idea_ids) != 1:
+            raise ValueError("action=rewrite needs exactly one --idea-id.")
+        payload = _json_object(args.payload)
+        instruction = str(payload.get("instruction", "")).strip()[:400]
+        item = store.get_idea(idea_ids[0])
+        if not item or not item.draft:
+            raise KeyError(f"Idea not found or has no draft: {idea_ids[0]}")
+        result = rewrite_tweets(
+            item.draft.tweets,
+            instruction,
+            settings,
+            topic_title=item.topic.title,
+            key_facts=item.topic.key_facts,
+            dry_run=args.dry_run or args.demo_mode,
+        )
+        updated = store.update_idea_draft_copy(idea_ids[0], tweets=result["tweets"])
+        if updated and result.get("hook_variants"):
+            store.set_hook_variants(idea_ids[0], result["hook_variants"])
+        store.add_activity(f"Réécrit « {item.topic.title[:50]} » ({instruction[:40]}).")
+        return
+
     if args.action == "status":
         if not idea_ids or args.status not in {"queued", "ready", "published", "archived"}:
             raise ValueError("--idea-id and valid --status are required for action=status.")
+        post_url = None
+        if args.payload:
+            post_url = str(_json_object(args.payload).get("post_url", "")).strip() or None
+            if post_url and not X_STATUS_URL_RE.match(post_url):
+                raise ValueError(f"post_url must be an x.com status link, got {post_url!r}")
         for idea_id in idea_ids:
-            updated = store.update_idea_status(idea_id, args.status)  # type: ignore[arg-type]
+            updated = store.update_idea_status(
+                idea_id,
+                args.status,  # type: ignore[arg-type]
+                published_x_url=post_url,
+                published_at=(
+                    datetime.now(timezone.utc).isoformat() if args.status == "published" else None
+                ),
+            )
             if not updated:
                 raise KeyError(f"Idea not found: {idea_id}")
             store.add_activity(f"Marked '{updated.topic.title[:60]}' as {args.status}.")
