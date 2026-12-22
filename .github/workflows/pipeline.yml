@@ -185,6 +185,7 @@ jobs:
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'auto' }}
           GEMINI_CRITIC_MODEL: ${{ secrets.GEMINI_CRITIC_MODEL || 'auto' }}
           GEMINI_EDITOR_MODEL: ${{ secrets.GEMINI_EDITOR_MODEL || 'gemini-3.5-flash' }}
+          GEMINI_SEARCH_MODEL: ${{ secrets.GEMINI_SEARCH_MODEL }}
           MONETIZATION_STAGE: ${{ github.event.inputs.monetization_stage || secrets.MONETIZATION_STAGE || 'growth' }}
           ENABLE_LIVE_FACT_CHECK: ${{ secrets.ENABLE_LIVE_FACT_CHECK || 'true' }}
           MIN_CRITIC_SCORE: ${{ secrets.MIN_CRITIC_SCORE || '7.5' }}

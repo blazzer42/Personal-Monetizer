@@ -214,26 +214,28 @@ class GeminiClient:
         return chosen
 
     # Free keys get Google Search with the 2.5 models only (ai.google.dev/pricing).
-    SEARCH_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite")
     search_down = False
 
     def _generate_with_search(self, contents: Any, config: types.GenerateContentConfig) -> Any:
-        """Call a model that has Google Search. After one refusal, stop asking for this run."""
+        """Call the model of ``GEMINI_SEARCH_MODEL``. After one refusal, stop asking for this run.
+
+        Unset by default: a free key has no Google Search on 3.x models, and 2.5 models answer 404
+        ("no longer available to new users"). Set it once billing is enabled.
+        """
         if GeminiClient.search_down:
             raise SearchUnavailable("Google Search was refused earlier in this run.")
-        preferred = os.getenv("GEMINI_SEARCH_MODEL", "").strip()
-        last_exc: Optional[Exception] = None
-        for model in dict.fromkeys(([preferred] if preferred else []) + list(self.SEARCH_MODELS)):
-            if USAGE["calls"] >= _max_calls():
-                raise BudgetExceeded(f"Gemini call budget reached ({_max_calls()} calls in this run).")
-            USAGE["calls"] += 1
-            try:
-                return self.client.models.generate_content(model=model, contents=contents, config=config)
-            except Exception as exc:
-                last_exc = exc
-                logger.warning("Google Search with '%s' refused: %s", model, str(exc)[:160])
-        GeminiClient.search_down = True
-        raise SearchUnavailable(str(last_exc)[:200]) from last_exc
+        model = os.getenv("GEMINI_SEARCH_MODEL", "").strip()
+        if not model:
+            raise SearchUnavailable("GEMINI_SEARCH_MODEL is not set.")
+        if USAGE["calls"] >= _max_calls():
+            raise BudgetExceeded(f"Gemini call budget reached ({_max_calls()} calls in this run).")
+        USAGE["calls"] += 1
+        try:
+            return self.client.models.generate_content(model=model, contents=contents, config=config)
+        except Exception as exc:
+            logger.warning("Google Search with '%s' refused: %s", model, str(exc)[:160])
+            GeminiClient.search_down = True
+            raise SearchUnavailable(str(exc)[:200]) from exc
 
     def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
         """Call Gemini with bounded retries.

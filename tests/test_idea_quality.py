@@ -134,7 +134,7 @@ class FakeGemini:
         if system_prompt == topic_judge.RANK_SYSTEM:
             self.ranked = [t for t in self.scores if t in user_prompt]
             order = sorted(self.ranked, key=user_prompt.index)
-            return {"scores": [{"n": n, **self.scores[t]} for n, t in enumerate(order)]}
+            return {"scores": [{"n": n, "scope": 9, **self.scores[t]} for n, t in enumerate(order)]}
         if "Article text:" in user_prompt:
             if use_google_search and self.search_down:
                 raise SearchUnavailable("429")
@@ -143,9 +143,9 @@ class FakeGemini:
 
 
 def _idea(title: str, facts=None) -> dict:
-    facts = facts or ["The rate was 2.9% in 1965", "The rate was 11.1% in 2023"]
+    facts = facts or ["The jobless rate was 2.9% in 1965", "The jobless rate was 11.1% in 2023"]
     return {
-        "title": title, "angle": "a", "key_facts": [{"fact": f, "source_url": ""} for f in facts],
+        "title": title, "angle": "a", "market": "jobs_and_wages", "key_facts": [{"fact": f, "source_url": ""} for f in facts],
         "data_points": [{"label": "1965", "value": 2.9, "unit": "%"}, {"label": "2023", "value": 11.1, "unit": "%"}],
         "visual_type": "comparison_card",
     }
@@ -159,12 +159,12 @@ def _page(title: str) -> RawPost:
 
 
 PAGES = {"Victor Lustig": _page("Victor Lustig")}
-STORY = "A con man sold the Eiffel Tower"
+STORY = "A con man fooled the scrap metal market"
 
 
 def _story(quote: str = PASSAGE) -> dict:
     return {
-        "title": STORY, "angle": "a", "visual_type": "illustration", "visual_idea": "a tower and a pile of coins",
+        "title": STORY, "angle": "a", "market": "commodities", "visual_type": "illustration", "visual_idea": "a tower and a pile of coins",
         "key_facts": [{"fact": "Lustig sold the Eiffel Tower for scrap.", "quote": quote}],
     }
 
@@ -306,7 +306,12 @@ def test_google_search_is_asked_once_then_skipped(monkeypatch: pytest.MonkeyPatc
     for _ in range(3):
         with pytest.raises(SearchUnavailable):
             client.complete_json("s", "u", use_google_search=True)
-    assert calls == ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    assert calls == []  # no model on a free key: no call is wasted
+    monkeypatch.setenv("GEMINI_SEARCH_MODEL", "search-model")
+    for _ in range(3):
+        with pytest.raises(SearchUnavailable):
+            client.complete_json("s", "u", use_google_search=True)
+    assert calls == ["search-model"]
     assert client.model == "gemini-3.5-flash-lite"
 
 
@@ -413,3 +418,60 @@ def test_evergreen_subjects_survive_wikipedia_refusals(monkeypatch) -> None:
     for title in evergreen.unused_titles(set(), 10_000):
         page = evergreen.fetch_page(title)
         assert page and page.id == page_id(title) and len(page.content) >= 800, title
+
+
+# --- scope: financial markets and macroeconomics ---------------------------------------------
+
+SMOKING = "Sweden daily smoking rate: 4.6% vs EU average: 20.64%"
+
+
+def _smoking(market: str) -> dict:
+    fact = "Average daily smoking across the EU was 20.64% in 2023."
+    return {**_idea(SMOKING, [fact]), "market": market, "data_points": []}
+
+
+@pytest.fixture
+def smoking_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = "Average daily smoking across the EU was 20.64% in 2023, against 4.6% in Sweden. " * 12
+    monkeypatch.setattr(topic_judge, "fetch_article", lambda url: Article(url, "t", text))
+
+
+@pytest.mark.parametrize("market", ["none", "", "household_wealth"])
+def test_smoking_in_sweden_is_never_chosen_again(smoking_page, market: str) -> None:
+    """22 December: the only readable page won, although it was not about markets."""
+    log: list[str] = []
+    ideas = _hunt(FakeGemini({"a": _smoking(market), LUSTIG: _story()}, {SMOKING: _marks(10), STORY: _marks(5)}), "a", log)
+    assert [i.topic.title for i in ideas] == [STORY]
+    assert "hors marchés" in " ".join(log)
+
+
+def test_editor_can_refuse_the_scope() -> None:
+    title = "Men: 11.1% without a job"
+    client = FakeGemini({"a": _idea(title), LUSTIG: _story()}, {title: {**_marks(10), "scope": 3}, STORY: _marks(7)})
+    assert [i.topic.title for i in _hunt(client, "a")] == [STORY]
+
+
+def test_other_accounts_keep_their_own_subjects(smoking_page) -> None:
+    ideas = _hunt(FakeGemini({"a": _smoking("none")}, {SMOKING: _marks(8)}), "a", finance_only=False, target_ideas=1)
+    assert [i.topic.title for i in ideas] == [SMOKING]
+
+
+def test_every_prompt_of_a_finance_hunt_carries_the_scope() -> None:
+    prompts: list[str] = []
+
+    class Spy(FakeGemini):
+        def complete_json(self, system_prompt, user_prompt, **kwargs):
+            prompts.append(user_prompt)
+            return super().complete_json(system_prompt, user_prompt, **kwargs)
+
+    _hunt(Spy({"a": _idea("Men: 11.1%"), LUSTIG: _story()}, {"Men: 11.1%": _marks(8), STORY: _marks(8)}), "a")
+    assert len(prompts) >= 5 and all(topic_judge.MARKET_SCOPE in p for p in prompts)
+
+
+def test_blocked_articles_do_not_take_the_places(monkeypatch: pytest.MonkeyPatch) -> None:
+    readable = Article("u", "t", "The central bank kept rates at 2.0%. " * 40)
+    monkeypatch.setattr(topic_judge, "fetch_article", lambda url: readable if url.endswith("/z") else None)
+    leads = [topic_judge._Lead([_post(f"p{i}").model_copy(update={"url": f"https://e.com/{i}"})], "", "") for i in range(12)]
+    leads.append(topic_judge._Lead([_post("z").model_copy(update={"url": "https://e.com/z"})], "", ""))
+    opened, _ = topic_judge._open_leads(leads)
+    assert len(opened) == topic_judge.MAX_LEADS and opened[0].posts[0].id == "z"
