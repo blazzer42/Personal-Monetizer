@@ -261,8 +261,8 @@
       const manual = step === 'manual';
       sheet(manual ? 'Publier sur X' : isThread ? 'Le premier post est parti ?' : 'Le post est parti ?', `
         ${manual ? `
-          <p>Le texte est copié.${it.media_url ? ' Enregistre le graphique, puis ajoute-le dans X.' : ''}</p>
-          ${it.media_url ? `<a class="btn wide" href="${esc(chartUrl(it))}" download="chart.png">Enregistrer le graphique</a>` : ''}
+          <p>Le texte est copié.${it.media_url ? ' Enregistre l’image, puis ajoute-le dans X.' : ''}</p>
+          ${it.media_url ? `<a class="btn wide" href="${esc(chartUrl(it))}" download="chart.png">Enregistrer l’image</a>` : ''}
           <a class="btn x wide" href="${esc(C.postIntent(text))}" target="_blank" rel="noopener">Ouvrir X</a>` : `
           <p class="muted">Si X n’a pas repris le texte, colle-le : il est déjà copié.</p>`}
         <button class="btn main wide" data-do="published">Oui, c’est publié</button>
@@ -451,7 +451,7 @@
         ${i.busy ? '<span class="tag">Réécriture…</span>' : seen.includes(i.idea_id) ? '' : '<span class="tag new">Nouveau</span>'}
         <span>${esc(C.ago(C.draftDate(i), now()))}</span>
         ${i.origin === 'digest' ? '<span>Newsletter</span>' : long === 'x_article' ? '<span>Article X</span>' : /article/.test(long) ? '<span>Article Substack</span>' : n > 1 ? `<span>Thread de ${n}</span>` : ''}
-        ${src ? '' : '<span>Sans graphique</span>'}
+        ${src ? '' : '<span>Sans image</span>'}
         ${fc && fc.status === 'WARNING' ? `<span class="tag warn">${icon('warn')} Chiffres à vérifier</span>` : ''}
       </span></span></button>`;
   }
@@ -460,8 +460,8 @@
   function lastHuntNote(s) {
     const at = C.ms(s.config.last_hunt_at), all = raw().ideas || [];
     if (!at || all.some(i => i.origin === 'hunt' && Math.abs(at - C.ms(i.created_at)) < 10 * 60000)) return '';
-    const log = (raw().activity_log || []).find(l => Math.abs(at - C.ms(l.timestamp)) < 10 * 60000 && /aucun/i.test(l.message));
-    return `Dernière recherche ${C.ago(s.config.last_hunt_at, now())} : ${log ? log.message : 'aucun sujet assez fort.'}`;
+    const log = (raw().activity_log || []).find(l => Math.abs(at - C.ms(l.timestamp)) < 10 * 60000 && /^Panne technique|aucun/i.test(l.message));
+    return `Dernière recherche ${C.ago(s.config.last_hunt_at, now())} : ${C.huntOutcome(log && log.message)}`;
   }
 
   function nextAuto() {
@@ -511,8 +511,8 @@
     const hooks = (d.hook_variants || []).filter(h => h && h !== tweets[0]);
     return `
       ${reason ? `<div class="advice"><strong>À revoir avant de publier</strong><p>${esc(reason)}</p>${fixes.length ? fold('why', 'Détails', list(fixes), 'sm') : ''}</div>` : ''}
-      ${src ? `<button class="chartbtn" data-do="zoom" aria-label="Agrandir le graphique"><img class="chart" src="${esc(src)}" alt="${esc(v.title || 'Graphique du post')}"></button>`
-        : `<div class="nochart">${esc(v.no_chart_reason || 'Pas de graphique : ce post part en texte seul.')}</div>`}
+      ${src ? `<button class="chartbtn" data-do="zoom" aria-label="Agrandir l’image"><img class="chart" src="${esc(src)}" alt="${esc(v.title || 'Image du post')}"></button>`
+        : `<div class="nochart">${esc(v.no_chart_reason || 'Pas d’image : ce post part en texte seul.')}</div>`}
       ${fc.status === 'WARNING' && checks.length ? `<div class="advice" style="margin:12px 0 0">${fold('facts', '<strong>Chiffres à vérifier</strong>', list(checks), 'sm')}</div>` : ''}
       ${tweets.map((t, n) => `
         <div class="fieldhead"><label for="t${n}">${tweets.length > 1 ? `Post ${n + 1} sur ${tweets.length}` : 'Ton post'}</label><span id="c${n}">${countLabel(t)}</span></div>
@@ -526,7 +526,7 @@
         <button class="btn" data-do="${k === 'substack_article_markdown' ? 'substack' : 'copy-long'}" data-k="${k}">${k === 'substack_article_markdown' ? 'Copier pour Substack' : 'Copier'}</button></div>`)).join('')}
       ${fold('about', 'Sources et angle', `<div class="stackv"><p>${esc(i.judge_rationale || i.topic.angle || '')}</p>
         ${links.length ? `<ul>${links.map(([u, n]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n || new URL(u).hostname)}</a></li>`).join('')}</ul>` : '<p class="muted">Aucune source enregistrée.</p>'}</div>`)}
-      ${fold('redo', 'Tout refaire', `<div class="stackv"><p class="small muted">Nouveau texte et nouveau graphique, au format choisi. La version actuelle est remplacée.</p>
+      ${fold('redo', 'Tout refaire', `<div class="stackv"><p class="small muted">Nouveau texte et nouvelle image, au format choisi. La version actuelle est remplacée.</p>
         <div class="chips">${FORMATS.map(([k, l]) => `<button class="chip" data-do="redo" data-format="${k}" ${busy ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`)}
       <span hidden data-id="${id}"></span>`;
   }
@@ -537,7 +537,7 @@
     const loading = files[i.idea_id] === 'loading';
     const main = i.origin === 'digest' && i.draft.substack_article_markdown
       ? '<button class="btn main" data-do="substack">Copier pour Substack</button>'
-      : `<button class="btn x" data-do="publish" ${loading || i.busy ? 'disabled' : ''}>${i.busy ? '<span class="spin"></span> Réécriture…' : loading ? '<span class="spin"></span> Graphique…' : `${xLogo} Publier`}</button>`;
+      : `<button class="btn x" data-do="publish" ${loading || i.busy ? 'disabled' : ''}>${i.busy ? '<span class="spin"></span> Réécriture…' : loading ? '<span class="spin"></span> Image…' : `${xLogo} Publier`}</button>`;
     put('bar', `<button class="btn stack" data-do="discard">${icon('trash')}Écarter</button>
       <button class="btn stack" data-do="already">${icon('check')}Déjà publié</button>${main}`);
     prepareFile(i);
