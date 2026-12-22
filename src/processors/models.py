@@ -69,7 +69,8 @@ class KPIHighlight(BaseModel):
 class ChartDataSpec(BaseModel):
     """Structured Apache ECharts human-style specification rendered deterministically offline."""
 
-    chart_type: Literal["bar", "horizontal_bar", "line", "area", "doughnut", "editorial_cards"] = "bar"
+    # "editorial_cards" (text cards) is only kept so older stored drafts still load: it is never drawn.
+    chart_type: Literal["bar", "horizontal_bar", "line", "area", "doughnut", "waffle", "none", "editorial_cards"] = "bar"
     theme: Literal["datawrapper_clean", "analyst_note", "ink_paper"] = "datawrapper_clean"
     aspect_ratio: Literal["16:9", "4:5"] = "16:9"
     edition_stamp: str = ""
@@ -78,6 +79,10 @@ class ChartDataSpec(BaseModel):
     badge: str = ""
     labels: List[str] = Field(default_factory=list)
     datasets: List[ChartDataset] = Field(default_factory=list)
+    # Where each value comes from: one evidence id per value, or official series filled in by code.
+    point_refs: List[str] = Field(default_factory=list)
+    series_refs: List[str] = Field(default_factory=list)
+    start_year: Optional[int] = None
     unit_prefix: str = ""
     unit_suffix: str = ""
     reference_value: Optional[float] = None
@@ -116,6 +121,8 @@ class VisualAsset(BaseModel):
     design_notes: str = ""
     html_path: Optional[str] = None
     png_path: Optional[str] = None
+    # Set when no real data could be charted: the post is text only, and this says why (in French).
+    no_chart_reason: str = ""
 
 
 class FactCheckReport(BaseModel):

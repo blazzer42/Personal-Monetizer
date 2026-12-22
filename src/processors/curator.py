@@ -158,7 +158,7 @@ Return strictly valid JSON with this exact schema:
       "why_it_works": "Why this triggers replies, bookmarks, and DM shares on X",
       "recommended_format": "thread | single_post | article",
       "novelty_score": 9,
-      "visual_type": "bar_chart | horizontal_bar | line_chart | doughnut | comparison_card",
+      "visual_type": "bar_chart | horizontal_bar | line_chart | doughnut",
       "visual_idea": "Specific Chart.js chart concept using only verified numbers/metrics",
       "tickers": ["SPY", "NVDA"],
       "key_facts": ["Exact verified fact or number from the source(s)", "..."],

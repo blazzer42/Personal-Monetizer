@@ -1,6 +1,6 @@
 """Weekly newsletter issue ("The Sunday Lab") built from the week's best posts.
 
-The daily X posts are the top of the funnel; the weekly issue turns the five that
+The X posts are the top of the funnel; the weekly issue turns the five that
 performed best (measured results first, then quality score) into one Substack piece.
 """
 
@@ -82,7 +82,7 @@ def build_weekly_digest(store: PipelineStore, dry_run: bool = False) -> Optional
         format_rationale="Newsletter hebdomadaire (The Sunday Lab).",
         novelty_score=8,
         visual_type="horizontal_bar",
-        visual_idea="Ranking of the week's stories by their single most striking number",
+        visual_idea="Chart ONE story of the week: the one with the best comparable figures. Never mix figures from different stories",
         tickers=[t for s in stories for t in s.topic.tickers][:5],
         key_facts=facts[:20],
         source_urls=urls[:8],

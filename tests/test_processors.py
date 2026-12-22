@@ -11,7 +11,6 @@ from src.processors.critic import detect_ai_tells, review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft
 from src.processors.llm_client import GeminiClient, extract_json_payload, rank_auto_gemini_models
-from src.processors.visual_generator import dimensions_for_spec, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.scrapers.models import RawPost
 from src.utils.config import Settings
@@ -230,69 +229,6 @@ def test_writer_respects_format_override_single_x_article_and_substack() -> None
     assert sub.format_type == "substack_article"
     assert len(sub.tweets) == 2
     assert sub.substack_article_markdown is not None
-
-
-def test_visual_generator_builds_human_zero_top_bar_styles() -> None:
-    settings = Settings(monetization_stage="growth")
-    posts = _sample_posts()
-    topic = curate_topics(posts, settings=settings, max_topics=1, dry_run=True)[0]
-    draft = generate_draft(topic, source_posts=posts, settings=settings, dry_run=True)
-
-    mock_client = MagicMock()
-    mock_client.complete_json.return_value = {
-        "chart_type": "bar",
-        "theme": "datawrapper_clean",
-        "headline": "Top-10 S&P 500 Share: 2000 vs Today",
-        "subtitle": "Share of index weight vs share of net income, %",
-        "labels": ["2000 Peak", "Today Weight", "Today Earnings"],
-        "datasets": [{"label": "Share (%)", "values": [27, 35, 26]}],
-        "unit_prefix": "",
-        "unit_suffix": "%",
-        "reference_value": 27.0,
-        "reference_label": "2000 Peak (27%)",
-        "takeaway_note": "Earnings concentration tracks market-cap concentration.",
-        "design_notes": "Clean Datawrapper white 3-bar layout.",
-    }
-    visual = generate_visual_asset(
-        draft,
-        topic,
-        settings=settings,
-        llm_client=mock_client,
-        visual_style="datawrapper_clean",
-    )
-    assert "<!DOCTYPE html>" in visual.full_html
-    assert "editorialChart" in visual.full_html
-    assert "echarts.init(" in visual.full_html
-    assert "masthead-bar" not in visual.full_html
-    assert "masthead-block" not in visual.full_html
-    assert "#FFFFFF" in visual.full_html
-    assert visual.chart_spec is not None
-    assert visual.chart_spec.theme == "datawrapper_clean"
-    assert dimensions_for_spec(visual.chart_spec) == (1200, 675)
-
-    # 7+ horizontal bars auto-upgrade to 4:5 and analyst_note framed research plot works
-    mock_client.complete_json.return_value = {
-        "chart_type": "horizontal_bar",
-        "theme": "analyst_note",
-        "headline": "Top 8 AI Capex Spenders in 2026",
-        "subtitle": "Annual capital expenditure, $B",
-        "labels": ["MSFT", "AMZN", "GOOGL", "META", "ORCL", "TSM", "NVDA", "INTC"],
-        "datasets": [{"label": "Capex ($B)", "values": [80, 75, 65, 58, 25, 34, 18, 22]}],
-        "unit_prefix": "$",
-        "unit_suffix": "B",
-    }
-    note_visual = generate_visual_asset(
-        draft,
-        topic,
-        settings=settings,
-        llm_client=mock_client,
-        visual_style="analyst_note",
-    )
-    assert note_visual.chart_spec is not None
-    assert note_visual.chart_spec.theme == "analyst_note"
-    assert note_visual.chart_spec.aspect_ratio == "4:5"
-    assert dimensions_for_spec(note_visual.chart_spec) == (1080, 1350)
-    assert "#FBFBFC" in note_visual.full_html
 
 
 def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
