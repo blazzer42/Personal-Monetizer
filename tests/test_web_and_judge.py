@@ -198,8 +198,9 @@ def test_workflow_studio_web_api_end_to_end(tmp_path: Path) -> None:
     assert (site_dir / "index.html").is_file()
     assert (site_dir / ".nojekyll").is_file()
     site_state = json.loads((site_dir / "state.json").read_text(encoding="utf-8"))
-    assert site_state["runtime"]["mode"] == "github_pages"
-    exported_idea = next(i for i in site_state["ideas"] if i["idea_id"] == idea_id)
+    account_state = site_state["accounts_state"][site_state["account_id"]]
+    assert account_state["runtime"]["mode"] == "github_pages"
+    exported_idea = next(i for i in account_state["ideas"] if i["idea_id"] == idea_id)
     assert exported_idea["media_url"].startswith("./media/")
     exported_png = site_dir / exported_idea["media_url"].lstrip("./")
     assert exported_png.is_file()

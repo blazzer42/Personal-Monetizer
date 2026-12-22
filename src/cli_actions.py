@@ -8,7 +8,7 @@ import os
 import re
 import signal
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -42,6 +42,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
             "generate",
             "hunt_generate",
             "submit_idea",
+            "batch",
             "edit",
             "rewrite",
             "config",
@@ -191,6 +192,83 @@ def _summary(lines: List[str]) -> None:
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
+
+
+BATCH_ACTIONS = {"status", "edit", "metrics", "config"}
+MAX_BATCH_OPS = 200
+
+
+def _tap_time(raw: object) -> str:
+    """When the creator tapped, so a batch sent later keeps the real publication time."""
+    now = datetime.now(timezone.utc)
+    try:
+        at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return now.isoformat()
+    if at.tzinfo is None or at > now or now - at > timedelta(days=30):
+        return now.isoformat()
+    return at.isoformat()
+
+
+def _apply_batch_op(store: PipelineStore, op: object) -> bool:
+    """Apply one phone action. Returns False when the idea no longer exists."""
+    if not isinstance(op, dict) or op.get("action") not in BATCH_ACTIONS:
+        raise ValueError(f"Unknown batch action: {op!r:.120}")
+    if op["action"] == "config":
+        store.update_config(_parse_config_payload(json.dumps(op.get("config"))))
+        return True
+
+    ids = _idea_ids(str(op.get("idea_id", "")))
+    if len(ids) != 1:
+        raise ValueError("Each batch action needs exactly one idea_id.")
+    idea_id = ids[0]
+
+    if op["action"] == "edit":
+        fields = _parse_edit_payload(json.dumps(op.get("fields")))
+        return store.update_idea_draft_copy(idea_id, **fields) is not None
+
+    if op["action"] == "metrics":
+        from src.processors.performance import clean_metrics
+
+        metrics = clean_metrics(op.get("metrics") or {})
+        if not metrics:
+            raise ValueError("metrics is empty.")
+        return store.set_metrics(idea_id, metrics)
+
+    status = op.get("status")
+    if status not in {"queued", "ready", "published", "archived"}:
+        raise ValueError(f"Invalid status: {status!r}")
+    post_url = str(op.get("post_url") or "").strip() or None
+    if post_url and not X_STATUS_URL_RE.match(post_url):
+        raise ValueError(f"post_url must be an x.com status link, got {post_url!r}")
+    updated = store.update_idea_status(
+        idea_id,
+        status,
+        published_x_url=post_url,
+        published_at=_tap_time(op.get("at")) if status == "published" else None,
+    )
+    return updated is not None
+
+
+def _run_batch(store: PipelineStore, raw: str) -> None:
+    """Apply many quick phone actions in one run. One bad action never blocks the others."""
+    ops = _json_object(raw).get("ops")
+    if not isinstance(ops, list) or not 0 < len(ops) <= MAX_BATCH_OPS:
+        raise ValueError(f"payload.ops must be a list of 1 to {MAX_BATCH_OPS} actions.")
+    applied, errors = 0, []
+    for op in ops:
+        try:
+            if _apply_batch_op(store, op):
+                applied += 1
+            else:
+                logger.warning("Batch: idea %s no longer exists, skipped.", op.get("idea_id"))
+        except (ValueError, TypeError) as exc:
+            logger.error("Batch action refused: %s", exc)
+            errors.append(str(exc))
+    if applied:
+        store.add_activity(f"{applied} action(s) du téléphone enregistrée(s).")
+    if errors:
+        raise RuntimeError(f"{len(errors)} batch action(s) refused: " + "; ".join(errors[:5]))
 
 
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{0,40}$")
@@ -395,6 +473,10 @@ def _run(args: argparse.Namespace) -> None:
             raise RuntimeError("Some ideas failed to generate: " + "; ".join(failures))
         return
 
+    if args.action == "batch":
+        _run_batch(store, args.payload)
+        return
+
     if args.action == "edit":
         if len(idea_ids) != 1:
             raise ValueError("action=edit needs exactly one --idea-id.")
@@ -415,8 +497,13 @@ def _run(args: argparse.Namespace) -> None:
         item = store.get_idea(idea_ids[0])
         if not item or not item.draft:
             raise KeyError(f"Idea not found or has no draft: {idea_ids[0]}")
+        current = item.draft.tweets
+        if "tweets" in payload:
+            # The text on the phone's screen: save it first, so an edit survives a failed rewrite.
+            current = _parse_edit_payload(json.dumps({"tweets": payload["tweets"]}))["tweets"]
+            store.update_idea_draft_copy(idea_ids[0], tweets=current)
         result = rewrite_tweets(
-            item.draft.tweets,
+            current,
             instruction,
             settings,
             topic_title=item.topic.title,

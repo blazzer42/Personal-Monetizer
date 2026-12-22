@@ -22,6 +22,7 @@ on:
           - generate
           - hunt_generate
           - submit_idea
+          - batch
           - edit
           - rewrite
           - config
@@ -92,7 +93,7 @@ on:
         default: ""
         type: string
       payload:
-        description: "JSON edits for action=edit, e.g. {\"tweets\": [\"...\"]}"
+        description: "JSON for edit, rewrite, config, metrics, submit_idea and batch, e.g. {\"tweets\": [\"...\"]}"
         required: false
         default: ""
         type: string
@@ -105,9 +106,12 @@ on:
 permissions:
   contents: write
 
+# Runs share the gh-pages state, so they go one at a time. `queue: max` keeps every waiting run
+# (the default keeps one and cancels the others, which used to drop actions sent from the phone).
 concurrency:
   group: personal-monetizer-pages
   cancel-in-progress: false
+  queue: max
 
 jobs:
   run-pipeline:

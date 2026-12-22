@@ -54,6 +54,25 @@ class PipelineState(BaseModel):
     activity_log: List[ActivityEvent] = Field(default_factory=list)
 
 
+MAX_IDEAS = 120
+# What may be dropped first when the store is full. Published posts are never dropped:
+# their results feed the topic judge and the writer.
+_EVICTION_ORDER = ("archived", "queued", "ready")
+
+
+def _trim(ideas: List[IdeaItem]) -> List[IdeaItem]:
+    """Keep the store near ``MAX_IDEAS`` by dropping the oldest discarded ideas first."""
+    excess = sum(1 for item in ideas if item.status != "published") - MAX_IDEAS
+    dropped: set[str] = set()
+    for status in _EVICTION_ORDER:
+        for item in reversed(ideas):  # newest first in the list, so this starts with the oldest
+            if len(dropped) >= excess:
+                break
+            if item.status == status:
+                dropped.add(item.idea_id)
+    return [item for item in ideas if item.idea_id not in dropped]
+
+
 class PipelineStore:
     """Thread-safe JSON-backed repository for ideas, generated drafts, and UI activity logs."""
 
@@ -136,7 +155,7 @@ class PipelineStore:
                 existing_urls.update(idea.topic.source_urls)
                 added.append(idea)
 
-            state.ideas = state.ideas[:120]
+            state.ideas = _trim(state.ideas)
             self._save_unlocked(state)
             return added
 
