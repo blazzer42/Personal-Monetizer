@@ -93,6 +93,20 @@ def test_bundle_is_complete_stamped_and_light(tmp_path):
     assert json.loads((site / "pipeline_store.json").read_text())["ideas"][0]["source_posts"]
 
 
+def test_link_cut_by_the_old_length_limit_is_restored():
+    from scripts.build_pages import _repair_cut_link
+
+    url = "https://example.com/story/" + "long-slug-" * 12 + "f6be1957"
+    reply = "One extra fact. " * 9 + f"Source: {url}"
+    draft = {"link_reply": reply[:280], "source_urls": [url]}
+    _repair_cut_link(draft)
+    assert len(reply) > 280 and draft["link_reply"] == reply
+
+    home = {"link_reply": "Read more: https://example.com", "source_urls": [url]}
+    _repair_cut_link(home)
+    assert home["link_reply"] == "Read more: https://example.com"
+
+
 def test_draft_with_made_up_figures_is_flagged_until_regenerated():
     from scripts.build_pages import UNSOURCED_CHARTS, _flag_unsourced_chart
 

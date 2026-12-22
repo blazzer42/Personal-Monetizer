@@ -62,10 +62,23 @@ def _flag_unsourced_chart(data: Dict[str, Any], flagged: Dict[str, Any]) -> None
         data["review_reason"] = flagged["reason"]
 
 
+def _repair_cut_link(draft: Dict[str, Any]) -> None:
+    """Older drafts were cut at 280 characters, sometimes in the middle of the source link."""
+    reply = draft.get("link_reply") or ""
+    start = reply.rfind("https://")
+    cut = reply[start:]
+    if start < 0 or len(reply) < 270 or " " in cut:
+        return
+    full = next((u for u in draft.get("source_urls") or [] if u.startswith(cut)), None)
+    if full:
+        draft["link_reply"] = reply[:start] + full
+
+
 def _slim_for_phone(data: Dict[str, Any]) -> None:
     """Drop what the phone never shows. ``pipeline_store.json`` keeps the full record."""
     data.pop("source_posts", None)
     draft = data.get("draft") or {}
+    _repair_cut_link(draft)
     for key in ("html_fragment", "design_notes"):
         (draft.get("visual") or {}).pop(key, None)
     (draft.get("fact_check") or {}).pop("market_snapshots", None)
