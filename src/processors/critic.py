@@ -172,9 +172,19 @@ def review_draft_as_creator(
         )
     )
 
+    # No chart is a decision of the data gate, not a defect to fix in a revision round.
+    text_only = bool(draft.visual and draft.visual.no_chart_reason)
+    chart_check = (
+        "2. and 3. This post has NO chart on purpose (no verifiable data). Set `chart_authenticity_score` and "
+        "`scroll_stop_visual_score` to 8, leave both visual lists empty, and do not ask for a chart. Judge whether the text stands alone."
+        if text_only
+        else """2. `chart_authenticity_score`: Inspect the attached PNG. Does it plot real quantities as shapes (bars, columns, line, 100 squares), and does it prove what the post claims? Score <= 5 if it is mostly text or unrelated to the post. The large blue figure, thick bars and white background are our house style: never penalize them.
+3. `scroll_stop_visual_score`: At phone size (360px wide), is the message understood in 3 seconds? Penalize overlapping or cut-off text, missing units, unclear labels."""
+    )
+
     user_prompt = f"""{today_line()}
-Audit this draft ({draft.format_type}) AND visually inspect the attached PNG chart toward a **10/10 publication standard**.
-Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells AND authentic human-looking chart.
+Audit this draft ({draft.format_type}){"" if text_only else " AND visually inspect the attached PNG chart"} toward a **10/10 publication standard**.
+Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells{"" if text_only else " AND a clear, honest chart"}.
 {format_check}
 
 Draft tweets:
@@ -188,8 +198,7 @@ Fact-check report:
 
 Evaluate strictly (1.0–10.0):
 1. `human_voice_score`: Reads 100% like a sharp human analyst (zero AI cadence, zero clichés).
-2. `chart_authenticity_score`: Inspect the attached PNG! Does it look made by a REAL human (Datawrapper / Matplotlib / Our World in Data — clean paper, NO big top header bar, NO SaaS KPI cards, NO overlapping text)? Score <= 6 if it looks AI-generated or cluttered.
-3. `scroll_stop_visual_score`: Instant mobile readability, clear headline & units, strong visual hierarchy.
+{chart_check}
 4. `engagement_potential_score`: Earns bookmarks, DM-shares, and thoughtful replies organically.
 5. `clarity_and_story_score`: Crystal-clear insight and appropriate depth for `{draft.format_type}`.
 
@@ -243,7 +252,7 @@ Return strictly valid JSON:
 
     merged_tells = list(dict.fromkeys(static_tells + [str(t) for t in payload.get("ai_tells_detected", [])]))
     verdict = payload.get("verdict", "APPROVE")
-    if overall < settings.min_critic_score or merged_tells or a_score < 8.0:
+    if overall < settings.min_critic_score or merged_tells or (a_score < 8.0 and not text_only):
         verdict = "REVISE"
 
     review = CriticReview(

@@ -5,90 +5,73 @@
   <meta name="viewport" content="width={{ width }}, initial-scale=1.0" />
   <title>{{ title }}</title>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    {{ font_face_css | safe }}
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: {{ width }}px;
       height: {{ height }}px;
       overflow: hidden;
-      background-color: {{ theme.canvas_bg }};
+      background: {{ theme.canvas_bg }};
       color: {{ theme.ink }};
       font-family: {{ theme.body_font }};
-      font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
     }
-
     .sheet {
-      position: relative;
       width: {{ width }}px;
       height: {{ height }}px;
-      background-color: {{ theme.canvas_bg }};
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      padding: 40px 44px 24px 44px;
+      padding: {{ 52 if height > 1000 else 36 }}px {{ padding_x }}px {{ 30 if height > 1000 else 20 }}px;
     }
+    .sheet-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .plot { flex: 1; min-height: 0; margin-top: {{ 34 if height > 1000 else 18 }}px; display: flex; flex-direction: column; position: relative; }
 
-    .sheet-content {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      overflow: hidden;
-    }
+    .bars { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: {{ 24 if height > 1000 else 10 }}px; }
+    .bar-row { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+    .bar-label { font-weight: 600; line-height: 1.2; margin-bottom: 6px; }
+    .bar-row.side { flex-direction: row; align-items: center; gap: 20px; }
+    .bar-row.side .bar-label { flex: none; margin: 0; line-height: 1.1; }
+    .bar-row.side .bar-track { flex: 1; height: 100%; max-height: 110px; }
+    .bar-track { position: relative; flex: 0 1 190px; min-height: 0; }
+    .bar-value { position: absolute; top: 50%; transform: translateY(-50%); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; line-height: 1; }
+
+    .cols { flex: 1; min-height: 0; display: grid; grid-template-rows: 1fr auto; column-gap: 0; }
+    .col { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-height: 0; }
+    .col-plot { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: calc(var(--value) * 1.25) 9% 0; }
+    .col-value { flex: none; margin-top: calc(var(--value) * -1.25); height: calc(var(--value) * 1.25); font-weight: 800; letter-spacing: -0.03em; text-align: center; line-height: 1.1; white-space: nowrap; }
+    .col-label { text-align: center; font-weight: 600; line-height: 1.2; padding: 14px 8px 0; }
+
+    .share { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    .share-row { display: flex; gap: 32px; min-height: 0; }
+    .share-block { flex: 0 0 46%; border-radius: 6px; }
+    .share-text { display: flex; flex-direction: column; justify-content: center; line-height: 1.1; }
+
+    .waffle-wrap { flex: 1; min-height: 0; display: flex; flex-direction: {{ 'column' if height > 1000 else 'row-reverse' }}; gap: {{ 30 if height > 1000 else 48 }}px; align-items: {{ 'stretch' if height > 1000 else 'center' }}; }
+    .waffle-head { display: flex; {{ 'align-items: center; gap: 30px;' if height > 1000 else 'flex: 1; flex-direction: column; gap: 14px;' }} }
+    .waffle { {{ 'flex: 1; min-height: 0;' if height > 1000 else 'height: 100%; aspect-ratio: 1;' }} display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); gap: {{ 9 if height > 1000 else 6 }}px; }
+    .waffle i { border-radius: 6px; }
 
     .sheet-footer {
+      flex: none;
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      padding-top: 14px;
-      margin-top: 10px;
+      align-items: baseline;
+      gap: 24px;
+      padding-top: 16px;
+      margin-top: 22px;
       border-top: 2px solid {{ theme.rule_color }};
-      font-size: 17px;
+      font-size: {{ 25 if height > 1000 else 19 }}px;
       color: {{ theme.muted }};
-      letter-spacing: 0.005em;
     }
-
-    .footer-source {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-
-    .brand-credit {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-shrink: 0;
-      color: {{ theme.ink }};
-      font-weight: 700;
-      font-size: 19px;
-    }
-
-    .series-tag {
-      color: {{ theme.accent }};
-      font-weight: 800;
-      font-size: 15px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
+    .footer-source { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .brand-credit { flex: none; color: {{ theme.ink }}; font-weight: 700; }
+    .series-tag { color: {{ theme.muted }}; font-weight: 600; margin-right: 14px; }
   </style>
-  {% if echarts_inline %}
-  <script>{{ echarts_inline | safe }}</script>
-  {% endif %}
+  {% if echarts_inline %}<script>{{ echarts_inline | safe }}</script>{% endif %}
 </head>
 <body>
   <div class="sheet">
-    <div class="sheet-content">
-      {{ body_html | safe }}
-    </div>
+    <div class="sheet-content">{{ body_html | safe }}</div>
     <div class="sheet-footer">
       <div class="footer-source">Source: {{ source_attribution }}</div>
       <div class="brand-credit">{% if series_tag %}<span class="series-tag">{{ series_tag }}</span>{% endif %}<span>{{ brand_handle }}</span></div>

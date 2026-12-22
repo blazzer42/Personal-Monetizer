@@ -29,7 +29,7 @@ Instead of reinventing prompts and charting engines from scratch, this repo inte
 2. **Idea selection**: scout, research and side-by-side comparison (see *How ideas are chosen*).
 3. **Live Market Grounding (`yfinance`)**: Fetches real Yahoo Finance price, YTD/1Y returns, market cap, P/E, and margins for mentioned tickers.
 4. **Human Storytelling Writer**: Uses Gemini + `humanizer` + `x-algorithm.md` guidelines to craft scroll-stopping, authentic English threads with reply triggers.
-5. **Chart.js Data Designer + Playwright Retina Renderer**: Generates structured Chart.js v4 specs rendered offline at `1200x675 @2x` (`2400x1350` PNG).
+5. **Chart step** (`chart_data.py`, `chart_render.py`, `visual_generator.py`): Gemini picks the angle but cannot supply a number. Every drawn value must point to a source sentence, a verified data point or a Yahoo Finance metric, or come from an official series (FRED, price history) that code downloads. Unsourced values are refused; if nothing honest is left, the post has no image and says why. Images are `1080x1350` for posts and threads, `1200x675` for articles, rendered at 2x.
 6. **Fact-Checker Agent**: Audits every claim and plotted number against primary sources and live `yfinance` snapshots.
 7. **Multimodal Content Creator Critic (Gemini Vision)**: Visually inspects the **actual rendered PNG** alongside the copy (scoring Human Voice, Visual Scroll-Stop, Engagement Potential, and Clarity) and automatically triggers a revision loop if `overall_score < MIN_CRITIC_SCORE` or AI tells/visual glitches are detected.
 8. **Human-in-the-Loop Delivery**: Exports JSON, Markdown, Retina PNGs, and a 1-click Copy interactive review dashboard (`data/drafts/YYYY-MM-DD/index.html`) + Discord/Telegram notifications.

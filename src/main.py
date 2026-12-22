@@ -27,9 +27,9 @@ from src.processors.critic import review_draft_as_creator
 from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
 from src.processors.llm_client import GeminiClient
-from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft, VisualStyle
+from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft, VisualAsset, VisualStyle
 from src.processors.topic_judge import PUBLISH_BAR, select_best_ideas
-from src.processors.visual_generator import dimensions_for_spec, generate_visual_asset
+from src.processors.visual_generator import collect_chart_evidence, dimensions_for_spec, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
 from src.publishers.webhook import notify_drafts
@@ -177,24 +177,35 @@ def _produce_verified_draft(
         account_context=account_context,
         dry_run=effective_dry_run,
     )
+    # Fetched once, reused by every revision round.
+    evidence = None if effective_dry_run else collect_chart_evidence(topic, source_posts, market_snapshots)
     visual = generate_visual_asset(
         draft=draft,
         topic=topic,
         settings=settings,
         llm_client=llm_client,
         market_snapshots=market_snapshots,
+        evidence=evidence,
         visual_style=effective_visual_style,
         accent_override=accent_override,
         brand_handle_override=handle_override,
         dry_run=effective_dry_run,
     )
     png_path = day_dir / f"{draft.draft_id}.png"
-    visual.png_path = str(png_path)
     draft.visual = visual
 
-    if not skip_render:
-        vw, vh = dimensions_for_spec(visual.chart_spec)
-        render_html_to_png(visual.full_html, png_path, width=vw, height=vh)
+    def render(asset: VisualAsset) -> None:
+        """Write the PNG, or make sure an older one is not published when there is no chart."""
+        if asset.chart_spec is None:
+            asset.png_path = None
+            png_path.unlink(missing_ok=True)
+            return
+        asset.png_path = str(png_path)
+        if not skip_render:
+            vw, vh = dimensions_for_spec(asset.chart_spec)
+            render_html_to_png(asset.full_html, png_path, width=vw, height=vh)
+
+    render(visual)
 
     # 2. Fact-check numbers against primary sources + live yfinance snapshots
     fact_report = fact_check_draft(
@@ -211,7 +222,7 @@ def _produce_verified_draft(
     # 3. 10/10 Multimodal Quality & Recommendations Agent inspects PNG + copy
     critic_review = review_draft_as_creator(
         draft=draft,
-        png_path=png_path if not skip_render else None,
+        png_path=draft.visual.png_path if not skip_render else None,
         settings=settings,
         llm_client=critic_client or llm_client,
         dry_run=effective_dry_run,
@@ -263,23 +274,25 @@ def _produce_verified_draft(
                 dry_run=False,
             )
 
-        if visual_feedback or needs_fact_fix:
-            visual = generate_visual_asset(
+        # Without a chart there is nothing to restyle, and the evidence has not changed.
+        if visual.chart_spec is not None and (visual_feedback or needs_fact_fix):
+            revised = generate_visual_asset(
                 draft=draft,
                 topic=topic,
                 settings=settings,
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
+                evidence=evidence,
                 visual_feedback=visual_feedback + fact_report.corrections_applied,
                 visual_style=effective_visual_style,
                 accent_override=accent_override,
                 brand_handle_override=handle_override,
                 dry_run=False,
             )
-            visual.png_path = str(png_path)
-            if not skip_render:
-                vw, vh = dimensions_for_spec(visual.chart_spec)
-                render_html_to_png(visual.full_html, png_path, width=vw, height=vh)
+            # A chart that passed the data gate beats no chart, unless a fact in it was wrong.
+            if revised.chart_spec is not None or needs_fact_fix:
+                visual = revised
+                render(visual)
 
         draft.visual = visual
         fact_report = fact_check_draft(
@@ -295,7 +308,7 @@ def _produce_verified_draft(
 
         critic_review = review_draft_as_creator(
             draft=draft,
-            png_path=png_path if not skip_render else None,
+            png_path=draft.visual.png_path if not skip_render else None,
             settings=settings,
             llm_client=critic_client or llm_client,
             previous_scores=critic_review.score_history,

@@ -12,7 +12,7 @@ from src.engine import weak_draft_reason
 from src.processors import topic_judge
 from src.processors.evidence import is_verified_fact, numeric_excerpt, unsupported_figures
 from src.processors.llm_client import BudgetExceeded
-from src.processors.models import CriticReview, FactCheckReport, GeneratedDraft, VisualAsset
+from src.processors.models import ChartDataSpec, CriticReview, FactCheckReport, GeneratedDraft, VisualAsset
 from src.processors.topic_judge import (
     balanced_sample,
     compute_quality,
@@ -239,8 +239,12 @@ def test_revision_never_replaces_a_better_version(tmp_path, monkeypatch: pytest.
     monkeypatch.setattr(pipeline, "generate_draft", lambda **_: _draft(next(versions), 1))
     monkeypatch.setattr(
         pipeline, "generate_visual_asset",
-        lambda **_: VisualAsset(title="t", subtitle="s", source_attribution="x"),
+        lambda **_: VisualAsset(
+            title="t", subtitle="s", source_attribution="x",
+            chart_spec=ChartDataSpec(headline="h", subtitle="s", labels=["A", "B"]),
+        ),
     )
+    monkeypatch.setattr(pipeline, "collect_chart_evidence", lambda *_: None)
     monkeypatch.setattr(pipeline, "render_html_to_png", lambda html, path, **_: path.write_bytes(next(images)))
     monkeypatch.setattr(pipeline, "fact_check_draft", lambda **_: FactCheckReport())
     monkeypatch.setattr(

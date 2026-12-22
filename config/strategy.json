@@ -19,7 +19,7 @@
       "publish_free_content": true,
       "generate_subscriber_bonus": false,
       "generate_substack_article": false,
-      "cta_style": "No CTA in tweet 1, ever. Single posts: no CTA. Threads: at most 1 in 3 ends with 'I post one chart like this every day. Follow @EquityOpenLab so you don't miss tomorrow's.' The link_reply may add 'Free weekly breakdown: <newsletter link>' when a newsletter link is provided."
+      "cta_style": "No CTA in tweet 1, ever. Single posts: no CTA. Threads: at most 1 in 3 ends with 'I post charts like this one. Follow @EquityOpenLab to see the next.' The link_reply may add 'Free weekly breakdown: <newsletter link>' when a newsletter link is provided."
     },
     "x_subscriptions": {
       "description": "Phase 2: Convert engaged followers into paying X Subscribers using free viral teasers + subscriber-only alpha.",
@@ -55,7 +55,6 @@
     "daily_topics_to_select": 2
   },
   "series": {
-    "single_post": "The Daily Chart",
     "thread": "Money Explained",
     "x_article": "Money Explained",
     "substack_article": "The Sunday Lab"
