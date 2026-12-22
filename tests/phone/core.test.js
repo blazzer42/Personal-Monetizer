@@ -101,6 +101,13 @@ test('raw pipeline errors become plain French', () => {
   assert.equal(C.humanError('Run interrompu avant la fin.'), 'Run interrompu avant la fin.');
 });
 
+test('a search that broke down is not shown as "no good topic"', () => {
+  const broke = "Panne technique : aucun sujet n'a pu être étudié. Relance dans quelques minutes. Détail : ";
+  assert.match(C.huntOutcome(broke + '429 RESOURCE_EXHAUSTED'), /^panne technique\. Quota Gemini/);
+  assert.equal(C.huntOutcome(broke + 'no source answered'), 'panne technique. Relance dans quelques minutes.');
+  assert.equal(C.huntOutcome(''), 'aucun sujet assez fort.');
+});
+
 test('results are read the way X shows them', () => {
   for (const [raw, n] of [['12,345', 12345], ['12 345', 12345], ['12.3K', 12300], ['1,2 M', 1200000], ['0', 0], ['', null]]) assert.equal(C.parseCount(raw), n, raw);
   for (const raw of ['-4', 'abc', '1.2.3']) assert.ok(Number.isNaN(C.parseCount(raw)), raw);

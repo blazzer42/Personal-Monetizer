@@ -80,6 +80,14 @@
     return s;
   }
 
+  // Why the last search gave nothing: a breakdown must not read as "no good topic".
+  function huntOutcome(message) {
+    const [, detail] = /^Panne technique\b(.*)/s.exec(message || '') || [];
+    if (detail === undefined) return message || 'aucun sujet assez fort.';
+    const known = humanError(detail);
+    return `panne technique. ${/Gemini/.test(known) && known !== detail.trim() ? known : 'Relance dans quelques minutes.'}`;
+  }
+
   /* ---------- Ideas ---------- */
   const criticScore = i => { const c = i.draft && i.draft.critic_review; return c ? Number(c.overall_score) : null; };
 
@@ -367,7 +375,7 @@
   }
 
   return {
-    QUICK, TITLES, esc, safeUrl, xLength, parseCount, fmtCount, ago, humanError, criticScore, reviewReason, draftDate, groupIdeas,
+    QUICK, TITLES, esc, safeUrl, xLength, parseCount, fmtCount, ago, humanError, huntOutcome, criticScore, reviewReason, draftDate, groupIdeas,
     needsResults, newId, addOp, applyOps, nextDispatch, runFor, runActive, reconcile, typicalSeconds, minutesLabel, activity,
     parsePostUrl, postIntent, replyIntent, tweetsOf, repliesOf, etToUtc, postingSlot, mdToHtml, migrate, ms,
   };
