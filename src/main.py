@@ -29,7 +29,7 @@ from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft, VisualAsset, VisualStyle
 from src.processors.topic_judge import PUBLISH_BAR, select_best_ideas
-from src.processors.visual_generator import collect_chart_evidence, dimensions_for_spec, generate_visual_asset
+from src.processors.visual_generator import collect_chart_evidence, dimensions_for, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
 from src.publishers.webhook import notify_drafts
@@ -195,14 +195,9 @@ def _produce_verified_draft(
     draft.visual = visual
 
     def render(asset: VisualAsset) -> None:
-        """Write the PNG, or make sure an older one is not published when there is no chart."""
-        if asset.chart_spec is None:
-            asset.png_path = None
-            png_path.unlink(missing_ok=True)
-            return
         asset.png_path = str(png_path)
         if not skip_render:
-            vw, vh = dimensions_for_spec(asset.chart_spec)
+            vw, vh = dimensions_for(asset)
             render_html_to_png(asset.full_html, png_path, width=vw, height=vh)
 
     render(visual)
@@ -274,8 +269,9 @@ def _produce_verified_draft(
                 dry_run=False,
             )
 
-        # Without a chart there is nothing to restyle, and the evidence has not changed.
-        if visual.chart_spec is not None and (visual_feedback or needs_fact_fix):
+        # An illustration states no fact: only remarks on the picture itself call for a new one.
+        illustrated = visual.visual_type == "illustration"
+        if visual_feedback or (needs_fact_fix and not illustrated):
             revised = generate_visual_asset(
                 draft=draft,
                 topic=topic,
@@ -283,14 +279,15 @@ def _produce_verified_draft(
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
                 evidence=evidence,
-                visual_feedback=visual_feedback + fact_report.corrections_applied,
+                visual_feedback=visual_feedback + ([] if illustrated else fact_report.corrections_applied),
+                illustration_only=illustrated,
                 visual_style=effective_visual_style,
                 accent_override=accent_override,
                 brand_handle_override=handle_override,
                 dry_run=False,
             )
-            # A chart that passed the data gate beats no chart, unless a fact in it was wrong.
-            if revised.chart_spec is not None or needs_fact_fix:
+            # A chart that passed the data gate beats an illustration, unless a fact in it was wrong.
+            if illustrated or revised.chart_spec is not None or needs_fact_fix:
                 visual = revised
                 render(visual)
 

@@ -172,19 +172,19 @@ def review_draft_as_creator(
         )
     )
 
-    # No chart is a decision of the data gate, not a defect to fix in a revision round.
-    text_only = bool(draft.visual and draft.visual.no_chart_reason)
+    # An illustration is chosen when there is no data to plot. It is judged as a picture, not as a chart.
+    illustrated = bool(draft.visual and draft.visual.visual_type == "illustration")
     chart_check = (
-        "2. and 3. This post has NO chart on purpose (no verifiable data). Set `chart_authenticity_score` and "
-        "`scroll_stop_visual_score` to 8, leave both visual lists empty, and do not ask for a chart. Judge whether the text stands alone."
-        if text_only
+        """2. `chart_authenticity_score`: The attached PNG is an ILLUSTRATION on purpose (no data to plot). Do its objects show the subject of the post, without suggesting anything false? Score >= 8 if the link is clear, <= 5 if it is unrelated. Never ask for a chart, figures, axes or units.
+3. `scroll_stop_visual_score`: At phone size (360px wide), is the subject recognised in one second? The flat blue style and the short headline are our house style: never penalize them."""
+        if illustrated
         else """2. `chart_authenticity_score`: Inspect the attached PNG. Does it plot real quantities as shapes (bars, columns, line, 100 squares), and does it prove what the post claims? Score <= 5 if it is mostly text or unrelated to the post. The large blue figure, thick bars and white background are our house style: never penalize them.
 3. `scroll_stop_visual_score`: At phone size (360px wide), is the message understood in 3 seconds? Penalize overlapping or cut-off text, missing units, unclear labels."""
     )
 
     user_prompt = f"""{today_line()}
-Audit this draft ({draft.format_type}){"" if text_only else " AND visually inspect the attached PNG chart"} toward a **10/10 publication standard**.
-Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells{"" if text_only else " AND a clear, honest chart"}.
+Audit this draft ({draft.format_type}) AND visually inspect the attached PNG {"illustration" if illustrated else "chart"} toward a **10/10 publication standard**.
+Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells AND a clear, honest {"illustration" if illustrated else "chart"}.
 {format_check}
 
 Draft tweets:
@@ -252,7 +252,7 @@ Return strictly valid JSON:
 
     merged_tells = list(dict.fromkeys(static_tells + [str(t) for t in payload.get("ai_tells_detected", [])]))
     verdict = payload.get("verdict", "APPROVE")
-    if overall < settings.min_critic_score or merged_tells or (a_score < 8.0 and not text_only):
+    if overall < settings.min_critic_score or merged_tells or a_score < (7.0 if illustrated else 8.0):
         verdict = "REVISE"
 
     review = CriticReview(
