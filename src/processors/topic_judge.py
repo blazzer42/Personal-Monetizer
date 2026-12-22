@@ -1,10 +1,11 @@
 """Idea selection: scout every post, research the best leads, then compare them side by side.
 
 1. Scout: all fresh posts are read and up to ``MAX_LEADS`` stories are shortlisted.
-2. Research: the article is opened, numbers are searched, and code checks every number
-   against the page it is said to come from. Fewer than two verified figures = rejected.
-3. Rank: one editor compares the surviving ideas. The score is computed in code from
-   separate criteria, and nothing under the bar is used to fill the quota.
+2. Research: the article is opened, facts are searched, and code checks every figure or
+   quoted passage against the page it is said to come from. Nothing verified = rejected.
+3. Rank: one editor compares the surviving ideas. The score is computed in code.
+4. When the news does not fill the request, evergreen subjects (history, mechanisms, stories)
+   go through the same steps. A hunt ends empty only when a service does not answer.
 """
 
 from __future__ import annotations
@@ -16,14 +17,15 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 from src.processors.curator import build_fallback_topics
-from src.processors.evidence import count_figures, figures, is_verified_fact, numeric_excerpt, unsupported_figures
-from src.processors.llm_client import BudgetExceeded, GeminiClient
+from src.processors.evidence import contains_quote, count_figures, figures, is_verified_fact, numeric_excerpt, unsupported_figures
+from src.processors.llm_client import BudgetExceeded, GeminiClient, SearchUnavailable
 from src.processors.models import CuratedTopic, DataPoint, IdeaItem
 from src.scrapers.article import Article, fetch_article
+from src.scrapers.evergreen import fetch_page, page_id, unused_titles
 from src.scrapers.models import RawPost
 from src.utils.config import Settings, load_strategy_config, today_line
 from src.utils.logger import get_logger
@@ -33,13 +35,15 @@ logger = get_logger(__name__)
 ProgressCallback = Callable[[str], None]
 
 PUBLISH_BAR = 7  # On the computed scale 7-8 is a good idea and 10 is rare.
-MIN_VERIFIED_FIGURES = 2
+EVERGREEN_PER_ROUND = 5
+EVERGREEN_ROUNDS = 2
+MIN_READABLE_CHARS = 600  # Below that we only have a feed blurb: nothing to build on without a search.
 MAX_LEADS = 8
 SCOUT_BATCH = 32
 MAX_SCOUTED = 64
 MAX_ARTICLE_AGE_DAYS = 45
 VALID_FORMATS = {"single_post", "thread", "x_article", "substack_article"}
-VALID_VISUALS = {"bar_chart", "horizontal_bar", "line_chart", "area_chart", "doughnut"}
+VALID_VISUALS = {"bar_chart", "horizontal_bar", "line_chart", "area_chart", "doughnut", "illustration"}
 _AI_RE = re.compile(
     r"\b(AI|LLMs?|GPUs?|chips?|Nvidia|OpenAI|Anthropic|artificial[\s-]intelligence|data cent(?:er|re)s?)\b",
     re.IGNORECASE,
@@ -54,21 +58,23 @@ _STOPWORDS = set(
 TOPIC_JUDGE_SYSTEM = """You are the commissioning editor of a money and economy account on X, written for the general public.
 
 A GOOD IDEA has all of these:
-- One surprising number or contrast that a non-finance person understands in 5 seconds.
+- One surprising thing that a non-finance person understands in 5 seconds: a number, a contrast, a fact, a true story, how something works, or an episode of history.
 - A link to something people live with: pay, rent, groceries, jobs, savings, a brand they know.
-- Hard figures from a source, comparable with each other, so that an honest chart can be drawn.
+- It comes from a source. Figures are welcome when they exist, never required, and never invented.
 - It states what happened, not what it "threatens" or "signals". Causes are claimed only if the source shows them.
 
 STRONG (from our own archive):
 - "Men 25 to 54 without a job: 2.9% in 1965, 11.1% in 2023." Two comparable figures, long period, everyone knows someone.
 - "Top 1% income: $705,000 a year. Top 1% wealth: $16.5 million." One contrast, instantly clear, starts a debate.
+- "The man who sold the Eiffel Tower. Twice." A true story, no figure needed, everyone wants the next line.
+- "Lightbulb makers once fined each other for bulbs that lasted too long." A documented fact about an everyday object.
 WEAK (never again):
 - "Why AI Capex is Keeping Your Mortgage Rate at 7%": claims a cause the source only suggests, and has no figure to plot.
 - "The Nvidia Export Trap: How Scandal is Accelerating the AI Iron Curtain": news recap, dramatic words, zero numbers.
 - "China's Record-Low Bond Yields: Replicating Japan's Lost Decade": "record low" without ever giving the yield.
 - "The 2.5-Watt LLM": old research presented as news, and nobody outside tech cares.
 
-TITLE: plain words, <= 85 characters, carries the number. Banned: "The X Trap/Paradox/Illusion/Mystery/Time Bomb",
+TITLE: plain words, <= 85 characters, carries the figure or the surprising fact itself. Banned: "The X Trap/Paradox/Illusion/Mystery/Time Bomb",
 "How X is Quietly...", "Nobody is talking about", "Threatens", "Iron Curtain" and any other drama the figures do not show.
 Never exaggerate a price, a return or a performance. Never advise buying or selling.
 
@@ -85,9 +91,9 @@ Score each criterion from 1 to 10 and use the whole scale. In a normal batch mos
 - surprise: 9 = "I had no idea" for almost everyone. 5 = mildly interesting. 2 = already in every headline.
 - relevance: 9 = touches the wallet or daily life of most people. 5 = interests investors. 2 = specialists only.
 - clarity: 9 = a 16-year-old gets it from the title alone. 5 = needs a finance term explained. 2 = needs a paragraph.
-- chart: 9 = the verified figures make one obvious comparison or trend. 5 = two loose numbers. 2 = nothing comparable to plot.
+- chart: strength of the picture. 9 = one obvious comparison to plot, or one striking scene to draw. 5 = two loose numbers or a vague scene. 2 = nothing to show.
 - timeliness: 9 = why today is obvious. 5 = true all year. 2 = old news.
-Judge only the verified facts you are given. A claim that goes beyond them lowers clarity and surprise.
+A fact or a story without figures can score as high as a statistic. Judge only the verified facts you are given. A claim that goes beyond them lowers clarity and surprise.
 Never give two ideas the same total if you prefer one. Return strictly valid JSON."""
 
 
@@ -100,6 +106,11 @@ class _Lead:
     reason: str
     corpus: str = ""
     web_posts: List[RawPost] = field(default_factory=list)
+    evergreen: bool = False
+
+
+class TechnicalFailure(RuntimeError):
+    """A service did not answer (quota, network): never to be presented as a lack of subjects."""
 
 
 def _tokens(title: str) -> set[str]:
@@ -187,11 +198,11 @@ Publication: {niche}. Pillars:
 Already covered (do not repeat the subject, even with another title):
 {json.dumps(list(recent), ensure_ascii=False)}
 
-From the posts below, pick up to {per_batch} stories worth researching, best first. Returning fewer, or none, is fine.
-Pick a story when a surprising, checkable figure is likely to exist behind it, even if the excerpt does not give it.
+From the posts below, pick up to {per_batch} stories worth researching, best first. Fewer is fine when the rest is weak.
+Pick a story when a surprising figure, fact, mechanism or human story is likely to be behind it, even if the excerpt does not give it.
 Group posts about the same story. At most 2 stories on artificial intelligence.
 
-Return {{"leads": [{{"post_ids": ["exact id"], "theme": "2-3 words", "potential": 1-10, "reason": "the figure or contrast to look for"}}]}}
+Return {{"leads": [{{"post_ids": ["exact id"], "theme": "2-3 words", "potential": 1-10, "reason": "the figure, fact or story to look for"}}]}}
 
 Posts:
 {json.dumps(compact, ensure_ascii=False, separators=(",", ":"))}"""
@@ -209,7 +220,7 @@ Posts:
                 lead = _Lead([by_id[i] for i in ids], str(item.get("theme", "")), str(item.get("reason", "")))
                 leads.append((_score(item.get("potential")), lead))
     if errors and len(errors) == len(batches):
-        raise RuntimeError(f"Idea hunt failed: Gemini could not read any batch ({errors[-1]})") from errors[-1]
+        raise TechnicalFailure(str(errors[-1])[:160]) from errors[-1]
 
     leads.sort(key=lambda pair: pair[0], reverse=True)
     chosen: List[_Lead] = []
@@ -254,29 +265,48 @@ def _read_lead(lead: _Lead) -> Optional[str]:
     return None
 
 
-def verify_facts(raw_facts: Any, corpus: str) -> Tuple[List[str], Dict[str, Article]]:
-    """Keep the facts whose numbers are in the lead's text or on the page cited for them."""
-    pages: Dict[str, Optional[Article]] = {}
-    used: Dict[str, Article] = {}
-    verified: List[str] = []
+@dataclass
+class Verified:
+    """Facts that survived the check, with the pages and passages that prove them."""
+
+    facts: List[str] = field(default_factory=list)
+    pages: Dict[str, Article] = field(default_factory=dict)
+    quotes: List[str] = field(default_factory=list)
+
+
+def _proves(entry: Dict[str, Any], fact: str, text: str) -> bool:
+    """All figures must be in the text, plus either a real figure or a passage copied from it."""
+    return is_verified_fact(fact, text) or (
+        not unsupported_figures(fact, text) and contains_quote(str(entry.get("quote") or ""), text)
+    )
+
+
+def verify_facts(raw_facts: Any, corpus: str) -> Verified:
+    """Keep the facts proved by the lead's text or by the page cited for them."""
+    read: Dict[str, Optional[Article]] = {}
+    out = Verified()
     for item in (raw_facts or [])[:8]:
         entry = item if isinstance(item, dict) else {"fact": item}
         fact = str(entry.get("fact") or "").strip()
         url = str(entry.get("source_url") or "").strip()
-        if not fact or fact in verified:
+        if not fact or fact in out.facts:
             continue
-        if is_verified_fact(fact, corpus):
-            verified.append(fact)
-            continue
-        if not url.startswith("http"):
-            continue
-        if url not in pages:
-            pages[url] = fetch_article(url)
-        page = pages[url]
-        if page and is_verified_fact(fact, page.text):
-            verified.append(fact)
-            used[page.url] = page
-    return verified, used
+        quote = str(entry.get("quote") or "").strip()
+        proof = corpus
+        if not _proves(entry, fact, corpus):
+            if not url.startswith("http"):
+                continue
+            if url not in read:
+                read[url] = fetch_article(url)
+            page = read[url]
+            if not page or not _proves(entry, fact, page.text):
+                continue
+            out.pages[page.url] = page
+            proof = page.text
+        out.facts.append(fact)
+        if contains_quote(quote, proof):
+            out.quotes.append(quote)
+    return out
 
 
 def _verify_data_points(raw_points: Any, corpus: str) -> List[DataPoint]:
@@ -295,59 +325,85 @@ def _verify_data_points(raw_points: Any, corpus: str) -> List[DataPoint]:
     return points if len(points) >= 2 and len({p.unit for p in points}) == 1 else []
 
 
+def _visual_type(asked: str, points: Sequence[DataPoint], facts: Sequence[str]) -> str:
+    """A chart needs figures; everything else gets an illustration."""
+    if not points and count_figures(facts) < 2:
+        return "illustration"
+    return asked if asked in VALID_VISUALS else "bar_chart"
+
+
 def _develop(lead: _Lead, client: GeminiClient, niche: str) -> Tuple[Optional[CuratedTopic], str]:
-    """Research one lead and turn it into a topic, or return why it was rejected."""
+    """Research one lead and turn it into a topic, or return why it was rejected.
+
+    Raises:
+        TechnicalFailure: Gemini did not answer, which says nothing about the subject.
+    """
     label = lead.posts[0].title[:70]
-    rejection = _read_lead(lead)
+    rejection = None if lead.evergreen else _read_lead(lead)
     if rejection:
         return None, f"{label} : {rejection}"
     posts = [
         {"id": p.id, "source": p.author_or_subreddit, "date": p.published_at[:10], "title": p.title, "url": p.url}
         for p in lead.posts
     ]
-    prompt = f"""{today_line()}
+
+    def ask(search: bool) -> Dict[str, Any]:
+        step_one = (
+            "Use Google Search to complete the article: today's level, a past level, the original study, the story behind it."
+            if search
+            else "Use ONLY the article text above. You have no other source."
+        )
+        prompt = f"""{today_line()}
 Publication: {niche}, for the general public.
 Lead: {lead.reason}
 Posts: {json.dumps(posts, ensure_ascii=False)}
 Article text:
-\"\"\"{lead.corpus[:7000]}\"\"\"
+\"\"\"{lead.corpus[:12_000]}\"\"\"
 
-1. Use Google Search to find the hard figures behind this story: the level today, a past level to compare with, and an everyday comparison. Prefer official statistics and the original study.
-2. Find the single most surprising TRUE contrast in these figures. Build the idea on it, even if the article's own angle is different.
-3. If you cannot find two solid figures, return {{"reject": "raison courte en français"}}.
+1. {step_one}
+2. Find the single most surprising TRUE thing: a figure, a contrast, a fact, a human story, how something works, or a historical episode. Build the idea on it, even if the article's own angle is different.
+3. If nothing would make an ordinary person say "really?", return {{"reject": "raison courte en français"}}.
 
-Each key fact is checked by software against the text of its page: copy the figures exactly as written, with the date they refer to. A fact you cannot link to a page is useless.
-`data_points` is the series to plot: one unit, comparable, only figures present in key_facts or the article. Leave it empty rather than estimate.
+Each key fact is checked by software: figures must be copied exactly, and `quote` must be a passage of at least 6 consecutive words copied word for word from the source, proving the fact.
+`data_points` is the series to plot: one unit, comparable, only figures present in the source. Leave it empty rather than estimate.
+`visual_type`: a chart only if data_points can fill it. Otherwise "illustration", and visual_idea is one sentence naming 1 to 3 common concrete objects (house, coins, factory, ship), without figures, flags or a named real person.
 
 Return ONLY a JSON object:
 {{
-  "title": "English, <= 85 chars, plain, carries the figure",
-  "title_alt": "Same idea using only figures copied from key_facts",
+  "title": "English, <= 85 chars, plain, carries the figure or the fact",
+  "title_alt": "Same idea, using only figures copied from key_facts, or no figure",
   "angle": "français, 1-2 phrases",
   "why_it_works": "français, 1 phrase : la réaction attendue d'une personne ordinaire",
   "recommended_format": "single_post | thread | x_article | substack_article",
   "format_rationale": "français, 1 phrase",
-  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut",
-  "visual_idea": "English, what is compared with what",
+  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | illustration",
+  "visual_idea": "English: what is compared with what, or the objects to draw",
   "tickers": ["only if a listed company is the subject"],
-  "key_facts": [{{"fact": "English sentence with figure and date", "source_url": "https://..."}}],
+  "key_facts": [{{"fact": "one English sentence with its date (give 2 to 5 facts)", "quote": "passage copied from the source", "source_url": "https://..."}}],
   "data_points": [{{"label": "1965", "value": 2.9, "unit": "%", "source_url": "https://..."}}]
 }}"""
-    try:
-        item = client.complete_json(
-            TOPIC_JUDGE_SYSTEM, prompt, max_tokens=3000, temperature=0.3, use_google_search=True
+        return client.complete_json(
+            TOPIC_JUDGE_SYSTEM, prompt, max_tokens=3000, temperature=0.3, use_google_search=search
         )
+
+    try:
+        try:
+            item = ask(search=not lead.evergreen)
+        except SearchUnavailable:
+            if len(lead.corpus) < MIN_READABLE_CHARS:
+                return None, f"{label} : article illisible et recherche Google indisponible"
+            item = ask(search=False)
     except BudgetExceeded:
         raise
     except Exception as exc:
-        return None, f"{label} : recherche impossible ({str(exc)[:80]})"
+        raise TechnicalFailure(str(exc)[:160]) from exc
     if item.get("reject"):
         return None, f"{label} : {str(item['reject'])[:100]}"
 
-    facts, pages = verify_facts(item.get("key_facts"), lead.corpus)
-    found = count_figures(facts)
-    if found < MIN_VERIFIED_FIGURES:
-        return None, f"{label} : {found} chiffre(s) vérifié(s) sur {MIN_VERIFIED_FIGURES} nécessaires"
+    proof = verify_facts(item.get("key_facts"), lead.corpus)
+    facts, pages = proof.facts, proof.pages
+    if not facts:
+        return None, f"{label} : aucun fait retrouvé dans les sources"
     evidence = "\n".join([lead.corpus, *(p.text for p in pages.values())])
     title = next(
         (
@@ -372,7 +428,15 @@ Return ONLY a JSON object:
         )
         for url, page in list(pages.items())[:3]
     ]
+    # The writer and the fact-checker see excerpts only: make sure the proof is in them.
+    if lead.evergreen:
+        lead.posts = [p.model_copy(update={"content": numeric_excerpt(p.content, 800)}) for p in lead.posts]
+    if proof.quotes:
+        first = lead.posts[0]
+        passages = " / ".join(proof.quotes)[:700]
+        lead.posts[0] = first.model_copy(update={"content": f"{passages}\n{first.content}"})
     sources = lead.posts + lead.web_posts
+    points = _verify_data_points(item.get("data_points"), evidence)
     fmt = str(item.get("recommended_format", "")).strip()
     visual = str(item.get("visual_type", "")).strip()
     return (
@@ -383,11 +447,11 @@ Return ONLY a JSON object:
             why_it_works=str(item.get("why_it_works") or ""),
             recommended_format=fmt if fmt in VALID_FORMATS else "single_post",  # type: ignore[arg-type]
             format_rationale=str(item.get("format_rationale") or ""),
-            visual_type=visual if visual in VALID_VISUALS else "bar_chart",  # type: ignore[arg-type]
+            visual_type=_visual_type(visual, points, facts),  # type: ignore[arg-type]
             visual_idea=str(item.get("visual_idea") or ""),
             tickers=[str(t).upper().lstrip("$").strip() for t in item.get("tickers") or [] if str(t).strip()][:5],
             key_facts=facts,
-            data_points=_verify_data_points(item.get("data_points"), evidence),
+            data_points=points,
             source_post_ids=[p.id for p in sources],
             source_urls=[p.url for p in sources],
             source_names=sorted({p.author_or_subreddit for p in sources}),
@@ -405,6 +469,7 @@ def _rank(
             "n": n,
             "title": t.title,
             "angle": t.angle,
+            "visual": f"{t.visual_type}: {t.visual_idea}",
             "verified_facts": t.key_facts,
             "chart_series": [f"{p.label}: {p.value:g} {p.unit}".strip() for p in t.data_points],
         }
@@ -423,38 +488,161 @@ Return {{"scores": [{{"n": 0, "surprise": 1-10, "relevance": 1-10, "clarity": 1-
     return [s for s in payload.get("scores", []) if isinstance(s, dict)]
 
 
+def _evergreen_leads(
+    client: GeminiClient, niche: str, recent: Sequence[str], used_ids: Collection[str], curated: bool
+) -> List[_Lead]:
+    """Open pages about lasting subjects: our own list first, then suggestions once it is used up."""
+    titles = unused_titles(used_ids, EVERGREEN_PER_ROUND) if curated else []
+    if len(titles) < EVERGREEN_PER_ROUND:
+        prompt = f"""Publication: {niche}, for the general public.
+Name 12 English Wikipedia articles that hold a surprising true story, fact, mechanism or historical episode for this audience.
+Exact article titles only. Avoid the most famous examples and these recent subjects: {json.dumps(list(recent), ensure_ascii=False)}
+Return {{"titles": ["..."]}}"""
+        try:
+            suggested = client.complete_json(TOPIC_JUDGE_SYSTEM, prompt, max_tokens=600, temperature=0.9)
+        except BudgetExceeded:
+            raise
+        except Exception as exc:
+            if not titles:
+                raise TechnicalFailure(str(exc)[:160]) from exc
+            suggested = {}
+        extra = [str(t) for t in suggested.get("titles") or [] if page_id(str(t)) not in used_ids]
+        titles += [t for t in extra if t not in titles][: EVERGREEN_PER_ROUND - len(titles)]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pages = [p for p in pool.map(fetch_page, titles) if p]
+    if titles and not pages:
+        raise TechnicalFailure("Wikipedia ne répond pas")
+    return [
+        _Lead([p], "evergreen", f"What is most surprising about: {p.title}", corpus=p.content, evergreen=True)
+        for p in pages
+    ]
+
+
+@dataclass
+class _Candidate:
+    topic: CuratedTopic
+    lead: _Lead
+    scores: Dict[str, Any]
+    quality: int
+
+    @property
+    def is_ai(self) -> bool:
+        return bool(_AI_RE.search(self.topic.title))
+
+
+class _Selection:
+    """Ideas studied during one hunt: chosen, rejected, or lost to a technical failure."""
+
+    def __init__(self, target: int, bar: int, recent: List[str]) -> None:
+        self.target, self.bar, self.recent = target, bar, recent
+        self.seen: List[_Candidate] = []
+        self.chosen: List[_Candidate] = []
+        self.rejected: List[str] = []
+        self.failures: List[str] = []
+        # AI stories crowd the feeds: one per hunt, and none while they dominate the recent queue.
+        self.ai_slots = 0 if sum(bool(_AI_RE.search(t)) for t in recent[:8]) >= 4 else 1
+
+    @property
+    def full(self) -> bool:
+        return len(self.chosen) >= self.target
+
+    def study(self, leads: List[_Lead], client: GeminiClient, editor: GeminiClient, niche: str, perf: str) -> None:
+        """Research the leads, compare them, and choose those that pass the bar."""
+
+        def attempt(lead: _Lead) -> Tuple[Optional[CuratedTopic], str]:
+            try:
+                return _develop(lead, client, niche)
+            except TechnicalFailure as exc:
+                self.failures.append(str(exc))
+                return None, ""
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(attempt, leads))
+        found: List[Tuple[CuratedTopic, _Lead]] = []
+        for (topic, reason), lead in zip(results, leads):
+            known = self.recent + [c.topic.title for c in self.seen] + [t.title for t, _ in found]
+            if topic is None:
+                self.rejected += [reason] if reason else []
+            elif is_repeat(topic.title, known):
+                self.rejected.append(f"{topic.title} : sujet déjà traité")
+            else:
+                found.append((topic, lead))
+        if not found:
+            return
+        try:
+            scores = {s.get("n"): s for s in _rank([t for t, _ in found], editor, self.recent, perf)}
+        except Exception as exc:
+            self.failures.append(str(exc)[:160])
+            scores = {}
+        batch: List[_Candidate] = []
+        for n, (topic, lead) in enumerate(found):
+            entry = scores.get(n) or {}
+            if entry.get("repeat") is True:
+                self.rejected.append(f"{topic.title} : sujet déjà traité")
+                continue
+            batch.append(_Candidate(topic, lead, entry, compute_quality(entry) if entry else 0))
+        batch.sort(key=lambda c: (c.quality, _score(c.scores.get("timeliness"))), reverse=True)
+        self.seen += batch
+        for candidate in batch:
+            if self.full:
+                break
+            if candidate.quality < self.bar:
+                self.rejected.append(f"{candidate.topic.title} : note {candidate.quality}/10")
+            elif candidate.is_ai and self.ai_slots == 0:
+                self.rejected.append(f"{candidate.topic.title} : trop de sujets IA récents")
+            else:
+                self.ai_slots -= candidate.is_ai
+                self.chosen.append(candidate)
+
+    def choose_best_available(self) -> None:
+        """Everything seen here is sourced: the best of a modest batch beats an empty screen."""
+        if self.chosen or not self.seen:
+            return
+        best = max(self.seen, key=lambda c: (not c.is_ai or self.ai_slots > 0, c.quality))
+        note = str(best.scores.get("rationale") or "")
+        best.scores = {**best.scores, "rationale": f"Meilleure option du moment. {note}".strip()}
+        self.chosen.append(best)
+
+
 def select_best_ideas(
     posts: List[RawPost],
     settings: Settings,
     target_ideas: int = 2,
     min_quality_score: int = PUBLISH_BAR,
     recent_titles: Optional[List[str]] = None,
+    used_ids: Collection[str] = (),
     account_niche: Optional[str] = None,
     performance_block: str = "",
     editorial_pillars: Optional[List[str]] = None,
+    curated_evergreen: bool = True,
     llm_client: Optional[GeminiClient] = None,
     editor_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
     cancel_event: Optional[threading.Event] = None,
     on_progress: Optional[ProgressCallback] = None,
 ) -> List[IdeaItem]:
-    """Return at most ``target_ideas`` ideas, best first, and fewer when the batch is weak.
+    """Return up to ``target_ideas`` ideas, best first, and at least one unless a service is down.
 
     Args:
-        posts: Fresh candidate posts.
+        posts: Fresh candidate posts. Empty = evergreen subjects only.
         settings: Pipeline runtime settings.
-        target_ideas: Maximum number of ideas to return.
+        target_ideas: Number of ideas wanted.
         min_quality_score: Minimum score, capped at ``PUBLISH_BAR``: values saved before the
             scale was made realistic (10/10 only) would otherwise reject everything.
         recent_titles: Titles already published or queued, newest first.
+        used_ids: Ids of posts and evergreen subjects already used.
         account_niche: Niche label of the account.
         performance_block: Measured results of past posts, for the prompts.
         editorial_pillars: Pillars of the account.
+        curated_evergreen: Use the money and economy list of ``config/evergreen.json``.
         llm_client: Client used for reading and research.
         editor_client: Stronger client used for the final comparison.
         dry_run: Build sample ideas without any API call.
         cancel_event: Lets the user stop the hunt.
         on_progress: Receives live status lines.
+
+    Raises:
+        TechnicalFailure: Nothing could be found because a service did not answer.
     """
 
     def emit(msg: str) -> None:
@@ -465,9 +653,6 @@ def select_best_ideas(
     def cancelled() -> bool:
         return bool(cancel_event and cancel_event.is_set())
 
-    if not posts:
-        emit("No fresh candidate posts available to judge.")
-        return []
     if dry_run:
         by_id = {p.id: p for p in posts}
         sample = {"surprise": 8, "relevance": 8, "clarity": 8, "chart": 8, "timeliness": 8}
@@ -481,61 +666,50 @@ def select_best_ideas(
     niche = account_niche or "Global economy, markets and personal finance"
     pillars = editorial_pillars or load_strategy_config().get("editorial_pillars", [])
     recent = [t.strip() for t in (recent_titles or []) if t and t.strip()][:30]
-    bar = min(min_quality_score, PUBLISH_BAR)
+    result = _Selection(target_ideas, min(min_quality_score, PUBLISH_BAR), recent)
 
-    leads = _scout(balanced_sample(posts), client, niche, pillars, recent, performance_block, emit, cancel_event)
-    if cancelled() or not leads:
-        emit("Idea hunt cancelled by user." if cancelled() else "Aucune piste intéressante dans les sources du moment.")
+    try:
+        if posts:
+            try:
+                sample_posts = balanced_sample(posts)
+                leads = _scout(sample_posts, client, niche, pillars, recent, performance_block, emit, cancel_event)
+            except TechnicalFailure as exc:
+                result.failures.append(str(exc))
+                leads = []
+            if leads and not cancelled():
+                emit(f"Recherche des faits sur {len(leads)} piste(s) d'actualité...")
+                result.study(leads, client, editor, niche, performance_block)
+
+        used = set(used_ids)
+        for _ in range(EVERGREEN_ROUNDS):
+            if cancelled() or result.full:
+                break
+            emit("L'actualité ne suffit pas : recherche dans les sujets intemporels...")
+            leads = _evergreen_leads(client, niche, recent, used, curated_evergreen)
+            used |= {p.id for lead in leads for p in lead.posts}
+            result.study(leads, client, editor, niche, performance_block)
+            if result.chosen:
+                break
+    except (BudgetExceeded, TechnicalFailure) as exc:
+        result.failures.append(str(exc))
+
+    if cancelled():
+        emit("Idea hunt cancelled by user.")
         return []
-
-    emit(f"Recherche des chiffres sur {len(leads)} piste(s)...")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda lead: _develop(lead, client, niche), leads))
-    rejected = [reason for topic, reason in results if topic is None]
-    survivors: List[Tuple[CuratedTopic, _Lead]] = []
-    for (topic, _), lead in zip(results, leads):
-        if topic is None:
-            continue
-        if is_repeat(topic.title, recent + [t.title for t, _ in survivors]):
-            rejected.append(f"{topic.title} : sujet déjà traité")
-            continue
-        survivors.append((topic, lead))
+    result.choose_best_available()
+    if result.rejected:
+        emit(f"{len(result.rejected)} piste(s) écartée(s) : " + " | ".join(result.rejected[:6]))
+    if result.failures:
+        logger.warning("Technical failures during the hunt: %s", result.failures)
+        if not result.chosen:
+            raise TechnicalFailure(result.failures[-1])
 
     accepted: List[IdeaItem] = []
-    if survivors and not cancelled():
-        scores = {s.get("n"): s for s in _rank([t for t, _ in survivors], editor, recent, performance_block)}
-        ranked: List[Tuple[int, int]] = []
-        for n, (topic, _) in enumerate(survivors):
-            entry = scores.get(n)
-            quality = compute_quality(entry) if entry else 0
-            if not entry or entry.get("repeat") is True or quality < bar:
-                why = "sujet déjà traité" if entry and entry.get("repeat") is True else f"note {quality}/10"
-                rejected.append(f"{topic.title} : {why}")
-                continue
-            ranked.append((quality, n))
-        ranked.sort(key=lambda pair: (pair[0], _score(scores[pair[1]].get("timeliness"))), reverse=True)
-
-        # AI stories crowd the feeds: one per hunt, and none while they dominate the recent queue.
-        ai_slots = 0 if sum(bool(_AI_RE.search(t)) for t in recent[:8]) >= 4 else 1
-        for quality, n in ranked:
-            topic, lead = survivors[n]
-            if len(accepted) >= target_ideas:
-                break
-            if _AI_RE.search(topic.title):
-                if ai_slots == 0:
-                    rejected.append(f"{topic.title} : trop de sujets IA récents")
-                    continue
-                ai_slots -= 1
-            entry = scores[n]
-            idea = _make_idea(
-                topic, lead.posts + lead.web_posts, entry, str(entry.get("rationale") or ""), len(accepted) + 1
-            )
-            accepted.append(idea)
-            emit(f"APPROVED ({quality}/10): '{topic.title}'")
-
-    if rejected:
-        emit(f"{len(rejected)} idée(s) écartée(s) : " + " | ".join(rejected[:6]))
-    emit(f"Idea hunt complete: selected {len(accepted)}/{target_ideas} ideas from {len(leads)} researched lead(s).")
+    for seq, c in enumerate(sorted(result.chosen, key=lambda c: c.quality, reverse=True), start=1):
+        idea = _make_idea(c.topic, c.lead.posts + c.lead.web_posts, c.scores, str(c.scores.get("rationale") or ""), seq)
+        accepted.append(idea)
+        emit(f"APPROVED ({idea.quality_score}/10): '{c.topic.title}'")
+    emit(f"Idea hunt complete: selected {len(accepted)}/{target_ideas} ideas.")
     return accepted
 
 
@@ -543,6 +717,8 @@ def _make_idea(
     topic: CuratedTopic, sources: Sequence[RawPost], scores: Dict[str, Any], rationale: str, seq: int
 ) -> IdeaItem:
     now = datetime.now(timezone.utc)
+    if "surprise" not in scores:  # The editor did not answer: neutral marks, not a bad review.
+        scores = {**dict.fromkeys(("surprise", "relevance", "clarity", "chart", "timeliness"), 5), **scores}
     quality = compute_quality(scores)
     topic = topic.model_copy(update={"topic_id": f"topic_{seq:02d}", "novelty_score": _score(scores.get("surprise"))})
     return IdeaItem(

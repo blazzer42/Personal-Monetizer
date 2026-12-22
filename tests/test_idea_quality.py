@@ -7,23 +7,29 @@ from types import SimpleNamespace
 
 import pytest
 
+from src import engine
 from src import main as pipeline
 from src.engine import weak_draft_reason
-from src.processors import topic_judge
+from src.processors import llm_client, topic_judge
 from src.processors.evidence import is_verified_fact, numeric_excerpt, unsupported_figures
-from src.processors.llm_client import BudgetExceeded
+from src.processors.llm_client import BudgetExceeded, GeminiClient, SearchUnavailable
 from src.processors.models import ChartDataSpec, CriticReview, FactCheckReport, GeneratedDraft, VisualAsset
 from src.processors.topic_judge import (
+    TechnicalFailure,
     balanced_sample,
     compute_quality,
     is_repeat,
     is_stale,
     select_best_ideas,
+    verify_facts,
 )
 from src.processors.writer import _link_reply
+from src.scrapers import evergreen
 from src.scrapers.article import Article, _is_public_url, parse_article
+from src.scrapers.evergreen import page_id
 from src.scrapers.models import RawPost
 from src.utils.config import Settings, load_settings, today_line
+from src.utils.pipeline_store import PipelineStore
 
 JOBS = "The non-employment rate of men aged 25-54 rose from 2.9% in 1965 to 11.1% in 2023."
 
@@ -122,15 +128,18 @@ class FakeGemini:
 
     def __init__(self, developed: dict, scores: dict) -> None:
         self.developed, self.scores, self.ranked = developed, scores, []
+        self.search_down = False
 
     def complete_json(self, system_prompt, user_prompt, use_google_search=False, **_):
         if system_prompt == topic_judge.RANK_SYSTEM:
             self.ranked = [t for t in self.scores if t in user_prompt]
             order = sorted(self.ranked, key=user_prompt.index)
             return {"scores": [{"n": n, **self.scores[t]} for n, t in enumerate(order)]}
-        if use_google_search:
+        if "Article text:" in user_prompt:
+            if use_google_search and self.search_down:
+                raise SearchUnavailable("429")
             return next(v for k, v in self.developed.items() if f'"id": "{k}"' in user_prompt)
-        return {"leads": [{"post_ids": [k], "potential": 8} for k in self.developed]}
+        return {"leads": [{"post_ids": [k], "potential": 8} for k in self.developed if len(k) == 1]}
 
 
 def _idea(title: str, facts=None) -> dict:
@@ -142,6 +151,27 @@ def _idea(title: str, facts=None) -> dict:
     }
 
 
+PASSAGE = "Lustig posed as a government official and sold the Eiffel Tower for scrap metal"
+
+
+def _page(title: str) -> RawPost:
+    return _post(page_id(title), "Wikipedia", title, f"{PASSAGE}. " + "He then fled to Austria by train. " * 40)
+
+
+PAGES = {"Victor Lustig": _page("Victor Lustig")}
+STORY = "A con man sold the Eiffel Tower"
+
+
+def _story(quote: str = PASSAGE) -> dict:
+    return {
+        "title": STORY, "angle": "a", "visual_type": "illustration", "visual_idea": "a tower and a pile of coins",
+        "key_facts": [{"fact": "Lustig sold the Eiffel Tower for scrap.", "quote": quote}],
+    }
+
+
+LUSTIG = page_id("Victor Lustig")
+
+
 def _marks(value: int) -> dict:
     return dict(surprise=value, relevance=value, clarity=value, chart=value, timeliness=value)
 
@@ -149,6 +179,8 @@ def _marks(value: int) -> dict:
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(topic_judge, "fetch_article", lambda url: None)
+    monkeypatch.setattr(topic_judge, "unused_titles", lambda used, count: [t for t in PAGES if page_id(t) not in used])
+    monkeypatch.setattr(topic_judge, "fetch_page", lambda title: PAGES[title])
 
 
 def _hunt(client, ids, log=None, **kwargs):
@@ -166,6 +198,7 @@ def test_hunt_compares_all_ideas_and_rejects_weak_ones() -> None:
             "c": _idea("Only words", ["Yields hit record lows", "Everyone worries"]),
             "d": _idea("Best story, 2.9% then"),
             "e": _idea("Dull story about rates"),
+            LUSTIG: {"reject": "déjà vu"},
         },
         {"Men without a job: 11.1%": _marks(7), "Best story, 2.9% then": _marks(9), "Dull story about rates": _marks(5)},
     )
@@ -177,7 +210,7 @@ def test_hunt_compares_all_ideas_and_rejects_weak_ones() -> None:
     assert [p.value for p in ideas[0].topic.data_points] == [2.9, 11.1]
     assert ideas[0].topic.visual_type == "bar_chart"
     summary = " ".join(log)
-    assert "chiffre introuvable" in summary and "note 5/10" in summary and "0 chiffre(s)" in summary
+    assert "chiffre introuvable" in summary and "note 5/10" in summary and "aucun fait retrouvé" in summary
 
 
 def test_chart_series_with_one_unknown_value_is_dropped() -> None:
@@ -191,28 +224,122 @@ def test_old_article_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     old = Article("https://e.com", "t", JOBS, datetime(2024, 6, 26, tzinfo=timezone.utc))
     monkeypatch.setattr(topic_judge, "fetch_article", lambda url: old)
     log: list[str] = []
-    assert _hunt(FakeGemini({"a": _idea("Men: 11.1%")}, {}), "a", log) == []
+    ideas = _hunt(FakeGemini({"a": _idea("Men: 11.1%"), LUSTIG: _story()}, {STORY: _marks(8)}), "a", log)
+    assert [i.topic.title for i in ideas] == [STORY]
     assert "article ancien" in " ".join(log)
 
 
 def test_only_one_ai_story_per_hunt() -> None:
     first, second = "AI jobs: 11.1% gone", "Nvidia staff grew 2.9%"
-    client = FakeGemini({"a": _idea(first), "b": _idea(second)}, {first: _marks(9), second: _marks(8)})
-    assert [i.topic.title for i in _hunt(client, "ab")] == [first]
+    client = FakeGemini(
+        {"a": _idea(first), "b": _idea(second), LUSTIG: _story()},
+        {first: _marks(9), second: _marks(8), STORY: _marks(7)},
+    )
+    assert [i.topic.title for i in _hunt(client, "ab")] == [first, STORY]
     busy = ["AI one", "AI two", "Nvidia three", "OpenAI four"]
-    assert _hunt(client, "ab", recent_titles=busy) == []
+    assert [i.topic.title for i in _hunt(client, "ab", recent_titles=busy)] == [STORY]
 
 
-def test_total_api_failure_is_visible() -> None:
+def test_story_without_figures_gets_an_illustration_and_its_proof() -> None:
+    idea = _hunt(FakeGemini({LUSTIG: _story()}, {STORY: _marks(8)}), "", target_ideas=1)[0]
+    assert idea.topic.visual_type == "illustration" and idea.topic.data_points == []
+    assert PASSAGE in idea.source_posts[0]["content"]
+    assert idea.topic.source_urls and idea.topic.source_post_ids == [LUSTIG]
+
+
+def test_story_with_an_invented_quote_or_figure_is_refused() -> None:
+    corpus = PAGES["Victor Lustig"].content
+    fact = "Lustig sold the Eiffel Tower for scrap."
+    assert verify_facts([{"fact": fact, "quote": PASSAGE.upper()}], corpus).facts == [fact]
+    assert verify_facts([{"fact": fact, "quote": "he sold it twice to the same rich dealer"}], corpus).facts == []
+    assert verify_facts([{"fact": "He sold it for $70,000.", "quote": PASSAGE}], corpus).facts == []
+
+
+def test_hunt_survives_without_google_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    """22 December: the free key was refused Google Search, and the hunt said there was no subject."""
+    client = FakeGemini({"a": _idea("Men: 11.1%"), LUSTIG: _story()}, {STORY: _marks(8), "Men: 11.1%": _marks(8)})
+    client.search_down = True
+    log: list[str] = []
+    assert [i.topic.title for i in _hunt(client, "a", log)] == [STORY]  # a one-line blurb is not enough
+    assert "recherche Google indisponible" in " ".join(log)
+    readable = Article("https://example.com/a", "t", f"{JOBS} " * 12)
+    monkeypatch.setattr(topic_judge, "fetch_article", lambda url: readable)
+    assert len(_hunt(client, "a")) == 2
+
+
+def test_best_sourced_idea_is_returned_when_none_reaches_the_bar() -> None:
+    ideas = _hunt(FakeGemini({"a": _idea("Men: 11.1%"), LUSTIG: _story()}, {"Men: 11.1%": _marks(5), STORY: _marks(6)}), "a")
+    assert [(i.topic.title, i.quality_score) for i in ideas] == [(STORY, 6)]
+    assert ideas[0].judge_rationale.startswith("Meilleure option")
+
+
+def test_technical_failure_is_never_called_a_lack_of_subjects(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(exc):
         def call(*_, **__):
             raise exc
         return SimpleNamespace(complete_json=call)
 
-    with pytest.raises(RuntimeError, match="could not read any batch"):
-        _hunt(broken(ValueError("503")), "a")
-    with pytest.raises(BudgetExceeded):
-        _hunt(broken(BudgetExceeded("limit")), "a")
+    for error in (ValueError("503"), BudgetExceeded("limit")):
+        with pytest.raises(TechnicalFailure):
+            _hunt(broken(error), "a")
+
+    monkeypatch.setattr(engine, "GeminiClient", lambda **_: broken(ValueError("503 down")))
+    store = PipelineStore(tmp_path / "s.json")
+    settings = Settings(gemini_api_key="k", history_file=tmp_path / "h.json")
+    with pytest.raises(TechnicalFailure):
+        engine.hunt_ideas(store, settings, demo_posts=[_post("a")])
+    assert store.get_state().activity_log[0].message.startswith("Panne technique")
+
+
+def test_google_search_is_asked_once_then_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def refuse(model, **_):
+        calls.append(model)
+        raise ValueError("429 RESOURCE_EXHAUSTED")
+
+    client = object.__new__(GeminiClient)
+    client.model, client._auto_candidates = "gemini-3.5-flash-lite", None
+    client.client = SimpleNamespace(models=SimpleNamespace(generate_content=refuse))
+    monkeypatch.setattr(GeminiClient, "search_down", False)
+    monkeypatch.setitem(llm_client.USAGE, "calls", 0)
+    for _ in range(3):
+        with pytest.raises(SearchUnavailable):
+            client.complete_json("s", "u", use_google_search=True)
+    assert calls == ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    assert client.model == "gemini-3.5-flash-lite"
+
+
+def test_evergreen_list_is_never_reused() -> None:
+    first = evergreen.unused_titles(set(), 5)
+    assert len(first) == 5
+    everything = {page_id(t) for t in evergreen.unused_titles(set(), 10_000)}
+    assert evergreen.unused_titles(everything, 5) == []
+
+
+def test_hunt_replaces_drafts_that_were_all_held(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src import cli_actions
+
+    store = PipelineStore(tmp_path / "s.json")
+    monkeypatch.setattr(cli_actions, "PipelineStore", lambda **_: store)
+    hunts, drafted = [], []
+
+    def hunt(**kwargs):
+        hunts.append(kwargs)
+        idea = _hunt(FakeGemini({LUSTIG: _story()}, {STORY: _marks(8)}), "", target_ideas=1)[0]
+        idea.idea_id = f"idea_{len(hunts)}"
+        return store.add_ideas([idea], dedupe=False)
+
+    def draft(idea_id, **_):
+        drafted.append(idea_id)
+        store.update_idea_status(idea_id, "ready" if len(drafted) > 1 else "queued")
+        return _draft("x", 9)
+
+    monkeypatch.setattr(cli_actions, "hunt_ideas", hunt)
+    monkeypatch.setattr(cli_actions, "generate_content_for_idea", draft)
+    cli_actions._run(cli_actions.parse_args(["--action", "hunt_generate"]))
+    assert drafted == ["idea_1", "idea_2"]
+    assert hunts[1]["demo_posts"] == []
 
 
 # --- drafts --------------------------------------------------------------------------------
@@ -276,3 +403,13 @@ def test_prompts_know_the_date_and_editor_model(monkeypatch: pytest.MonkeyPatch)
     assert str(datetime.now(timezone.utc).year) in today_line()
     monkeypatch.setenv("GEMINI_EDITOR_MODEL", "")
     assert load_settings().gemini_editor_model == "gemini-3.5-flash"
+
+
+def test_evergreen_subjects_survive_wikipedia_refusals(monkeypatch) -> None:
+    def refused(*_args, **_kwargs):
+        raise evergreen.requests.ConnectionError("429 Too Many Requests")
+
+    monkeypatch.setattr(evergreen.requests, "get", refused)
+    for title in evergreen.unused_titles(set(), 10_000):
+        page = evergreen.fetch_page(title)
+        assert page and page.id == page_id(title) and len(page.content) >= 800, title

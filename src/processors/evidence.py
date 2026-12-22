@@ -113,6 +113,12 @@ def is_verified_fact(fact: str, corpus: str) -> bool:
     return bool(stated) and not unsupported_figures(fact, corpus)
 
 
+def contains_quote(quote: str, corpus: str, min_words: int = 6) -> bool:
+    """True when the passage is really in the source, ignoring case, punctuation and spacing."""
+    words = re.findall(r"\w+", (quote or "").lower())
+    return len(words) >= min_words and f" {' '.join(words)} " in f" {' '.join(re.findall(r'\w+', corpus.lower()))} "
+
+
 def count_figures(facts: Iterable[str]) -> int:
     """Number of distinct figures (years and small bare integers excluded) stated by the facts."""
     return len({(f.full, f.percent) for fact in facts for f in figures(fact) if not f.is_year and not f.is_trivial})

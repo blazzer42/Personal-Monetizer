@@ -17,7 +17,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, GeneratedDraft, IdeaItem, VisualStyle
-from src.processors.topic_judge import PUBLISH_BAR, select_best_ideas
+from src.processors.topic_judge import PUBLISH_BAR, TechnicalFailure, select_best_ideas
 from src.publishers.draft_exporter import export_drafts
 from src.publishers.webhook import notify_drafts
 from src.scrapers.hackernews import scrape_hackernews
@@ -28,7 +28,7 @@ from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
 from src.scrapers.x_scraper import scrape_x
-from src.utils.accounts import AccountProfile
+from src.utils.accounts import FLAGSHIP_ACCOUNT_ID, AccountProfile
 from src.utils.config import MonetizationStage, Settings
 from src.utils.db import load_history, save_history
 from src.utils.logger import get_logger
@@ -218,9 +218,6 @@ def hunt_ideas(
                 fresh_candidates.append(post)
 
     emit(f"{len(fresh_candidates)} unseen fresh candidate(s) ready for Quality Gate.")
-    if not fresh_candidates:
-        return []
-
     shared_llm: Optional[GeminiClient] = None
     if not dry_run:
         shared_llm = GeminiClient(
@@ -229,23 +226,31 @@ def hunt_ideas(
         )
 
     recent_titles = [item.topic.title for item in existing_state.ideas[:30]]
-    approved = select_best_ideas(
-        posts=fresh_candidates,
-        settings=settings,
-        target_ideas=target_ideas,
-        min_quality_score=min_quality_score,
-        recent_titles=recent_titles,
-        account_niche=account.niche if account else None,
-        performance_block=performance_notes(existing_state.ideas),
-        editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
-        llm_client=shared_llm,
-        editor_client=editor_client(settings) if shared_llm else None,
-        dry_run=dry_run,
-        cancel_event=cancel_event,
-        on_progress=emit,
-    )
+    try:
+        approved = select_best_ideas(
+            posts=fresh_candidates,
+            settings=settings,
+            target_ideas=target_ideas,
+            min_quality_score=min_quality_score,
+            recent_titles=recent_titles,
+            used_ids=blocked_ids,
+            curated_evergreen=account is None or account.account_id == FLAGSHIP_ACCOUNT_ID,
+            account_niche=account.niche if account else None,
+            performance_block=performance_notes(existing_state.ideas),
+            editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
+            llm_client=shared_llm,
+            editor_client=editor_client(settings) if shared_llm else None,
+            dry_run=dry_run,
+            cancel_event=cancel_event,
+            on_progress=emit,
+        )
+    except TechnicalFailure as exc:
+        store.update_config({"last_hunt_at": datetime.now(timezone.utc).isoformat()})
+        emit(f"Panne technique : aucun sujet n'a pu être étudié. Relance dans quelques minutes. Détail : {exc}")
+        raise
 
-    added = store.add_ideas(approved)
+    # Repeats were already refused; two ideas may share a source page (Wikipedia, a statistics office).
+    added = store.add_ideas(approved, dedupe=dry_run)
     store.update_config({"last_hunt_at": datetime.now(timezone.utc).isoformat()})
     emit(f"Queued {len(added)} new idea(s) into the pipeline.")
     return added

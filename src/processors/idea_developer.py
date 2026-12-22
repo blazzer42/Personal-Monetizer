@@ -11,10 +11,11 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from functools import partial
 from typing import Callable, List, Optional
 
 from src.processors.evidence import figures
-from src.processors.llm_client import GeminiClient
+from src.processors.llm_client import GeminiClient, SearchUnavailable
 from src.processors.models import CuratedTopic, IdeaItem
 from src.processors.topic_judge import TOPIC_JUDGE_SYSTEM, verify_facts
 from src.scrapers.hackernews import scrape_hackernews
@@ -33,6 +34,7 @@ VALID_VISUALS = {
     "line_chart",
     "area_chart",
     "doughnut",
+    "illustration",
     "stat_spotlight",
     "framework_diagram",
 }
@@ -156,23 +158,23 @@ Return ONLY a JSON object (no prose, no code fence) with these keys:
   "why_it_works": "Réflexe lecteur visé, en français",
   "recommended_format": "single_post | thread | x_article | substack_article",
   "format_rationale": "1 phrase en français",
-  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut",
-  "visual_idea": "Simple chart concept in English based on real numbers",
+  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | illustration",
+  "visual_idea": "English: the comparison to plot, or for an illustration 1 to 3 common concrete objects to draw",
   "tickers": ["NVDA"],
-  "key_facts": [{{"fact": "Fact with its figure and date, copied from the page (English)", "source_url": "https://..."}}],
+  "key_facts": [{{"fact": "Fact with its figure and date, copied from the page (English)", "quote": "passage of 6+ words copied from the page", "source_url": "https://..."}}],
   "source_post_ids": ["ids from the posts above that you used"],
   "web_sources": [{{"title": "Page title", "url": "https://..."}}]
 }}"""
-        payload = client.complete_json(
-            system_prompt=TOPIC_JUDGE_SYSTEM,
-            user_prompt=user_prompt,
-            max_tokens=3000,
-            temperature=0.3,
-            use_google_search=True,
-        )
-
+        ask = partial(client.complete_json, system_prompt=TOPIC_JUDGE_SYSTEM, max_tokens=3000, temperature=0.3)
+        try:
+            payload = ask(user_prompt=user_prompt, use_google_search=True)
+        except SearchUnavailable:
+            payload = ask(
+                user_prompt=user_prompt
+                + "\n\nGoogle Search is unavailable: skip step 1 and state only facts found in the posts above."
+            )
         corpus = "\n".join(f"{p.title}\n{p.content}" for p in posts)
-        verified, _ = verify_facts(payload.get("key_facts"), corpus)
+        verified = verify_facts(payload.get("key_facts"), corpus).facts
         stated = [str(f.get("fact") if isinstance(f, dict) else f) for f in payload.get("key_facts") or []]
         # The creator chose this subject, so it is never rejected: say what could not be checked instead.
         payload["key_facts"] = verified or [f for f in stated if f and not figures(f)]

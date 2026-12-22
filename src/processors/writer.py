@@ -36,7 +36,8 @@ def _format_blueprint(effective_format: ContentFormat) -> str:
        B) Then vs now: "In 2000, a house cost 4x income. Today it's 7x."
        C) Everyday translation: "The US now pays $3 billion a day in interest. That's $9 per American."
        D) Contrarian truth: "The stock market's best days happen during recessions."
-       E) "Nobody is talking about" + a verifiable fact (rarely).
+       E) A true story or fact, told plainly: "In 1925, a man sold the Eiffel Tower for scrap. He didn't own it."
+       No figure in the brief? Use E and never add one.
        The hook must be literally true when read alone; if it needs a qualifier to be true, put the qualifier in the hook.
   2. One plain sentence explaining why it matters or what most people miss.
   3. Stop cleanly. Do NOT lecture, do NOT add "Thoughts?"/"Agree?", do NOT summarize every bar on the chart.
@@ -81,7 +82,7 @@ def _format_blueprint(effective_format: ContentFormat) -> str:
     B) Then vs now: "In 2000, a house cost 4x income. Today it's 7x."
     C) Everyday translation: "The US now pays $3 billion a day in interest. That's $9 per American."
     D) Contrarian truth: "The stock market's best days happen during recessions."
-    E) "Nobody is talking about" + a verifiable fact (rarely).
+    E) A true story or fact, told plainly: "In 1925, a man sold the Eiffel Tower for scrap. He didn't own it."
     The hook must be literally true when read alone; if it needs a qualifier to be true, put the qualifier in the hook.
   NO "Thread", NO "🧵", NO "Here's why", NO "Let's dive in", NO CTA in tweet 1.
 - Tweets 2–3: unpack the mechanism using verified numbers in plain English.
@@ -320,7 +321,7 @@ Return strictly valid JSON:
   "hashtags": [],
   "editorial_notes": "1-sentence note on angle and verified numbers",
   "link_reply": "First reply under the post (<= 250 chars): one bonus fact NOT in the post + 'Source: <best source URL from the brief>' + (only if a newsletter link is given) 'Free weekly breakdown: <newsletter link>'",
-  "hook_variants": ["3 alternative versions of tweet 1 using hook formulas A, B and C above (one each). Same facts, same length limit."]
+  "hook_variants": ["3 alternative versions of tweet 1 each using a different hook formula above that the facts allow. Same facts, same length limit."]
 }}
 """
 

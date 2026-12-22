@@ -129,8 +129,9 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 ## How ideas are chosen
 
 1. **Scout**: every fresh post is read (one author at a time, so a busy news feed cannot fill the list) and up to 8 stories are shortlisted.
-2. **Research**: the article is opened and figures are searched with Google Search. Code checks each figure against the page it comes from. Fewer than 2 verified figures, an article older than 45 days or a title with an unknown figure = rejected.
-3. **Compare**: one editor scores the surviving ideas side by side; the final score is computed in code. The bar is 7/10. A hunt returns fewer ideas, or none, rather than weak ones, and the activity log says why.
+2. **Research**: the article is opened and figures are searched with Google Search. Code checks each figure against the page it comes from. A fact without figures needs a passage copied from its source. No verified fact, an article older than 45 days or a title with an unknown figure = rejected. Google Search needs a Gemini 2.5 model on a free key; without it, the hunt uses the article text only.
+3. **Compare**: one editor scores the surviving ideas side by side; the final score is computed in code. The bar is 7/10. The activity log says why ideas were rejected.
+4. **Evergreen**: when the news is not enough, subjects from `config/evergreen.json` (history, mechanisms, true stories, read from Wikipedia, with a copy in `config/evergreen/pages.json`, CC BY-SA 4.0, in case Wikipedia refuses the request) go through the same steps. Each is used once. If nothing reaches the bar, the best sourced idea is returned. Only a technical failure ends a hunt without a subject, and it is reported as such.
 
 At most one AI story per hunt. In the daily automatic run, a draft under `MIN_CRITIC_SCORE` or with an unconfirmed figure goes back to the ideas with the reason. `GEMINI_EDITOR_MODEL` (default `gemini-3.5-flash`) chooses the ideas and writes the posts.
 

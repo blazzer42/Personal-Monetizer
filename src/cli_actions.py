@@ -440,37 +440,48 @@ def _run(args: argparse.Namespace) -> None:
             raise ValueError("--idea-id is required for action=generate.")
         fmt_override = None if args.format == "auto" else args.format
         failures: List[str] = []
-        for idea_id in idea_ids:
-            try:
-                draft = generate_content_for_idea(
-                    idea_id=idea_id,
-                    store=store,
-                    settings=settings,
-                    stage_override=stage_override,
-                    format_override=fmt_override,  # type: ignore[arg-type]
-                    visual_style=args.visual_style,
-                    account=account,
-                    dry_run=args.dry_run or args.demo_mode,
-                    # Nobody asked for this precise draft: do not present a weak one as ready.
-                    hold_weak=args.action == "hunt_generate",
+
+        def draft_all(ids: List[str]) -> bool:
+            """Draft each idea; True when at least one is ready to post."""
+            for idea_id in ids:
+                try:
+                    draft = generate_content_for_idea(
+                        idea_id=idea_id,
+                        store=store,
+                        settings=settings,
+                        stage_override=stage_override,
+                        format_override=fmt_override,  # type: ignore[arg-type]
+                        visual_style=args.visual_style,
+                        account=account,
+                        dry_run=args.dry_run or args.demo_mode,
+                        # Nobody asked for this precise draft: do not present a weak one as ready.
+                        hold_weak=args.action == "hunt_generate",
+                    )
+                except Exception as exc:  # keep going: one bad idea must not block the batch
+                    logger.exception("Generation failed for %s", idea_id)
+                    failures.append(f"{idea_id}: {exc}")
+                    continue
+                score_txt = (
+                    f"{draft.critic_review.verdict} ({draft.critic_review.overall_score}/10)"
+                    if draft.critic_review
+                    else "N/A"
                 )
-            except Exception as exc:  # keep going: one bad idea must not block the batch
-                logger.exception("Generation failed for %s", idea_id)
-                failures.append(f"{idea_id}: {exc}")
-                continue
-            score_txt = (
-                f"{draft.critic_review.verdict} ({draft.critic_review.overall_score}/10)"
-                if draft.critic_review
-                else "N/A"
-            )
-            _summary([
-                f"## Generated Content — {account.name} (`{idea_id}`)",
-                "",
-                f"- **Title**: {draft.topic_title}",
-                f"- **Format**: {draft.format_type}",
-                f"- **Tweets**: {len(draft.tweets)}",
-                f"- **Quality Agent**: {score_txt}",
-            ])
+                _summary([
+                    f"## Generated Content — {account.name} (`{idea_id}`)",
+                    "",
+                    f"- **Title**: {draft.topic_title}",
+                    f"- **Format**: {draft.format_type}",
+                    f"- **Tweets**: {len(draft.tweets)}",
+                    f"- **Quality Agent**: {score_txt}",
+                ])
+            stored = [store.get_idea(i) for i in ids]
+            return any(item and item.status == "ready" for item in stored)
+
+        if not draft_all(idea_ids) and args.action == "hunt_generate" and not (args.dry_run or args.demo_mode):
+            # Every draft was held back: a hunt must still end with something to post.
+            store.add_activity("Brouillons mis de côté : je cherche un sujet intemporel pour les remplacer.")
+            spare = hunt_ideas(store=store, settings=settings, target_ideas=1, account=account, demo_posts=[])
+            draft_all([item.idea_id for item in spare])
         if failures:
             raise RuntimeError("Some ideas failed to generate: " + "; ".join(failures))
         return
