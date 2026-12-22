@@ -84,11 +84,12 @@ test('weak drafts go to review with their reason, old ones are set apart', () =>
   const critic = (verdict, overall_score) => ({ created_at: iso(-60), tweets: ['t'], critic_review: { verdict, overall_score, summary: 'Graphique trompeur' } });
   const g = C.groupIdeas([
     idea('good', { draft: critic('APPROVE', 9.2) }), idea('fine', { draft: critic('REVISE', 8.1) }), idea('weak', { draft: critic('REVISE', 4.2) }),
+    idea('invented', { draft: critic('APPROVE', 9.2), review_reason: 'Chiffres absents des sources.' }),
     idea('held', { status: 'queued', error_message: 'Note de 5,8/10 : le graphique est vide.' }),
     idea('old', { draft: { created_at: iso(-5 * 1440), tweets: ['t'] } }), idea('idea', { status: 'queued', draft: null }), idea('gone', { status: 'archived' }),
   ], NOW);
   assert.deepEqual(g.ready.map(i => i.idea_id), ['good', 'fine']);
-  assert.deepEqual(g.review.map(i => i.idea_id).sort(), ['held', 'weak']);
+  assert.deepEqual(g.review.map(i => i.idea_id).sort(), ['held', 'invented', 'weak']);
   assert.deepEqual(g.old.map(i => i.idea_id), ['old']);
   assert.deepEqual(g.ideas.map(i => i.idea_id), ['idea']);
   assert.equal(C.reviewReason(g.review.find(i => i.idea_id === 'held')), 'Note de 5,8/10 : le graphique est vide.');

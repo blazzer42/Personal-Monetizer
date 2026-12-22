@@ -93,6 +93,19 @@ def test_bundle_is_complete_stamped_and_light(tmp_path):
     assert json.loads((site / "pipeline_store.json").read_text())["ideas"][0]["source_posts"]
 
 
+def test_draft_with_made_up_figures_is_flagged_until_regenerated():
+    from scripts.build_pages import UNSOURCED_CHARTS, _flag_unsourced_chart
+
+    flagged = json.loads(UNSOURCED_CHARTS.read_text(encoding="utf-8"))
+    idea_id, created_at = next(iter(flagged["drafts"].items()))
+    old = {"idea_id": idea_id, "draft": {"created_at": created_at}}
+    new = {"idea_id": idea_id, "draft": {"created_at": "2026-12-23T08:00:00+00:00"}}
+    for item in (old, new):
+        _flag_unsourced_chart(item, flagged)
+    assert old["review_reason"] == flagged["reason"]
+    assert "review_reason" not in new
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="Node is not installed")
 def test_phone_logic():
     result = subprocess.run(["node", "--test", "tests/phone/core.test.js"], cwd=ROOT, capture_output=True, text=True)

@@ -86,6 +86,7 @@
   // Reason a draft needs a second look, or '' when it is good to go.
   function reviewReason(item) {
     if (!item.draft) return '';
+    if (item.review_reason) return item.review_reason;
     if (item.status === 'queued') return humanError(item.error_message) || 'Le contrôle qualité a des réserves.';
     const c = item.draft.critic_review;
     if (c && c.verdict !== 'APPROVE' && Number(c.overall_score) < QUALITY_BAR) return c.summary || 'Le contrôle qualité a des réserves.';

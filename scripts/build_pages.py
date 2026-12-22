@@ -36,6 +36,7 @@ from src.utils.pipeline_store import DEFAULT_STORE_PATH, PipelineStore
 logger = get_logger(__name__)
 
 PHONE_DIR = PROJECT_ROOT / "src" / "web" / "phone"
+UNSOURCED_CHARTS = PROJECT_ROOT / "config" / "unsourced_charts.json"
 ICONS_DIR = PROJECT_ROOT / "src" / "web" / "static"
 PHONE_FILES = ("index.html", "app.css", "core.js", "app.js", "sw.js", "manifest.webmanifest")
 
@@ -48,6 +49,17 @@ def _copy_phone_app(out: Path) -> None:
         (out / name).write_text(text.replace("__BUILD__", build), encoding="utf-8")
     for icon in ("icon-192.png", "icon-512.png"):
         shutil.copy2(ICONS_DIR / icon, out / icon)
+
+
+def _flag_unsourced_chart(data: Dict[str, Any], flagged: Dict[str, Any]) -> None:
+    """Send drafts whose chart shows made-up figures to review, until they are generated again.
+
+    ``config/unsourced_charts.json`` names the exact draft (idea id + creation time), so a new
+    version of the same idea is not flagged.
+    """
+    draft = data.get("draft")
+    if draft and flagged["drafts"].get(data["idea_id"]) == draft["created_at"]:
+        data["review_reason"] = flagged["reason"]
 
 
 def _slim_for_phone(data: Dict[str, Any]) -> None:
@@ -72,6 +84,7 @@ def _export_account_state(
     store = PipelineStore(store_path=store_path)
     state = store.get_state()
 
+    flagged = json.loads(UNSOURCED_CHARTS.read_text(encoding="utf-8"))
     ideas_payload = []
     for item in state.ideas:
         data: Dict[str, Any] = item.model_dump()
@@ -106,6 +119,7 @@ def _export_account_state(
 
         data["media_url"] = media_rel
         data["media_version"] = media_version
+        _flag_unsourced_chart(data, flagged)
         _slim_for_phone(data)
         ideas_payload.append(data)
 
