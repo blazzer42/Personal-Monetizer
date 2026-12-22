@@ -324,6 +324,19 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
         llm_client=mock_fact,
         market_snapshots={"SPY": {"price_usd": 595.0, "ytd_return_pct": 18.2}},
     )
+    # The model says everything is fine, but the sample tweet quotes a 2000 peak its source never gives.
+    assert fc.status == "WARNING"
+    assert "27%" in fc.issues_found[0]
+
+    draft.tweets = ["Ten stocks are 35% of the S&P 500. They earn 26% of its profits. The index is up 18.2% this year."]
+    fc = fact_check_draft(
+        draft,
+        topic,
+        posts,
+        settings=settings,
+        llm_client=mock_fact,
+        market_snapshots={"SPY": {"price_usd": 595.0, "ytd_return_pct": 18.2}},
+    )
     assert fc.status == "VERIFIED"
     assert "SPY" in fc.market_snapshots
 

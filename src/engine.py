@@ -1,7 +1,7 @@
 """High-level decoupled workflow engine shared by the Web Control Center and CLI.
 
 Stage 1 (``hunt_ideas``): Fast parallel multi-source scrape -> recency sort ->
-batch Quality Gate Agent with immediate early-stopping once target 10/10 ideas are found.
+scout, research and side-by-side comparison of ideas (see topic_judge).
 
 Stage 2 (``generate_content_for_idea``): On-demand single-idea generation running
 yfinance -> human storytelling writer -> Chart.js PNG -> Fact-Checker -> Gemini Vision Critic.
@@ -17,7 +17,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, GeneratedDraft, IdeaItem, VisualStyle
-from src.processors.topic_judge import judge_topics_early_stop
+from src.processors.topic_judge import PUBLISH_BAR, select_best_ideas
 from src.publishers.draft_exporter import export_drafts
 from src.publishers.webhook import notify_drafts
 from src.scrapers.hackernews import scrape_hackernews
@@ -40,6 +40,11 @@ ProgressCallback = Callable[[str], None]
 
 
 ALL_SOURCES = ("substack", "hackernews", "reddit", "x", "last30days")
+
+
+def editor_client(settings: Settings) -> GeminiClient:
+    """Client for the two steps that decide quality: choosing the ideas and writing the post."""
+    return GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_editor_model)
 
 
 def normalize_sources(preferred_sources: Optional[List[str]]) -> List[str]:
@@ -82,6 +87,7 @@ def scrape_fresh_posts_parallel(
         hn_q = src_cfg.hackernews_queries if (src_cfg and src_cfg.hackernews_queries) else None
         tasks["HackerNews"] = lambda hn_q=hn_q: scrape_hackernews(
             lookback_days=freshness_days,
+            min_points=40,  # below that, mostly niche links that nobody discussed
             queries_override=hn_q,
         )
     if "reddit" in active:
@@ -136,7 +142,7 @@ def hunt_ideas(
     store: PipelineStore,
     settings: Settings,
     target_ideas: int = 2,
-    min_quality_score: int = 10,
+    min_quality_score: int = PUBLISH_BAR,
     freshness_days: int = 3,
     enable_last30days: bool = True,
     preferred_sources: Optional[List[str]] = None,
@@ -146,7 +152,7 @@ def hunt_ideas(
     cancel_event: Optional[threading.Event] = None,
     on_progress: Optional[ProgressCallback] = None,
 ) -> List[IdeaItem]:
-    """Run Stage 1: parallel fresh scrape + early-stop 10/10 Quality Gate -> save to PipelineStore."""
+    """Run Stage 1: parallel scrape -> scout, research and compare -> save the best ideas."""
     def emit(msg: str) -> None:
         logger.info(msg)
         store.add_activity(msg)
@@ -222,18 +228,18 @@ def hunt_ideas(
             model=settings.gemini_model,
         )
 
-    recent_titles = [item.topic.title for item in existing_state.ideas[:15]]
-    approved = judge_topics_early_stop(
+    recent_titles = [item.topic.title for item in existing_state.ideas[:30]]
+    approved = select_best_ideas(
         posts=fresh_candidates,
         settings=settings,
         target_ideas=target_ideas,
         min_quality_score=min_quality_score,
-        preferred_sources=active_sources,
         recent_titles=recent_titles,
         account_niche=account.niche if account else None,
         performance_block=performance_notes(existing_state.ideas),
         editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
         llm_client=shared_llm,
+        editor_client=editor_client(settings) if shared_llm else None,
         dry_run=dry_run,
         cancel_event=cancel_event,
         on_progress=emit,
@@ -243,6 +249,16 @@ def hunt_ideas(
     store.update_config({"last_hunt_at": datetime.now(timezone.utc).isoformat()})
     emit(f"Queued {len(added)} new idea(s) into the pipeline.")
     return added
+
+
+def weak_draft_reason(draft: GeneratedDraft, settings: Settings) -> Optional[str]:
+    """Why an automatic draft should not be shown as ready to post, or ``None`` when it is good."""
+    if draft.fact_check and draft.fact_check.status == "WARNING":
+        return "À revoir : un chiffre ou une affirmation du brouillon n'est pas confirmé par les sources."
+    review = draft.critic_review
+    if review and review.overall_score < settings.min_critic_score:
+        return f"À revoir : brouillon noté {review.overall_score:g}/10, sous le seuil de {settings.min_critic_score:g}."
+    return None
 
 
 def generate_content_for_idea(
@@ -255,6 +271,7 @@ def generate_content_for_idea(
     account: Optional[AccountProfile] = None,
     dry_run: bool = False,
     skip_render: bool = False,
+    hold_weak: bool = False,
     on_progress: Optional[ProgressCallback] = None,
 ) -> GeneratedDraft:
     """Run Stage 2 on a single queued idea: Write -> Chart.js PNG -> Fact-Check -> Vision Critic."""
@@ -314,6 +331,7 @@ def generate_content_for_idea(
             skip_render=skip_render,
             llm_client=shared_llm,
             critic_client=shared_critic,
+            writer_client=editor_client(effective_settings) if shared_llm else None,
             draft_id_override=idea.idea_id,
             format_override=format_override,
             visual_style=visual_style,
@@ -330,7 +348,8 @@ def generate_content_for_idea(
 
         # Export standalone JSON/MD/HTML alongside the PNG
         export_drafts([draft], drafts_root=effective_settings.drafts_dir, run_date=date_slug)
-        store.update_idea_status(idea_id, "ready", draft=draft, error_message=None)
+        weakness = weak_draft_reason(draft, effective_settings) if hold_weak else None
+        store.update_idea_status(idea_id, "queued" if weakness else "ready", draft=draft, error_message=weakness)
 
         if not dry_run:
             history = load_history(effective_settings.history_file)
@@ -346,6 +365,9 @@ def generate_content_for_idea(
             if draft.critic_review
             else ""
         )
+        if weakness:
+            emit(f"Brouillon mis de côté pour '{idea.topic.title}' : {weakness}")
+            return draft
         emit(f"Ready! Generated {len(draft.tweets)} tweet(s) + PNG for '{idea.topic.title}'{score_txt}.")
         return draft
     except Exception as exc:
