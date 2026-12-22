@@ -21,6 +21,10 @@ class BudgetExceeded(RuntimeError):
     """Raised when one run made more Gemini calls than GEMINI_MAX_CALLS allows."""
 
 
+class SearchUnavailable(RuntimeError):
+    """Raised when Google Search grounding is refused (not offered to this key, or quota used up)."""
+
+
 # Per-process usage counters (one workflow run = one process), shared by every client.
 USAGE: Dict[str, int] = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
 
@@ -41,6 +45,13 @@ def _error_code(exc: Exception) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def _retry_delay(exc: Exception, code: Optional[int]) -> float:
+    """Wait as long as Gemini asks for ("retry in 32.1s"), within reason."""
+    match = re.search(r"retry in ([\d.]+)s|retryDelay\W+(\d+)", str(exc))
+    asked = float(match.group(1) or match.group(2)) if match else 0.0
+    return min(max(asked, 6.0 if code == 429 else 2.0), 40.0) + random.uniform(0, 1.5)
+
+
 def usage_summary() -> str:
     return (
         f"Gemini: {USAGE['calls']} call(s), {USAGE['input_tokens']:,} input tokens, "
@@ -51,6 +62,7 @@ def usage_summary() -> str:
 _EXCLUDED_MODEL_TOKENS = (
     "embedding",
     "imagen",
+    "image",
     "veo",
     "tts",
     "audio",
@@ -201,6 +213,28 @@ class GeminiClient:
         logger.info("Auto-selected Gemini model: '%s' (from %d candidates).", chosen, len(candidates))
         return chosen
 
+    # Free keys get Google Search with the 2.5 models only (ai.google.dev/pricing).
+    SEARCH_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite")
+    search_down = False
+
+    def _generate_with_search(self, contents: Any, config: types.GenerateContentConfig) -> Any:
+        """Call a model that has Google Search. After one refusal, stop asking for this run."""
+        if GeminiClient.search_down:
+            raise SearchUnavailable("Google Search was refused earlier in this run.")
+        preferred = os.getenv("GEMINI_SEARCH_MODEL", "").strip()
+        last_exc: Optional[Exception] = None
+        for model in dict.fromkeys(([preferred] if preferred else []) + list(self.SEARCH_MODELS)):
+            if USAGE["calls"] >= _max_calls():
+                raise BudgetExceeded(f"Gemini call budget reached ({_max_calls()} calls in this run).")
+            USAGE["calls"] += 1
+            try:
+                return self.client.models.generate_content(model=model, contents=contents, config=config)
+            except Exception as exc:
+                last_exc = exc
+                logger.warning("Google Search with '%s' refused: %s", model, str(exc)[:160])
+        GeminiClient.search_down = True
+        raise SearchUnavailable(str(last_exc)[:200]) from last_exc
+
     def _generate_with_fallback(self, contents: Any, config: types.GenerateContentConfig) -> Any:
         """Call Gemini with bounded retries.
 
@@ -246,7 +280,7 @@ class GeminiClient:
                     transient = code == 429 or (code is not None and code >= 500) or timed_out
                     last_exc = exc
                     if transient and attempt == 0:
-                        delay = (6.0 if code == 429 else 2.0) + random.uniform(0, 1.5)
+                        delay = _retry_delay(exc, code)
                         logger.warning("Gemini '%s' transient error (%s); retrying in %.1fs.", candidate_model, msg, delay)
                         time.sleep(delay)
                         continue
@@ -284,7 +318,8 @@ class GeminiClient:
 
         last_err: Optional[Exception] = None
         for parse_attempt in range(2):
-            response = self._generate_with_fallback(
+            generate = self._generate_with_search if use_google_search else self._generate_with_fallback
+            response = generate(
                 contents=user_prompt,
                 config=types.GenerateContentConfig(**config_kwargs),
             )

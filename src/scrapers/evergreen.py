@@ -1,0 +1,70 @@
+"""Subjects that are good any day of the year, read from Wikipedia (free, no key, no quota)."""
+
+from __future__ import annotations
+
+import hashlib
+import random
+from datetime import datetime, timezone
+from typing import Collection, Dict, List, Optional
+from urllib.parse import quote
+
+import requests
+
+from src.scrapers.models import RawPost
+from src.utils.config import load_json_config
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+HEADERS = {"User-Agent": "FinanceContentPipeline/1.0 (automated reader; low volume)"}
+
+
+def page_id(title: str) -> str:
+    """Stable id of a subject, stored in the history so that it is never used twice."""
+    return "evergreen_" + hashlib.md5(title.strip().lower().encode("utf-8")).hexdigest()
+
+
+def unused_titles(used_ids: Collection[str], count: int) -> List[str]:
+    """Pick random subjects of ``config/evergreen.json`` that were never used."""
+    titles = [t for t in load_json_config("evergreen.json").get("wikipedia_pages", []) if page_id(t) not in used_ids]
+    return random.sample(titles, min(count, len(titles)))
+
+
+def _read_live(title: str) -> Optional[Dict[str, str]]:
+    params = {
+        "action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
+        "format": "json", "formatversion": 2, "titles": title,
+    }
+    try:
+        response = requests.get(WIKIPEDIA_API, params=params, headers=HEADERS, timeout=10)
+        response.raise_for_status()
+        page = response.json()["query"]["pages"][0]
+    except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
+        logger.warning("Wikipedia page '%s' unavailable: %s", title, str(exc)[:60])
+        return None
+    return {"title": str(page.get("title") or title), "text": str(page.get("extract") or "")}
+
+
+def fetch_page(title: str) -> Optional[RawPost]:
+    """Read the plain text of one Wikipedia page, or return ``None`` when it does not exist.
+
+    Wikipedia refuses bursts from shared servers (HTTP 429), so our own subjects also have a copy in
+    ``config/evergreen/pages.json``: a hunt never depends on Wikipedia answering.
+    """
+    page = _read_live(title) or load_json_config("evergreen/pages.json").get(title)
+    if not page:
+        return None
+    text = page["text"].split("\n== See also ==")[0].strip()
+    if len(text) < 800:
+        return None
+    return RawPost(
+        id=page_id(title),
+        source="web",
+        author_or_subreddit="Wikipedia",
+        title=page["title"],
+        url="https://en.wikipedia.org/wiki/" + quote(page["title"].replace(" ", "_")),
+        published_at=datetime.now(timezone.utc).isoformat(),
+        content=text[:20_000],
+        category="evergreen",
+    )
