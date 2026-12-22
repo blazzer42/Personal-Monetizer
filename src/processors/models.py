@@ -27,6 +27,8 @@ VisualType = Literal[
     "comparison_card",
     "stat_spotlight",
     "framework_diagram",
+    # A picture of the subject, for facts and stories without a series to plot.
+    "illustration",
 ]
 
 
@@ -132,7 +134,8 @@ class VisualAsset(BaseModel):
     design_notes: str = ""
     html_path: Optional[str] = None
     png_path: Optional[str] = None
-    # Set when no real data could be charted: the post is text only, and this says why (in French).
+    aspect_ratio: Literal["16:9", "4:5"] = "4:5"
+    # Older drafts only: posts without data used to go out as text, with this reason (in French).
     no_chart_reason: str = ""
 
 

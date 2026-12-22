@@ -1,9 +1,9 @@
-"""Turns a draft into one honest chart, or into no chart at all.
+"""Turns a draft into one honest chart or, without data, into an illustration.
 
 1. ``chart_data`` collects what may be drawn (source sentences, verified points, official series).
 2. The model picks an angle and points at that evidence. It cannot supply a number of its own.
 3. ``check_spec`` refuses anything unsourced; the model gets one more try with the reasons.
-4. ``chart_render`` draws the result. If nothing honest is left, the post goes out as text only.
+4. ``chart_render`` draws the result. If nothing honest is left, ``illustration`` draws the subject.
 """
 
 from __future__ import annotations
@@ -24,13 +24,14 @@ from src.processors.chart_data import (
 from src.processors.chart_render import (
     PADDING_X,
     choose_form,
-    dimensions_for_spec,
+    dimensions_for,
     font_face_css,
     format_value,
     load_echarts_bundle,
     render_chart_fragment,
     truncate_clean,
 )
+from src.processors.illustration import plan_illustration, render_illustration
 from src.processors.llm_client import GeminiClient
 from src.processors.models import (
     ChartDataset,
@@ -47,14 +48,11 @@ from src.utils.skill_loader import load_design_skill_guidelines
 
 logger = get_logger(__name__)
 
-__all__ = ["collect_chart_evidence", "dimensions_for_spec", "generate_visual_asset"]
+__all__ = ["collect_chart_evidence", "dimensions_for", "generate_visual_asset"]
 
 TEMPLATES_DIR = CONFIG_DIR / "templates"
 LONG_FORMATS = {"x_article", "substack_article", "article"}
 MAX_ATTEMPTS = 2
-
-NO_DATA_REASON = "Pas de graphique : aucune donnée vérifiable et comparable trouvée pour ce sujet."
-MODEL_FAILED_REASON = "Pas de graphique : Gemini n'a pas répondu. Relance la génération pour réessayer."
 
 EDITORIAL_THEMES: Dict[str, Dict[str, Any]] = {
     "datawrapper_clean": {
@@ -137,7 +135,7 @@ def _build_asset(
     brand_handle_override: Optional[str],
 ) -> VisualAsset:
     theme = resolve_editorial_theme(spec.theme, accent_override=accent_override)
-    width, height = dimensions_for_spec(spec)
+    width, height = dimensions_for(spec)
     fragment = render_chart_fragment(spec, theme)
     # Labels and source names come from scraped text: every value is escaped before it gets here.
     env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)), autoescape=False)
@@ -160,21 +158,36 @@ def _build_asset(
         visual_type=choose_form(spec),
         source_attribution=source_attribution,
         chart_spec=spec,
+        aspect_ratio=spec.aspect_ratio,
         html_fragment=fragment,
         full_html=full_html,
         design_notes=design_notes,
     )
 
 
-def _no_chart(topic: CuratedTopic, reason: str, notes: str) -> VisualAsset:
-    logger.warning("No chart for '%s': %s", topic.title, notes)
+def _illustrate(
+    topic: CuratedTopic,
+    draft: GeneratedDraft,
+    client: Optional[GeminiClient],
+    brand_handle_override: Optional[str],
+    notes: str,
+    feedback: Sequence[str] = (),
+) -> VisualAsset:
+    """Picture of the subject. ``notes`` says why it is not a chart."""
+    logger.info("Illustration for '%s': %s", topic.title, notes)
+    wide = draft.format_type in LONG_FORMATS
+    plan = plan_illustration(topic, draft, client, feedback)
+    source = ", ".join(topic.source_names[:2])
     return VisualAsset(
-        title=topic.title,
+        title=plan["headline"] or topic.title,
         subtitle="",
-        visual_type="none",
-        source_attribution=", ".join(topic.source_names),
-        design_notes=notes[:600],
-        no_chart_reason=reason,
+        visual_type="illustration",
+        source_attribution=source,
+        full_html=render_illustration(
+            plan, draft.draft_id, wide, source, brand_handle_override or load_brand_config().handle, font_face_css()
+        ),
+        design_notes=f"{plan['layout']}: {', '.join(plan['objects'])}. {notes}"[:600],
+        aspect_ratio="16:9" if wide else "4:5",
     )
 
 
@@ -236,7 +249,7 @@ Data rules (a program checks them and refuses the chart):
 - All values measure the same thing in the same unit. Ranks are not values.
 - The chart must prove what the post says. A related company's share price or market value proves nothing about a story on something else.
 - If the chart idea has no data, look for another angle of the same story that the evidence does support.
-- If no chart is honest, return "chart_type": "none". A post without a chart is better than a chart that proves nothing.
+- If no chart is honest, return "chart_type": "none". The post then gets an illustration, which is better than a chart that proves nothing.
 
 Choose the shape:
 - "line": change over time. Prefer series_refs.
@@ -281,12 +294,14 @@ def generate_visual_asset(
     visual_style: VisualStyle | str = "auto",
     accent_override: Optional[str] = None,
     brand_handle_override: Optional[str] = None,
+    illustration_only: bool = False,
     dry_run: bool = False,
 ) -> VisualAsset:
-    """Draw a chart whose every value is sourced, or return an asset with ``no_chart_reason``.
+    """Draw a chart whose every value is sourced, or an illustration when there is none to draw.
 
     Args:
         evidence: Reuse the evidence of an earlier version (revision rounds) instead of fetching again.
+        illustration_only: Skip the chart, which an earlier version already ruled out.
         visual_feedback: Fixes requested by the reviewer for the next version.
     """
     aspect = "16:9" if draft.format_type in LONG_FORMATS else "4:5"
@@ -297,12 +312,19 @@ def generate_visual_asset(
         spec.theme, spec.aspect_ratio = theme_name, aspect  # type: ignore[assignment]
         return _build_asset(spec, draft, "demo data, not real figures", "Dry run.", accent_override, brand_handle_override)
 
+    client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
+
+    def illustrate(notes: str, remarks: Sequence[str] = ()) -> VisualAsset:
+        return _illustrate(topic, draft, client, brand_handle_override, notes, remarks)
+
+    if topic.visual_type == "illustration" or illustration_only:
+        return illustrate("This subject is not a chart.", visual_feedback or ())
+
     if evidence is None:
         evidence = collect_chart_evidence(topic, source_posts, market_snapshots)
     if not evidence:
-        return _no_chart(topic, NO_DATA_REASON, "The sources contain no figure.")
+        return illustrate("The sources contain no figure.")
 
-    client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
     system_prompt = load_prompts_config().get("visual_system", "You are a data journalist who draws honest charts.")
     guidelines = load_design_skill_guidelines()
     if guidelines:
@@ -320,7 +342,7 @@ def generate_visual_asset(
                 temperature=0.2,
             )
         except Exception as exc:
-            return _no_chart(topic, MODEL_FAILED_REASON, f"Gemini failed: {exc}")
+            return illustrate(f"Gemini failed on the chart: {exc}")
         try:
             payload = {k: v for k, v in payload.items() if v is not None}
             design_notes = str(payload.pop("design_notes", ""))
@@ -338,4 +360,4 @@ def generate_visual_asset(
             )
         logger.info("Chart attempt %d refused for '%s': %s", attempt, topic.title, problems)
         feedback = list(visual_feedback or []) + problems
-    return _no_chart(topic, NO_DATA_REASON, " ".join(problems))
+    return illustrate("No honest chart: " + " ".join(problems))

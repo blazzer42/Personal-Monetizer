@@ -23,7 +23,7 @@ from src.processors.chart_data import (
 from src.processors.chart_render import choose_form, format_value, is_drawable, render_chart_fragment
 from src.processors.models import ChartDataSpec, CriticReview, CuratedTopic, FactCheckReport, GeneratedDraft
 from src.processors.visual_generator import (
-    dimensions_for_spec,
+    dimensions_for,
     generate_visual_asset,
     resolve_editorial_theme,
     series_tag_for,
@@ -184,19 +184,20 @@ def test_series_failure_is_not_fatal():
 # ---------------------------------------------------------------- end to end
 
 
-def test_no_data_means_no_image_instead_of_a_text_card():
+def test_no_data_means_an_illustration_instead_of_a_text_card():
     evidence = _evidence("We spent $35,000 on our home.")
     asset, client = _generate({"chart_type": "editorial_cards", "headline": "x", "subtitle": "y"}, evidence)
-    assert asset.chart_spec is None and asset.full_html == ""
-    assert asset.no_chart_reason.startswith("Pas de graphique")
-    assert client.complete_json.call_count == 2  # one retry with the reasons
+    assert asset.chart_spec is None and asset.visual_type == "illustration"
+    assert 'class="object"' in asset.full_html
+    assert client.complete_json.call_count == 3  # chart, one retry with the reasons, picture
 
 
 def test_model_failure_never_draws_placeholder_numbers():
     client = MagicMock()
     client.complete_json.side_effect = RuntimeError("429")
     asset = generate_visual_asset(_draft(), _topic(), Settings(), llm_client=client, evidence=_evidence("Up 12% and 30%."))
-    assert asset.chart_spec is None and "Gemini" in asset.no_chart_reason
+    assert asset.chart_spec is None and 'class="object"' in asset.full_html
+    assert "12%" not in asset.full_html
 
 
 def test_single_share_becomes_100_squares():
@@ -225,20 +226,24 @@ def test_text_with_unsupported_numbers_is_removed():
     assert spec.big_number == "5x" and spec.takeaway_note == ""
 
 
-def test_stale_image_is_removed_when_the_new_version_has_no_chart(tmp_path):
-    (tmp_path / "d.png").write_bytes(b"old")
-    asset = generate_visual_asset(_draft(), _topic(), Settings(), llm_client=MagicMock(), evidence=_evidence("No figure."))
-    review = CriticReview(verdict="APPROVE")
+def test_illustration_replaces_the_image_and_is_not_redrawn_for_a_fact_fix(tmp_path):
+    client = MagicMock()
+    client.complete_json.return_value = {"objects": ["house"], "layout": "hero", "headline": "A home"}
+    asset = generate_visual_asset(_draft(), _topic(visual_type="illustration"), Settings(), llm_client=client)
+    calls = MagicMock(return_value=asset)
+    wrong = FactCheckReport(status="WARNING", issues_found=["x"])
     with (
         patch("src.main.generate_draft", return_value=_draft()),
-        patch("src.main.generate_visual_asset", return_value=asset),
+        patch("src.main.generate_visual_asset", calls),
         patch("src.main.collect_chart_evidence"),
         patch("src.main.fetch_comments_for_posts", return_value=[]),
-        patch("src.main.fact_check_draft", return_value=FactCheckReport()),
-        patch("src.main.review_draft_as_creator", return_value=review),
+        patch("src.main.fact_check_draft", return_value=wrong),
+        patch("src.main.review_draft_as_creator", return_value=CriticReview(verdict="REVISE")),
+        patch("src.main.render_html_to_png") as render,
     ):
-        draft = _produce_verified_draft(_topic(), [], tmp_path, Settings(), effective_dry_run=False, skip_render=False)
-    assert draft.visual.png_path is None and not (tmp_path / "d.png").exists()
+        draft = _produce_verified_draft(_topic(), [], tmp_path, Settings(max_revision_rounds=1), effective_dry_run=False, skip_render=False)
+    assert calls.call_count == 1 and draft.visual.png_path == str(tmp_path / "d.png")
+    assert render.call_args.kwargs == {"width": 1080, "height": 1350}
 
 
 # ---------------------------------------------------------------- drawing
@@ -278,8 +283,8 @@ def test_values_are_short_and_labels_escaped():
 
 
 def test_formats_and_themes():
-    assert dimensions_for_spec(_spec(aspect_ratio="4:5")) == (1080, 1350)
-    assert dimensions_for_spec(_spec(aspect_ratio="16:9")) == (1200, 675)
+    assert dimensions_for(_spec(aspect_ratio="4:5")) == (1080, 1350)
+    assert dimensions_for(_spec(aspect_ratio="16:9")) == (1200, 675)
     for fmt, ratio in (("single_post", "4:5"), ("thread", "4:5"), ("x_article", "16:9")):
         asset = generate_visual_asset(_draft(fmt), _topic(), Settings(), visual_style="analyst_note", dry_run=True)
         assert asset.chart_spec.aspect_ratio == ratio

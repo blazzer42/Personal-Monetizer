@@ -12,10 +12,10 @@ import html
 import json
 import re
 from functools import lru_cache
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from src.processors.chart_data import parse_numbers, unit_scale
-from src.processors.models import ChartDataSpec
+from src.processors.models import ChartDataSpec, VisualAsset
 from src.utils.config import CONFIG_DIR
 from src.utils.logger import get_logger
 
@@ -117,9 +117,9 @@ def is_drawable(spec: ChartDataSpec) -> bool:
     return len(spec.labels) >= (1 if spec.chart_type == "waffle" else 2)
 
 
-def dimensions_for_spec(spec: Optional[ChartDataSpec]) -> Tuple[int, int]:
+def dimensions_for(visual: ChartDataSpec | VisualAsset) -> Tuple[int, int]:
     """4:5 for the feed (posts, threads), 16:9 for article covers."""
-    return WIDE_SIZE if spec is not None and spec.aspect_ratio == "16:9" else TALL_SIZE
+    return WIDE_SIZE if visual.aspect_ratio == "16:9" else TALL_SIZE
 
 
 def _focal_index(spec: ChartDataSpec) -> int:
@@ -361,7 +361,7 @@ def render_chart_fragment(spec: ChartDataSpec, theme: Dict[str, Any]) -> str:
     """Headline, unit line, chart filling the canvas, optional one-line note."""
     if not is_drawable(spec):
         raise ValueError("This spec has no data to draw.")
-    width, _ = dimensions_for_spec(spec)
+    width, _ = dimensions_for(spec)
     t = _TYPE["wide" if spec.aspect_ratio == "16:9" else "tall"]
     form = choose_form(spec)
     if form == "waffle":
