@@ -69,6 +69,56 @@
       "name": "Marginal Revolution",
       "url": "https://marginalrevolution.com/feed",
       "category": "global_economics"
+    },
+    {
+      "name": "Federal Reserve",
+      "url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+      "category": "central_bank"
+    },
+    {
+      "name": "European Central Bank",
+      "url": "https://www.ecb.europa.eu/rss/press.xml",
+      "category": "central_bank"
+    },
+    {
+      "name": "Liberty Street Economics (New York Fed)",
+      "url": "https://libertystreeteconomics.newyorkfed.org/feed/",
+      "category": "macro_data"
+    },
+    {
+      "name": "FRED Blog (St. Louis Fed)",
+      "url": "https://fredblog.stlouisfed.org/feed/",
+      "category": "macro_data"
+    },
+    {
+      "name": "EIA Today in Energy",
+      "url": "https://www.eia.gov/rss/todayinenergy.xml",
+      "category": "energy_markets"
+    },
+    {
+      "name": "Guardian Economics",
+      "url": "https://www.theguardian.com/business/economics/rss",
+      "category": "global_macro"
+    },
+    {
+      "name": "Guardian Stock Markets",
+      "url": "https://www.theguardian.com/business/stock-markets/rss",
+      "category": "stock_market"
+    },
+    {
+      "name": "BBC Business",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+      "category": "global_macro"
+    },
+    {
+      "name": "NPR Economy",
+      "url": "https://feeds.npr.org/1017/rss.xml",
+      "category": "macro_data"
+    },
+    {
+      "name": "Wolf Street",
+      "url": "https://wolfstreet.com/feed/",
+      "category": "macro_data"
     }
   ],
   "subreddits": [
@@ -142,16 +192,16 @@
     }
   ],
   "hackernews_queries": [
-    "economy",
-    "market",
-    "stocks",
     "inflation",
-    "Europe",
-    "China",
-    "Nvidia",
+    "interest rates",
+    "Federal Reserve",
     "central bank",
-    "energy",
-    "investing"
+    "bond yields",
+    "stock market",
+    "recession",
+    "tariffs",
+    "housing market",
+    "oil prices"
   ],
   "last30days_queries": [
     {

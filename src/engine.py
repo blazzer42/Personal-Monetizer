@@ -234,7 +234,7 @@ def hunt_ideas(
             min_quality_score=min_quality_score,
             recent_titles=recent_titles,
             used_ids=blocked_ids,
-            curated_evergreen=account is None or account.account_id == FLAGSHIP_ACCOUNT_ID,
+            finance_only=account is None or account.account_id == FLAGSHIP_ACCOUNT_ID,
             account_niche=account.niche if account else None,
             performance_block=performance_notes(existing_state.ideas),
             editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
