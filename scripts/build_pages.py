@@ -1,8 +1,8 @@
 """Build a self-contained multi-account static GitHub Pages bundle.
 
 Outputs to ``_site/`` (ready to publish on ``gh-pages``):
-- ``index.html``: Unified Multi-Account Workflow Studio UI
-- ``state.json``: Default account state + ``accounts`` + ``accounts_state`` map for all accounts
+- ``index.html``, ``app.css``, ``core.js``, ``app.js``, ``sw.js``: phone app (``src/web/phone``)
+- ``state.json``: what the phone displays, ``accounts`` + ``accounts_state`` map for all accounts
 - ``pipeline_store.json``, ``history.json``, and ``accounts/<id>/...`` for durable CI restoration
 - ``media/...``: Rendered Retina PNG charts for all accounts
 """
@@ -10,9 +10,11 @@ Outputs to ``_site/`` (ready to publish on ``gh-pages``):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -33,7 +35,53 @@ from src.utils.pipeline_store import DEFAULT_STORE_PATH, PipelineStore
 
 logger = get_logger(__name__)
 
-STATIC_INDEX = PROJECT_ROOT / "src" / "web" / "static" / "index.html"
+PHONE_DIR = PROJECT_ROOT / "src" / "web" / "phone"
+UNSOURCED_CHARTS = PROJECT_ROOT / "config" / "unsourced_charts.json"
+ICONS_DIR = PROJECT_ROOT / "src" / "web" / "static"
+PHONE_FILES = ("index.html", "app.css", "core.js", "app.js", "sw.js", "manifest.webmanifest")
+
+
+def _copy_phone_app(out: Path) -> None:
+    """Copy the phone app, stamping its files so a phone never mixes two versions."""
+    sources = {name: (PHONE_DIR / name).read_text(encoding="utf-8") for name in PHONE_FILES}
+    build = hashlib.sha256("".join(sources.values()).encode("utf-8")).hexdigest()[:10]
+    for name, text in sources.items():
+        (out / name).write_text(text.replace("__BUILD__", build), encoding="utf-8")
+    for icon in ("icon-192.png", "icon-512.png"):
+        shutil.copy2(ICONS_DIR / icon, out / icon)
+
+
+def _flag_unsourced_chart(data: Dict[str, Any], flagged: Dict[str, Any]) -> None:
+    """Send drafts whose chart shows made-up figures to review, until they are generated again.
+
+    ``config/unsourced_charts.json`` names the exact draft (idea id + creation time), so a new
+    version of the same idea is not flagged.
+    """
+    draft = data.get("draft")
+    if draft and flagged["drafts"].get(data["idea_id"]) == draft["created_at"]:
+        data["review_reason"] = flagged["reason"]
+
+
+def _repair_cut_link(draft: Dict[str, Any]) -> None:
+    """Older drafts were cut at 280 characters, sometimes in the middle of the source link."""
+    reply = draft.get("link_reply") or ""
+    start = reply.rfind("https://")
+    cut = reply[start:]
+    if start < 0 or len(reply) < 270 or " " in cut:
+        return
+    full = next((u for u in draft.get("source_urls") or [] if u.startswith(cut)), None)
+    if full:
+        draft["link_reply"] = reply[:start] + full
+
+
+def _slim_for_phone(data: Dict[str, Any]) -> None:
+    """Drop what the phone never shows. ``pipeline_store.json`` keeps the full record."""
+    data.pop("source_posts", None)
+    draft = data.get("draft") or {}
+    _repair_cut_link(draft)
+    for key in ("html_fragment", "design_notes"):
+        (draft.get("visual") or {}).pop(key, None)
+    (draft.get("fact_check") or {}).pop("market_snapshots", None)
 
 
 def _export_account_state(
@@ -49,10 +97,12 @@ def _export_account_state(
     store = PipelineStore(store_path=store_path)
     state = store.get_state()
 
+    flagged = json.loads(UNSOURCED_CHARTS.read_text(encoding="utf-8"))
     ideas_payload = []
     for item in state.ideas:
         data: Dict[str, Any] = item.model_dump()
         media_rel: Optional[str] = None
+        media_version = ""
 
         if item.draft and item.draft.visual and item.draft.visual.png_path:
             raw_png = Path(item.draft.visual.png_path)
@@ -72,6 +122,7 @@ def _export_account_state(
                     )
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_png, dest_dir / src_png.name)
+                media_version = hashlib.sha256(src_png.read_bytes()).hexdigest()[:10]
 
         if hide_paid_tiers and data.get("draft"):
             if data["draft"].get("subscriber_only_bonus"):
@@ -80,6 +131,9 @@ def _export_account_state(
                 data["draft"]["substack_article_markdown"] = "[Hidden on public GitHub Pages]"
 
         data["media_url"] = media_rel
+        data["media_version"] = media_version
+        _flag_unsourced_chart(data, flagged)
+        _slim_for_phone(data)
         ideas_payload.append(data)
 
     return {
@@ -130,12 +184,7 @@ def build_pages_site(
     media_out = out / "media"
     media_out.mkdir(parents=True, exist_ok=True)
 
-    shutil.copy2(STATIC_INDEX, out / "index.html")
-    # Installable phone app (PWA): manifest, service worker, icons.
-    for asset in ("manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"):
-        src_asset = STATIC_INDEX.parent / asset
-        if src_asset.is_file():
-            shutil.copy2(src_asset, out / asset)
+    _copy_phone_app(out)
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     settings = load_settings()
@@ -181,12 +230,16 @@ def build_pages_site(
                 shutil.copy2(acct_hist, dest_acct / "history.json")
 
     default_id = registry.get_default_account_id()
-    root_state = dict(accounts_state.get(default_id) or next(iter(accounts_state.values())))
-    root_state["accounts"] = [a.model_dump() for a in accounts]
-    root_state["accounts_state"] = accounts_state
+    root_state = {
+        # The phone keeps showing an action as done until a build newer than its run is online.
+        "built_at": datetime.now(timezone.utc).isoformat(),
+        "account_id": default_id if default_id in accounts_state else next(iter(accounts_state)),
+        "accounts": [a.model_dump() for a in accounts],
+        "accounts_state": accounts_state,
+    }
 
     (out / "state.json").write_text(
-        json.dumps(root_state, indent=2, ensure_ascii=False),
+        json.dumps(root_state, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
 

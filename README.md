@@ -92,16 +92,17 @@ python src/main.py --stage substack_bundle
 
 ### Use it from your phone (PC off)
 
-Everything runs on GitHub Actions; the phone only shows the page and triggers runs.
+Everything runs on GitHub Actions; the phone app (`src/web/phone`) shows the result and triggers runs. The local studio (`src/web/static/index.html`, served by `start_studio.sh`) is a separate page.
 1. Open the Pages URL in Safari (iPhone) or Chrome (Android) → **Share → Add to Home Screen**. It opens full screen like an app.
-2. Paste the fine-grained token once (Settings icon, top right).
-3. **Aujourd'hui** tab: drafts ready to post. **Publier sur X** opens the share sheet with the text + chart, pick the X app, post. For a thread, the sheet gives one button per tweet (copy, then reply in X).
-4. Tick several ideas and tap **Rédiger la sélection** to draft them in a single run (GitHub keeps only one pending run, so batch instead of tapping one by one).
+2. Paste the fine-grained token once (Réglages, top right).
+3. **À publier**: drafts that passed the quality check, newest first. The ones the critic has doubts about are folded under *À revoir* with the reason, and drafts older than 3 days are folded below.
+4. Open a draft to see the chart, edit the text (saved by itself), rewrite it in one tap, or publish. **Publier** opens the share sheet with the text and chart. Confirm with one tap and the next draft is on screen.
+5. For a thread, or to add the source link: paste the link of your post, and each reply opens already placed under it.
+6. **Idées**: type a topic in a sentence and it is researched and drafted. Ideas found by the app are listed below.
+7. **Publiés**: type each post's results the next day. The best performers are fed back into the topic judge and the writer.
+8. **Réglages**: how many posts are drafted each morning, and which sources are searched.
 
-5. **Proposer une idée**: type a topic in a sentence. A run researches it (Google Search through Gemini + last30days on Reddit, Hacker News, Polymarket), develops a general-audience angle with sourced numbers, and drafts it.
-6. **Prochain run auto**: pick which sources the daily 10:30 UTC run scans and how many posts it drafts.
-7. In a draft: alternative hooks, one-tap AI rewrites (stronger hook, simpler, shorter...), and a first reply carrying the source link (links in the main post lose reach on X). For threads, paste the link of post 1 and each reply opens already threaded under it.
-8. **Copier pour Substack** copies the article with its formatting and opens your Substack editor (set `credentials.substack_publication_url` in `config/accounts.json`). Substack has no official publishing API.
+How an action travels: a tap is saved on the phone and shown as done at once, then sent as a workflow run. Quick actions made within a few seconds (published, discarded, edited, results) share one `action=batch` run. The phone keeps an action until a `state.json` with a newer `built_at` is online, so nothing flickers back, and it sends again any run that GitHub cancelled. Runs wait in line thanks to `concurrency.queue: max`.
 
 Brand assets (logo in the chart style) are in `brand/`.
 
@@ -121,11 +122,7 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 
 ## Daily loop from the phone (v3)
 
-- **Today**: generated drafts with 4:5 charts, a suggested posting slot (08:00, 12:30 or 16:30 New York time), one tap to post on X.
-- **Ideas**: type your own idea, the pipeline researches it and writes the draft.
-- **Published**: type the numbers from the X app (impressions, likes, reposts, replies, bookmarks, follows). The best performers are fed back into the topic judge and the writer.
 - **Sunday 09:00 UTC**: the workflow builds "the N charts that explained the week" as a Substack draft from the week's best posts.
-- Taps made while a run is in progress are queued on the phone and sent when the run ends.
 - Set `newsletter_url` in `config/strategy.json` (or `substack_publication_url` in the account) so link replies point to the newsletter.
 - `GEMINI_MAX_CALLS` (default 60) caps Gemini calls per run.
 
@@ -140,5 +137,6 @@ At most one AI story per hunt. In the daily automatic run, a draft under `MIN_CR
 ## Running Tests
 
 ```bash
-pytest -v
+pytest -v                               # also runs the phone app tests when Node is installed
+node --test tests/phone/core.test.js    # phone app only
 ```
