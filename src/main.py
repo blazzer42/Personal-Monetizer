@@ -28,7 +28,7 @@ from src.processors.curator import curate_topics
 from src.processors.fact_checker import fact_check_draft, fetch_market_snapshots
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft, VisualAsset, VisualStyle
-from src.processors.topic_judge import judge_topics_early_stop
+from src.processors.topic_judge import PUBLISH_BAR, select_best_ideas
 from src.processors.visual_generator import collect_chart_evidence, dimensions_for_spec, generate_visual_asset
 from src.processors.writer import generate_draft
 from src.publishers.draft_exporter import export_drafts, format_github_step_summary
@@ -124,6 +124,12 @@ def collect_new_posts(settings: Settings, use_demo_posts: bool = False) -> Tuple
     return new_posts, history
 
 
+def _draft_rank(draft: GeneratedDraft) -> Tuple[bool, float]:
+    """Order draft versions: factual problems first, then the critic's score."""
+    clean = not draft.fact_check or draft.fact_check.status != "WARNING"
+    return clean, draft.critic_review.overall_score if draft.critic_review else 0.0
+
+
 def _produce_verified_draft(
     topic: CuratedTopic,
     source_posts: List[RawPost],
@@ -133,6 +139,7 @@ def _produce_verified_draft(
     skip_render: bool,
     llm_client: Optional[GeminiClient] = None,
     critic_client: Optional[GeminiClient] = None,
+    writer_client: Optional[GeminiClient] = None,
     draft_id_override: Optional[str] = None,
     format_override: Optional[ContentFormat] = None,
     visual_style: VisualStyle | str = "auto",
@@ -162,7 +169,7 @@ def _produce_verified_draft(
         topic=topic,
         source_posts=source_posts,
         settings=settings,
-        llm_client=llm_client,
+        llm_client=writer_client or llm_client,
         market_snapshots=market_snapshots,
         community_comments=community_comments,
         format_override=format_override,
@@ -223,6 +230,7 @@ def _produce_verified_draft(
     draft.critic_review = critic_review
 
     # 4. Automatic revision loop toward 10/10 if Fact-Checker OR Quality Agent flagged fixes
+    best, best_png = draft.model_copy(deep=True), _read_png(draft)
     rounds = 0
     while not effective_dry_run and rounds < settings.max_revision_rounds:
         needs_fact_fix = fact_report.status in {"CORRECTED", "WARNING"} and bool(
@@ -255,7 +263,7 @@ def _produce_verified_draft(
                 topic=topic,
                 source_posts=source_posts,
                 settings=settings,
-                llm_client=llm_client,
+                llm_client=writer_client or llm_client,
                 market_snapshots=market_snapshots,
                 community_comments=community_comments,
                 format_override=format_override,
@@ -307,8 +315,22 @@ def _produce_verified_draft(
             dry_run=False,
         )
         draft.critic_review = critic_review
+        # A revision can make things worse: keep the best version, not the last one.
+        if _draft_rank(draft) >= _draft_rank(best):
+            best, best_png = draft.model_copy(deep=True), _read_png(draft)
 
-    return draft
+    if rounds and best_png is not None:
+        png_path.write_bytes(best_png)
+    elif rounds:
+        png_path.unlink(missing_ok=True)
+    if best.critic_review:
+        best.critic_review.score_history = critic_review.score_history
+    return best
+
+
+def _read_png(draft: GeneratedDraft) -> Optional[bytes]:
+    path = Path(draft.visual.png_path) if draft.visual and draft.visual.png_path else None
+    return path.read_bytes() if path and path.exists() else None
 
 
 def run_pipeline(
@@ -318,7 +340,7 @@ def run_pipeline(
     max_posts: Optional[int] = None,
     save_to_history: bool = True,
     skip_render: bool = False,
-    min_quality_score: int = 10,
+    min_quality_score: int = PUBLISH_BAR,
     ideas_only: bool = False,
 ) -> List[GeneratedDraft]:
     """Execute the end-to-end financial content pipeline with parallel scraping & early stopping."""
@@ -380,7 +402,7 @@ def run_pipeline(
         )
 
     target_count = max_posts or settings.daily_topics_to_select
-    judged_ideas = judge_topics_early_stop(
+    judged_ideas = select_best_ideas(
         posts=new_posts,
         settings=settings,
         target_ideas=target_count,
@@ -512,8 +534,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--min-score",
         type=int,
-        default=10,
-        help="Minimum Topic Quality Judge score required before early-stopping (default: 10).",
+        default=PUBLISH_BAR,
+        help=f"Minimum idea score (default and maximum: {PUBLISH_BAR}).",
     )
     parser.add_argument(
         "--freshness-days",
@@ -524,7 +546,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--ideas-only",
         action="store_true",
-        help="Only run Stage 1 (find 10/10 ideas & save to data/pipeline_store.json).",
+        help="Only run Stage 1 (find ideas & save to data/pipeline_store.json).",
     )
     parser.add_argument(
         "--publish-draft",

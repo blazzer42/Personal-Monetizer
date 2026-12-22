@@ -30,6 +30,15 @@ VisualType = Literal[
 ]
 
 
+class DataPoint(BaseModel):
+    """One plottable value whose number was found in a source text."""
+
+    label: str
+    value: float
+    unit: str = ""
+    source_url: str = ""
+
+
 class CuratedTopic(BaseModel):
     """High-potential finance topic selected by Gemini from scraped multi-source posts."""
 
@@ -44,6 +53,8 @@ class CuratedTopic(BaseModel):
     visual_idea: str
     tickers: List[str] = Field(default_factory=list)
     key_facts: List[str] = Field(default_factory=list)
+    # Verified series to plot (one unit, comparable). Empty = no plottable data was verified.
+    data_points: List[DataPoint] = Field(default_factory=list)
     source_post_ids: List[str] = Field(default_factory=list)
     source_urls: List[str] = Field(default_factory=list)
     source_names: List[str] = Field(default_factory=list)

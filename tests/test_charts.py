@@ -129,6 +129,11 @@ def test_model_written_facts_count_only_when_the_source_says_so():
     assert "F1" in refs and "F2" not in refs
 
 
+@pytest.mark.parametrize("unit", ["$B", "billion USD", "USD billions", "$ billion"])
+def test_free_text_units(unit):
+    assert chart_data._with_unit(45, unit) == chart_data.Number(45e9, "$")
+
+
 def test_verified_data_points_are_evidence():
     topic = SimpleNamespace(
         source_post_ids=[], source_names=["X"], key_facts=[], title="t", angle="", visual_idea="",
@@ -285,3 +290,14 @@ def test_no_wording_implies_one_chart_per_day():
     assert series_tag_for("single_post") == ""
     text = " ".join(p.read_text(encoding="utf-8").lower() for p in CONFIG_DIR.glob("*.json"))
     assert "daily chart" not in text and "every day" not in text and "tomorrow's" not in text
+
+
+def test_share_prices_restart_from_zero_at_the_chosen_year():
+    prices = TimeSeries("PRICE:X", "X share price, change since Jan 2022", "%", "Yahoo Finance",
+                        [(datetime(y, m, 1), float((y - 2022) * 100)) for y in (2022, 2023, 2024) for m in range(1, 13)])
+    evidence = _evidence("Nothing here.")
+    evidence.series = {"PRICE:X": prices}
+    spec = _spec(chart_type="line", series_refs=["PRICE:X"], start_year=2023)
+    assert check_spec(spec, evidence) == []
+    assert spec.datasets[0].values[0] == 0 and spec.datasets[0].values[-1] == 50.0
+    assert spec.subtitle == "Share price change since Jan 2023, %"

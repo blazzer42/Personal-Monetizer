@@ -13,13 +13,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, List, Optional
 
+from src.processors.evidence import figures
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, IdeaItem
-from src.processors.topic_judge import TOPIC_JUDGE_SYSTEM
+from src.processors.topic_judge import TOPIC_JUDGE_SYSTEM, verify_facts
 from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import scrape_last30days
 from src.scrapers.models import RawPost
-from src.utils.config import Settings
+from src.utils.config import Settings, today_line
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -32,7 +33,6 @@ VALID_VISUALS = {
     "line_chart",
     "area_chart",
     "doughnut",
-    "comparison_card",
     "stat_spotlight",
     "framework_diagram",
 }
@@ -133,7 +133,8 @@ def develop_user_idea(
             }
             for p in posts
         ]
-        user_prompt = f"""The creator submitted this idea for a post (it may be in French or English, short or vague):
+        user_prompt = f"""{today_line()}
+The creator submitted this idea for a post (it may be in French or English, short or vague):
 \"\"\"{text}\"\"\"
 
 Publication niche: {account_niche or "Markets, money and the economy for a general audience"}.
@@ -155,10 +156,10 @@ Return ONLY a JSON object (no prose, no code fence) with these keys:
   "why_it_works": "Réflexe lecteur visé, en français",
   "recommended_format": "single_post | thread | x_article | substack_article",
   "format_rationale": "1 phrase en français",
-  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | comparison_card",
+  "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut",
   "visual_idea": "Simple chart concept in English based on real numbers",
   "tickers": ["NVDA"],
-  "key_facts": ["Verified fact with its number and date (English)"],
+  "key_facts": [{{"fact": "Fact with its figure and date, copied from the page (English)", "source_url": "https://..."}}],
   "source_post_ids": ["ids from the posts above that you used"],
   "web_sources": [{{"title": "Page title", "url": "https://..."}}]
 }}"""
@@ -169,6 +170,17 @@ Return ONLY a JSON object (no prose, no code fence) with these keys:
             temperature=0.3,
             use_google_search=True,
         )
+
+        corpus = "\n".join(f"{p.title}\n{p.content}" for p in posts)
+        verified, _ = verify_facts(payload.get("key_facts"), corpus)
+        stated = [str(f.get("fact") if isinstance(f, dict) else f) for f in payload.get("key_facts") or []]
+        # The creator chose this subject, so it is never rejected: say what could not be checked instead.
+        payload["key_facts"] = verified or [f for f in stated if f and not figures(f)]
+        if len(verified) < len(stated):
+            payload["judge_rationale"] = (
+                f"{payload.get('judge_rationale', '')} "
+                f"({len(verified)} chiffre(s) vérifié(s) sur {len(stated)}, les autres ont été retirés.)"
+            ).strip()
 
     source_ids = [sid for sid in payload.get("source_post_ids", []) if sid in posts_by_id]
     urls = [posts_by_id[sid].url for sid in source_ids]

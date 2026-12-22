@@ -373,6 +373,8 @@ def _run(args: argparse.Namespace) -> None:
                     visual_style=args.visual_style,
                     account=account,
                     dry_run=args.dry_run or args.demo_mode,
+                    # Nobody asked for this precise draft: do not present a weak one as ready.
+                    hold_weak=args.action == "hunt_generate",
                 )
             except Exception as exc:  # keep going: one bad idea must not block the batch
                 logger.exception("Generation failed for %s", idea_id)

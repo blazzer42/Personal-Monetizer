@@ -26,7 +26,8 @@ logger = get_logger(__name__)
 
 FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 MAX_TEXT_ITEMS = 60
-MAX_LINE_POINTS = 60
+# 20 years of months: every peak is drawn.
+MAX_LINE_POINTS = 240
 MAX_BARS = 8
 
 
@@ -56,7 +57,6 @@ FRED_CATALOG: Tuple[FredSeries, ...] = (
     FredSeries("GASREGW", "US gasoline price per gallon", "$", r"gasoline|gas price|at the pump"),
     FredSeries("DCOILWTICO", "WTI oil price per barrel", "$", r"\boil\b|crude|opec|barrel"),
     FredSeries("GFDEGDQ188S", "US federal debt, % of GDP", "%", r"national debt|federal debt|deficit"),
-    FredSeries("LNS12300061", "Share of US men aged 25-54 with a job", "%", r"prime-age|working men|men not working"),
 )
 
 # Metrics of a Yahoo snapshot that make sense on a chart, with their unit.
@@ -98,7 +98,16 @@ class TimeSeries:
         kept = [p for p in self.points if year is None or p[0].year >= year]
         return kept if len(kept) >= 3 else self.points
 
+    def rebased(self, window: List[Tuple[datetime, float]]) -> List[Tuple[datetime, float]]:
+        """Share prices are "% since the start": restart from zero at the start of ``window``."""
+        if not self.ref.startswith("PRICE:"):
+            return window
+        base = 1 + window[0][1] / 100
+        return [(d, round(((1 + v / 100) / base - 1) * 100, 1)) for d, v in window]
+
     def summary(self) -> str:
+        """Range, latest value and the extremes of the last 1, 5, 10 and 20 years, for the model."""
+
         def show(p: Tuple[datetime, float]) -> str:
             return f"{p[1]:g} ({p[0]:%b %Y})"
 
@@ -108,6 +117,7 @@ class TimeSeries:
             window = [p for p in pts if (pts[-1][0] - p[0]).days <= years * 365.25 + 20]
             if len(window) < 3 or (pts[-1][0] - pts[0][0]).days < (years - 1) * 365.25:
                 break
+            window = self.rebased(window)
             lines.append(
                 f"Since {window[0][0].year}: start {show(window[0])}, "
                 f"low {show(min(window, key=lambda p: p[1]))}, high {show(max(window, key=lambda p: p[1]))}."
@@ -161,6 +171,14 @@ def parse_numbers(text: str) -> List[Number]:
         value *= _SCALES.get(scale, 1.0)
         found.append(Number(value, "%" if m.group("pct") else ("$" if m.group("cur") else "")))
     return found
+
+
+def _with_unit(value: float, unit: str) -> Number:
+    """Read a free-text unit: "$B", "billion USD", "USD billions", "%", "percent"."""
+    scale = re.search(r"\b(trillion|billion|million|thousand)s?\b|(?<![A-Za-z])(tn|bn|mn|[TBMK])(?![A-Za-z])", unit, re.IGNORECASE)
+    factor = _SCALES[(scale.group(1) or scale.group(2)).lower()] if scale else 1.0
+    kind = "%" if re.search(r"%|percent", unit, re.I) else ("$" if re.search(r"\$|\busd\b|dollar", unit, re.I) else "")
+    return Number(value * factor, kind)
 
 
 def _decimals(value: float) -> int:
@@ -269,8 +287,7 @@ def collect_chart_evidence(
         unit = str(point.unit or "")
         host = re.sub(r"^https?://(www\.)?", "", str(point.source_url or "")).split("/")[0]
         text = f"{point.label}: {point.value:g} {unit}".strip()
-        parsed = parse_numbers(f"{'$' if '$' in unit else ''}{point.value:f}{unit.replace('$', '')}")
-        add(f"D{idx}", text, host or ", ".join(topic.source_names[:1]) or "source", numbers=parsed)
+        add(f"D{idx}", text, host or ", ".join(topic.source_names[:1]) or "source", numbers=[_with_unit(point.value, unit)])
 
     wanted = set(topic.source_post_ids)
     referenced = [p for p in source_posts if p.id in wanted or p.source == "web"] or list(source_posts)
@@ -342,7 +359,8 @@ def fill_series(spec: ChartDataSpec, evidence: ChartEvidence) -> List[str]:
     if all(s.ref.startswith("PRICE:") for s in chosen):
         # A window that starts later needs its own zero, else "change since" would be wrong.
         windows = [
-            {m: round(((1 + w[m] / 100) / (1 + w[months[0]] / 100) - 1) * 100, 1) for m in months} for w in windows
+            {(d.year, d.month): v for d, v in series.rebased([(datetime(*m, 1), w[m]) for m in months])}
+            for series, w in zip(chosen, windows)
         ]
         start = f"{datetime(*months[0], 1):%b %Y}"
         names = [s.name.split(" share price")[0] for s in chosen]
@@ -350,7 +368,7 @@ def fill_series(spec: ChartDataSpec, evidence: ChartEvidence) -> List[str]:
     else:
         names = [s.name for s in chosen]
         if len(chosen) == 1:
-            spec.subtitle = f"{chosen[0].name}, {'$' if chosen[0].unit == '$' else '%'}"
+            spec.subtitle = chosen[0].name if "%" in chosen[0].name else f"{chosen[0].name}, {chosen[0].unit}"
     months = _thin(months, MAX_LINE_POINTS)
     spec.chart_type = "line"
     spec.labels = [f"{datetime(y, m, 1):%b %Y}" for y, m in months]

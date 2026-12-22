@@ -15,7 +15,7 @@ from typing import List, Optional
 
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CriticReview, GeneratedDraft
-from src.utils.config import Settings, load_prompts_config
+from src.utils.config import Settings, load_prompts_config, today_line
 from src.utils.logger import get_logger
 from src.utils.skill_loader import load_critic_skill_guidelines
 
@@ -89,6 +89,10 @@ def review_draft_as_creator(
         draft.substack_article_markdown,
         draft.x_article_markdown,
     )
+    if draft.format_type == "single_post" and draft.tweets:
+        opening = re.split(r"(?<=[.!?])\s", draft.tweets[0].strip(), maxsplit=1)[0]
+        if len(opening.split()) > 16:
+            static_tells.append(f"First sentence is too long ({len(opening.split())} words, max 12): lead with the figure")
     has_valid_png = bool(png_path and Path(png_path).exists() and Path(png_path).stat().st_size > 8_000)
     history = list(previous_scores or [])
 
@@ -178,7 +182,8 @@ def review_draft_as_creator(
 3. `scroll_stop_visual_score`: At phone size (360px wide), is the message understood in 3 seconds? Penalize overlapping or cut-off text, missing units, unclear labels."""
     )
 
-    user_prompt = f"""Audit this draft ({draft.format_type}){"" if text_only else " AND visually inspect the attached PNG chart"} toward a **10/10 publication standard**.
+    user_prompt = f"""{today_line()}
+Audit this draft ({draft.format_type}){"" if text_only else " AND visually inspect the attached PNG chart"} toward a **10/10 publication standard**.
 Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells{"" if text_only else " AND a clear, honest chart"}.
 {format_check}
 

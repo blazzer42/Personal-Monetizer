@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import html
 import json
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
 from jinja2 import Environment, FileSystemLoader
@@ -42,7 +41,7 @@ from src.processors.models import (
     VisualStyle,
 )
 from src.scrapers.models import RawPost
-from src.utils.config import CONFIG_DIR, Settings, load_brand_config, load_prompts_config, load_strategy_config
+from src.utils.config import CONFIG_DIR, Settings, load_brand_config, load_prompts_config, load_strategy_config, today_line
 from src.utils.logger import get_logger
 from src.utils.skill_loader import load_design_skill_guidelines
 
@@ -219,10 +218,10 @@ def _repair_text(spec: ChartDataSpec, evidence: ChartEvidence, final: bool) -> L
 
 
 def _chart_prompt(topic: CuratedTopic, draft: GeneratedDraft, evidence: ChartEvidence, feedback: Sequence[str]) -> str:
-    today = datetime.now(timezone.utc)
     feedback_block = f"\nFIX THESE PROBLEMS FROM THE LAST VERSION:\n{json.dumps(list(feedback), ensure_ascii=False)}\n" if feedback else ""
     return f"""Design ONE chart for the post below. It is read on a PHONE in 3 seconds by people who are not in finance.
-Today is {today:%B %-d, %Y}. Write all chart text in plain English.
+{today_line()}
+Write all chart text in plain English.
 
 Topic: {topic.title}
 Post: {json.dumps(draft.tweets[:3], ensure_ascii=False)}

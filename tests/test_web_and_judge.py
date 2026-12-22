@@ -1,4 +1,4 @@
-"""Tests for Early-Stop 10/10 Topic Quality Judge, PipelineStore, and FastAPI Workflow Studio."""
+"""Tests for the idea store, PipelineStore, and FastAPI Workflow Studio."""
 
 from __future__ import annotations
 
@@ -6,13 +6,12 @@ import base64
 import json
 import time
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 
 from scripts.build_pages import build_pages_site
-from src.processors.topic_judge import judge_topics_early_stop
+from src.processors.topic_judge import select_best_ideas
 from src.scrapers.models import RawPost
 from src.utils.config import Settings
 from src.utils.pipeline_store import PipelineStore
@@ -36,70 +35,13 @@ def _many_fresh_posts(count: int = 20) -> list[RawPost]:
     ]
 
 
-def test_topic_judge_stops_early_after_first_batch_of_two_10s() -> None:
-    posts = _many_fresh_posts(24)  # Would be 3 batches of 8 without early stopping
-    mock_client = MagicMock()
-    mock_client.complete_json.return_value = {
-        "evaluated_ideas": [
-            {
-                "quality_score": 10,
-                "timeliness_score": 10,
-                "viral_potential_score": 10,
-                "chart_potential_score": 10,
-                "judge_rationale": "Timely contrarian S&P 500 earnings angle with exact chart numbers.",
-                "title": "S&P 500 Concentration vs Cash Flow",
-                "angle": "Why today's top-10 weights are backed by real net income.",
-                "why_it_works": "Sparks huge debate among index investors.",
-                "recommended_format": "thread",
-                "visual_type": "bar_chart",
-                "visual_idea": "Bar chart comparing 2000 vs today.",
-                "tickers": ["SPY"],
-                "key_facts": ["Top 10 = 35% weight", "Top 10 = 25% net income"],
-                "source_post_ids": ["post_00"],
-            },
-            {
-                "quality_score": 10,
-                "timeliness_score": 10,
-                "viral_potential_score": 10,
-                "chart_potential_score": 10,
-                "judge_rationale": "Surprising net buyback yield math after SBC dilution.",
-                "title": "Net Buyback Yield Beats Dividends",
-                "angle": "Gross buybacks hide massive employee stock dilution.",
-                "why_it_works": "High bookmark and DM-share ratio.",
-                "recommended_format": "single_post",
-                "visual_type": "horizontal_bar",
-                "visual_idea": "Gross vs net buyback yield bars.",
-                "tickers": ["AAPL"],
-                "key_facts": ["Net buybacks outperform dividends"],
-                "source_post_ids": ["post_01"],
-            },
-        ]
-    }
-
-    settings = Settings()
-    ideas = judge_topics_early_stop(
-        posts=posts,
-        settings=settings,
-        target_ideas=2,
-        min_quality_score=10,
-        batch_size=8,
-        max_batches=4,
-        llm_client=mock_client,
-    )
-
-    assert len(ideas) == 2
-    assert all(i.quality_score == 10 for i in ideas)
-    # CRITICAL: stopped immediately after batch 1 — never called Gemini for batch 2 or 3!
-    assert mock_client.complete_json.call_count == 1
-
-
 def test_pipeline_store_deduplicates_and_persists_config(tmp_path: Path) -> None:
     store = PipelineStore(tmp_path / "store.json")
     cfg = store.update_config({"enabled": True, "interval_minutes": 120, "target_ideas": 2})
     assert cfg.enabled is True
     assert cfg.interval_minutes == 120
 
-    ideas = judge_topics_early_stop(_many_fresh_posts(4), Settings(), target_ideas=2, dry_run=True)
+    ideas = select_best_ideas(_many_fresh_posts(4), Settings(), target_ideas=2, dry_run=True)
     added_first = store.add_ideas(ideas)
     added_second = store.add_ideas(ideas)
     assert len(added_first) == 2

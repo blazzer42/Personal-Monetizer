@@ -10,13 +10,14 @@ Adapts depth strictly to format:
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft
 from src.scrapers.models import RawPost
-from src.utils.config import Settings, load_brand_config, load_prompts_config, load_strategy_config
+from src.utils.config import Settings, load_brand_config, load_prompts_config, load_strategy_config, today_line
 from src.utils.logger import get_logger
 from src.utils.skill_loader import load_writer_skill_guidelines
 
@@ -39,7 +40,13 @@ def _format_blueprint(effective_format: ContentFormat) -> str:
        The hook must be literally true when read alone; if it needs a qualifier to be true, put the qualifier in the hook.
   2. One plain sentence explaining why it matters or what most people miss.
   3. Stop cleanly. Do NOT lecture, do NOT add "Thoughts?"/"Agree?", do NOT summarize every bar on the chart.
-- ZERO em-dashes (—), ZERO emojis, ZERO hashtags, ZERO jargon."""
+- ZERO em-dashes (—), ZERO emojis, ZERO hashtags, ZERO jargon.
+- REAL EXAMPLES from this account:
+  BAD: "Making $705,000 a year puts you in the top one percent of earners, but reaching the top one percent of wealth requires $16.5 million." (25 words before the point)
+  GOOD: "$705,000 a year makes you a top 1% earner. For the top 1% of wealth, you need $16.5 million. Saving more than half of that salary at a 5% return still takes 23 years."
+  BAD: "China bond yields are hitting record lows as families hoard cash." (says "record" and never gives the number)
+  GOOD: "11% of American men aged 25 to 54 have no job. In 1965 it was 3%. It jumps in every recession and never fully comes back."
+  BAD: "Tech giants are borrowing billions to build AI, keeping your mortgage rate at 7 percent." (states a cause the source only suggests)"""
 
     if effective_format == "x_article":
         return """FORMAT BLUEPRINT — DETAILED X ARTICLE ("x_article"):
@@ -277,7 +284,8 @@ def generate_draft(
     if skill_guidelines:
         system_prompt = f"{system_prompt}\n\n{skill_guidelines}"
 
-    user_prompt = f"""Write publish-ready {lang_label} content for {acct_name} ({acct_handle}).
+    user_prompt = f"""{today_line()}
+Write publish-ready {lang_label} content for {acct_name} ({acct_handle}).
 Publication niche: {acct_niche}.
 Monetization stage: "{stage}" ({stage_cfg.get("cta_style", "")}).
 
@@ -289,7 +297,7 @@ Primary source excerpts (grounding ONLY—write 100% original prose):
 {comments_block}{market_block}{revision_block}
 {perf_block}
 
-Rules for every format: no hashtags; no engagement bait ("Like if", "RT if", "Bookmark this", "Follow for more", "This is huge"); at most one exclamation mark; vary sentence length.
+Rules for every format: use only figures present in the brief, the sources or the market data, and attribute a cause to its source when it is a theory; no hashtags; no engagement bait ("Like if", "RT if", "Bookmark this", "Follow for more", "This is huge"); at most one exclamation mark; vary sentence length.
 CTA placement: {stage_cfg.get("cta_style", "No CTA in tweet 1.")}
 Newsletter link for `link_reply` (only if not empty): {newsletter_url or "none yet"}
 
@@ -380,7 +388,24 @@ def _link_reply(raw: Any, source_urls: List[str]) -> str:
         return text
     if "http" not in text:
         text = (text + "\n\nSource: " if text else "Source: ") + first_url
-    return text[:280]
+    return _fit_with_links(text)
+
+
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def _fit_with_links(text: str, limit: int = 280) -> str:
+    """Shorten the words, never a link: X counts any URL as 23 characters, and a cut URL is dead."""
+    text = re.sub(r"[?&](?:utm_\w+|mod)=[^\s&]*", "", text)
+    over = len(_URL_RE.sub("x" * 23, text)) - limit
+    if over <= 0:
+        return text
+    head = _URL_RE.split(text, maxsplit=1)[0]
+    body, marker, label = head.rpartition("Source:")
+    if not marker:
+        body, label = head, ""
+    kept = body[: max(0, len(body) - over - 1)].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return f"{kept}\n\n{marker}{label}{text[len(head):]}".strip()
 
 
 REWRITE_PRESETS = {
