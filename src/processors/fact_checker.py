@@ -6,10 +6,11 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
+from src.processors.evidence import unsupported_figures
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, FactCheckReport, GeneratedDraft
 from src.scrapers.models import RawPost
-from src.utils.config import Settings, load_prompts_config
+from src.utils.config import Settings, load_prompts_config, today_line
 from src.utils.logger import get_logger
 from src.utils.skill_loader import load_fact_checker_skill_guidelines
 
@@ -95,6 +96,18 @@ def fetch_market_snapshots(tickers: List[str], max_tickers: int = 5) -> Dict[str
     return snapshots
 
 
+def _snapshot_text(snapshots: Dict[str, Dict[str, Any]]) -> str:
+    """Write market data with its units, so that "18%" in a post matches ``ytd_return_pct: 18.2``."""
+    units = {"_pct": "%", "_billions": " billion"}
+    lines: List[str] = []
+    for metrics in snapshots.values():
+        for key, value in metrics.items():
+            if isinstance(value, (int, float)):
+                unit = next((u for suffix, u in units.items() if key.endswith(suffix)), "")
+                lines.append(f"{key} {abs(value)}{unit}")
+    return "\n".join(lines)
+
+
 def _collect_all_tickers(draft: GeneratedDraft, topic: CuratedTopic) -> List[str]:
     """Gather explicit tickers from topic metadata and `$TICKER` mentions in tweets."""
     tickers = list(topic.tickers) + list(draft.tickers)
@@ -173,10 +186,17 @@ def fact_check_draft(
         else {}
     )
 
-    user_prompt = f"""Audit this draft financial X post and its paired chart numbers for factual accuracy.
+    user_prompt = f"""{today_line()}
+Audit this draft financial X post and its paired chart numbers for factual accuracy.
 
 Draft tweets:
 {json.dumps(draft.tweets, indent=2)}
+
+First reply (published under the post) and alternative hooks:
+{json.dumps([draft.link_reply, *draft.hook_variants], indent=2)}
+
+Facts already verified against their web page:
+{json.dumps(topic.key_facts, indent=2)}
 
 Chart data being plotted:
 {json.dumps(chart_payload, indent=2)}
@@ -218,6 +238,18 @@ Return strictly valid JSON:
         corrections_applied=[str(c) for c in payload.get("corrections_applied", [])],
         summary=str(payload.get("summary", "")),
     )
+    # Models miss invented figures: compare the numbers of the post with the sources in code too.
+    corpus = "\n".join(
+        [*topic.key_facts, *(f"{e['title']}\n{e['content']}" for e in source_evidence), _snapshot_text(snapshots)]
+    )
+    if source_evidence:
+        derived_from = [*topic.key_facts, *(e["content"] for e in source_evidence if len(e["content"]) < 400)]
+        unknown = [n for tweet in draft.tweets for n in unsupported_figures(tweet, corpus, derived_from)]
+        if unknown:
+            numbers = ", ".join(dict.fromkeys(unknown))
+            report.issues_found.append(f"Figures not found in any source: {numbers}")
+            report.corrections_applied.append(f"Remove or replace these figures, absent from the sources: {numbers}")
+            report.status = "WARNING"
     logger.info(
         "Fact-check finished for '%s': status=%s (issues=%d, tickers=%s).",
         draft.draft_id,

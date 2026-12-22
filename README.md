@@ -26,7 +26,7 @@ Instead of reinventing prompts and charting engines from scratch, this repo inte
 ## Multi-Agent Pipeline Flow
 
 1. **Multi-Source Ingestion**: Substack RSS + Reddit `top/week` RSS + X scraper + `last30days` finance trend queries, deduplicated via `data/history.json`.
-2. **Gemini Curator**: Picks the highest-signal, chart-ready US market angles and extracts referenced tickers.
+2. **Idea selection**: scout, research and side-by-side comparison (see *How ideas are chosen*).
 3. **Live Market Grounding (`yfinance`)**: Fetches real Yahoo Finance price, YTD/1Y returns, market cap, P/E, and margins for mentioned tickers.
 4. **Human Storytelling Writer**: Uses Gemini + `humanizer` + `x-algorithm.md` guidelines to craft scroll-stopping, authentic English threads with reply triggers.
 5. **Chart.js Data Designer + Playwright Retina Renderer**: Generates structured Chart.js v4 specs rendered offline at `1200x675 @2x` (`2400x1350` PNG).
@@ -58,8 +58,8 @@ cp .env.example .env
 # Then open http://127.0.0.1:8000 in your browser
 ```
 From the **Workflow Studio** web interface you can:
-- Toggle **Auto-Hunt ON/OFF** (automatically hunts fresh 10/10 ideas every 1h–6h whenever your computer is open).
-- Click **Chasser des idées (10/10)** (parallel scraping + Topic Quality Judge that **stops immediately** once 2 perfect 10/10 ideas are found, with a live **Stop** button).
+- Toggle **Auto-Hunt ON/OFF** (automatically hunts fresh ideas every 1h–6h whenever your computer is open).
+- Click **Chasser des idées** (parallel scraping, then the selection described in *How ideas are chosen*, with a live **Stop** button).
 - Click **Générer Texte + Chart PNG** individually on any queued idea to run `yfinance` + Human Writer + Chart.js Retina PNG + Fact-Checker + Gemini Vision Critic on demand.
 
 ### 4. Preview Chart.js Retina PNGs offline via CLI (zero API credits)
@@ -128,6 +128,14 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 - Taps made while a run is in progress are queued on the phone and sent when the run ends.
 - Set `newsletter_url` in `config/strategy.json` (or `substack_publication_url` in the account) so link replies point to the newsletter.
 - `GEMINI_MAX_CALLS` (default 60) caps Gemini calls per run.
+
+## How ideas are chosen
+
+1. **Scout**: every fresh post is read (one author at a time, so a busy news feed cannot fill the list) and up to 8 stories are shortlisted.
+2. **Research**: the article is opened and figures are searched with Google Search. Code checks each figure against the page it comes from. Fewer than 2 verified figures, an article older than 45 days or a title with an unknown figure = rejected.
+3. **Compare**: one editor scores the surviving ideas side by side; the final score is computed in code. The bar is 7/10. A hunt returns fewer ideas, or none, rather than weak ones, and the activity log says why.
+
+At most one AI story per hunt. In the daily automatic run, a draft under `MIN_CRITIC_SCORE` or with an unconfirmed figure goes back to the ideas with the reason. `GEMINI_EDITOR_MODEL` (default `gemini-3.5-flash`) chooses the ideas and writes the posts.
 
 ## Running Tests
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Literal, Optional
 
@@ -53,6 +54,8 @@ class Settings(BaseModel):
     gemini_api_key: Optional[str] = None
     gemini_model: str = "auto"
     gemini_critic_model: str = "auto"
+    # Final comparison of ideas and post writing: few calls, where a stronger model matters most.
+    gemini_editor_model: str = "gemini-3.5-flash"
 
     # Strategy & quality gates
     monetization_stage: MonetizationStage = "growth"
@@ -89,6 +92,15 @@ def _parse_bool(value: Optional[str], default: bool = True) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
+def today_line() -> str:
+    """Date reminder for prompts: without it, models assume the year of their training data."""
+    today = datetime.now(timezone.utc)
+    return (
+        f"Today is {today:%A} {today.day} {today:%B %Y}. Your training data is older: trust the dates in the sources, "
+        "compute every \"in N years\" from today, and never present an old event as new."
+    )
+
+
 def load_settings(stage_override: Optional[MonetizationStage] = None) -> Settings:
     """Load runtime settings from environment variables and strategy defaults.
 
@@ -116,6 +128,7 @@ def load_settings(stage_override: Optional[MonetizationStage] = None) -> Setting
         gemini_api_key=gemini_key,
         gemini_model=default_model,
         gemini_critic_model=os.getenv("GEMINI_CRITIC_MODEL", default_model),
+        gemini_editor_model=os.getenv("GEMINI_EDITOR_MODEL") or "gemini-3.5-flash",
         monetization_stage=raw_stage,  # type: ignore[arg-type]
         human_validation_required=_parse_bool(os.getenv("HUMAN_VALIDATION_REQUIRED"), default=True),
         min_critic_score=float(os.getenv("MIN_CRITIC_SCORE", "9.0")),
