@@ -119,6 +119,12 @@ def contains_quote(quote: str, corpus: str, min_words: int = 6) -> bool:
     return len(words) >= min_words and f" {' '.join(words)} " in f" {' '.join(re.findall(r'\w+', corpus.lower()))} "
 
 
+def sentences_of(text: str) -> List[str]:
+    """Split a short English text into sentences ("$4.3 billion" and "U.S. debt" stay whole)."""
+    parts = re.split(r"(?<=[.!?])(?<!\b[A-Z]\.)\s+|\n+", text or "")
+    return [p.strip() for p in parts if re.search(r"\w", p)]
+
+
 def count_figures(facts: Iterable[str]) -> int:
     """Number of distinct figures (years and small bare integers excluded) stated by the facts."""
     return len({(f.full, f.percent) for fact in facts for f in figures(fact) if not f.is_year and not f.is_trivial})

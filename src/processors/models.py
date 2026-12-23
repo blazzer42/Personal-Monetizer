@@ -148,7 +148,15 @@ class FactCheckReport(BaseModel):
     verified_claims: List[str] = Field(default_factory=list)
     issues_found: List[str] = Field(default_factory=list)
     corrections_applied: List[str] = Field(default_factory=list)
+    # Sentences of the post the source does not support, and sentences whose proof was not found.
+    unsupported_claims: List[str] = Field(default_factory=list)
+    unproved_claims: List[str] = Field(default_factory=list)
     summary: str = ""
+
+    @property
+    def accuracy_score(self) -> int:
+        """10 = every sentence is proved by the source."""
+        return max(1, 10 - 4 * len(self.unsupported_claims) - len(self.unproved_claims))
 
 
 class CriticReview(BaseModel):

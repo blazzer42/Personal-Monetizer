@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -11,7 +12,9 @@ from src import engine
 from src import main as pipeline
 from src.engine import weak_draft_reason
 from src.processors import llm_client, topic_judge
-from src.processors.evidence import is_verified_fact, numeric_excerpt, unsupported_figures
+from src.processors.critic import review_draft_as_creator
+from src.processors.evidence import is_verified_fact, numeric_excerpt, sentences_of, unsupported_figures
+from src.processors.fact_checker import check_claims
 from src.processors.llm_client import BudgetExceeded, GeminiClient, SearchUnavailable
 from src.processors.models import ChartDataSpec, CriticReview, FactCheckReport, GeneratedDraft, VisualAsset
 from src.processors.topic_judge import (
@@ -482,3 +485,73 @@ def test_macro_subjects_pass_the_last_check() -> None:
     for title in ("Australia's productivity growth: 0.3% vs 2% in the US", "UK government borrows less than expected"):
         assert not topic_judge.out_of_scope(SimpleNamespace(title=title, key_facts=[]))
     assert topic_judge.out_of_scope(SimpleNamespace(title=SMOKING, key_facts=[]))
+
+
+# --- reviewer --------------------------------------------------------------------------------
+
+SILVER = (
+    "During the same period, the market price rose from roughly $9 to about $35 per ounce, and to more than $50 in "
+    "January 1980. On March 27, 1980, silver closed at $10.80 per ounce, and Hunt-related positions were liquidated."
+)
+
+
+def _entry(n: int, support: str, quote: str = "") -> dict:
+    return {"n": n, "support": support, "quote": quote}
+
+
+def test_each_sentence_is_checked_against_the_source() -> None:
+    """23 December: a rule drawn from one episode was published as a fact, and the reviewer gave 9.2."""
+    moral = "Cornering a global asset almost always ends in a massive selloff."
+    sentences = [
+        "Silver went from $9 to over $50 in months.", "Hunt positions were then liquidated.", moral,
+        "The brothers were greedy.", "Brokers panicked.",
+    ]
+    answers = [
+        _entry(1, "source"), _entry(2, "source", "Hunt-related positions were liquidated"), _entry(3, "source", "x"),
+        _entry(4, "none"), _entry(5, "source", "brokers were seen to panic"),
+    ]
+    unsupported, unproved = check_claims(sentences, answers, SILVER)
+    assert unsupported == [moral, "The brothers were greedy."]  # the first one even if the model accepts it
+    assert unproved == ["Brokers panicked."]
+    assert check_claims(["It never recovered."], [_entry(1, "source", "it never recovered after that")], "And it never recovered after that.") == ([], [])
+
+
+def test_sentences_keep_figures_and_initials_whole() -> None:
+    text = "MUFG paid $4.3 billion. U.S. debt rose 2.5%! Why?"
+    assert sentences_of(text) == ["MUFG paid $4.3 billion.", "U.S. debt rose 2.5%!", "Why?"]
+
+
+def _review(marks: dict, tmp_path, facts: FactCheckReport) -> CriticReview:
+    png = tmp_path / "c.png"
+    png.write_bytes(b"0" * 9000)
+    draft = _draft("Silver went from $9 to $50.", 1)
+    draft.fact_check = facts
+    seen: dict = {}
+
+    def answer(**kwargs):
+        seen.update(kwargs)
+        return {"overall_score": 9.9, "verdict": "APPROVE", "main_weakness": "Trop sec.", **marks}
+
+    review = review_draft_as_creator(draft, png, Settings(), llm_client=SimpleNamespace(complete_json_with_image=answer))
+    # The old prompt showed an example with marks, and 12 of 30 drafts got exactly those marks.
+    assert not re.search(r'_score": *\d', seen["user_prompt"])
+    return review
+
+
+MARKS = ("human_voice", "chart_authenticity", "scroll_stop_visual", "engagement_potential", "clarity_and_story")
+
+
+def test_reviewer_score_separates_drafts(tmp_path) -> None:
+    def marks(value: int, **changes: int) -> dict:
+        return {f"{k}_score": changes.get(k, value) for k in MARKS}
+
+    clean = FactCheckReport()
+    invented = FactCheckReport(status="WARNING", unsupported_claims=["It always ends badly."])
+    good = _review(marks(8), tmp_path, clean)
+    assert (good.overall_score, good.verdict, good.summary) == (8.4, "APPROVE", "Trop sec.")
+    dull = _review(marks(6), tmp_path, clean)
+    assert dull.overall_score == 6.8 and dull.verdict == "REVISE"
+    assert _review(marks(9, engagement_potential=4), tmp_path, clean).overall_score == 6
+    wrong = _review(marks(9), tmp_path, invented)
+    assert wrong.overall_score == 6 and "It always ends badly." in wrong.summary
+    assert _review({}, tmp_path, clean).overall_score == 6  # no marks = average, not good

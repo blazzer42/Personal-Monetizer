@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CriticReview, GeneratedDraft
@@ -73,6 +73,30 @@ def detect_ai_tells(
         if len(tweet) > 280:
             hits.append(f"Tweet {idx} exceeds 280 characters ({len(tweet)} chars)")
     return list(dict.fromkeys(hits))
+
+
+def compute_overall(scores: Dict[str, int], accuracy: int = 10, unsupported: int = 0, tells: int = 0) -> float:
+    """Combine the marks in code. A weak essential, or one unsupported sentence, keeps the draft in review."""
+    total = (
+        0.25 * scores["engagement"]
+        + 0.20 * scores["clarity"]
+        + 0.15 * scores["human"]
+        + 0.10 * scores["visual"]
+        + 0.10 * scores["chart"]
+        + 0.20 * accuracy
+        - 0.3 * min(tells, 5)
+    )
+    if min(scores.values()) <= 4 or unsupported:
+        total = min(total, 6.0)
+    return round(max(1.0, total), 1)
+
+
+def _mark(raw: Any) -> int:
+    """A missing or unreadable mark is average, never good."""
+    try:
+        return max(1, min(10, round(float(raw))))
+    except (TypeError, ValueError):
+        return 5
 
 
 def review_draft_as_creator(
@@ -150,7 +174,7 @@ def review_draft_as_creator(
 
     system_prompt = prompts.get(
         "critic_system",
-        "You are a ruthless 10/10 Editorial Quality & Recommendations Agent.",
+        "You are a demanding editor who has to choose which drafts deserve to be posted.",
     )
     if critic_rules:
         system_prompt = f"{system_prompt}\n\n{critic_rules}"
@@ -183,8 +207,7 @@ def review_draft_as_creator(
     )
 
     user_prompt = f"""{today_line()}
-Audit this draft ({draft.format_type}) AND visually inspect the attached PNG {"illustration" if illustrated else "chart"} toward a **10/10 publication standard**.
-Approval bar: `overall_score >= {settings.min_critic_score}` AND zero AI tells AND a clear, honest {"illustration" if illustrated else "chart"}.
+Audit this draft ({draft.format_type}) AND visually inspect the attached PNG {"illustration" if illustrated else "chart"}.
 {format_check}
 
 Draft tweets:
@@ -196,30 +219,31 @@ Static AI-tell pre-scan alerts:
 Fact-check report:
 {json.dumps(fact_summary, ensure_ascii=False, separators=(",", ":"))}
 
-Evaluate strictly (1.0–10.0):
-1. `human_voice_score`: Reads 100% like a sharp human analyst (zero AI cadence, zero clichés).
+First write `main_weakness`: every draft has one. Then give each mark as a whole number from 1 to 10:
+9-10 = among the best posts of the month, rare. 8 = publish as is. 6-7 = correct but forgettable. 5 = needs a rewrite. 1-4 = wrong, confusing or dull.
+Two drafts are rarely equal on every line: do not give the same mark everywhere.
+1. `human_voice_score`: Sounds like a person telling a friend. Lower for stock phrases, a moral at the end, or vague words ("massive", "betting big").
 {chart_check}
-4. `engagement_potential_score`: Earns bookmarks, DM-shares, and thoughtful replies organically.
-5. `clarity_and_story_score`: Crystal-clear insight and appropriate depth for `{draft.format_type}`.
+4. `engagement_potential_score`: Would someone outside finance stop, and repeat it to a friend? 8 needs a real surprise in the first sentence. A routine data release or a deal between companies is 5 or less.
+5. `clarity_and_story_score`: One idea, understood at first reading, with depth suited to `{draft.format_type}`. Lower for unexplained jargon ("basis points", "yield curve") or several ideas.
 
 Write `recommendations` (2 to 4 short bullet recommendations) and `summary` in clear FRENCH for the creator's Studio dashboard.
-Write `copy_improvements` and `visual_improvements` in concise English directives for the auto-revision loop (empty list if score >= {settings.min_critic_score} and verdict is APPROVE).
+Write `copy_improvements` and `visual_improvements` in concise English directives for the auto-revision loop (empty list only when every mark is 8 or more).
 
 Return strictly valid JSON:
 {{
-  "verdict": "APPROVE | REVISE",
-  "overall_score": 9.2,
-  "human_voice_score": 9.3,
-  "chart_authenticity_score": 9.4,
-  "scroll_stop_visual_score": 9.2,
-  "engagement_potential_score": 9.0,
-  "clarity_and_story_score": 9.1,
+  "main_weakness": "français, 1 phrase",
+  "human_voice_score": <integer>,
+  "chart_authenticity_score": <integer>,
+  "scroll_stop_visual_score": <integer>,
+  "engagement_potential_score": <integer>,
+  "clarity_and_story_score": <integer>,
   "ai_tells_detected": ["..."],
   "visual_issues": ["..."],
   "copy_improvements": ["..."],
   "visual_improvements": ["..."],
   "recommendations": ["Recommandation concrète en français #1", "Recommandation #2"],
-  "summary": "Verdict éditorial concis en français (1-2 phrases)"
+  "summary": "français, 1 phrase"
 }}
 """
 
@@ -239,19 +263,26 @@ Return strictly valid JSON:
             temperature=0.2,
         )
 
-    h_score = float(payload.get("human_voice_score", 7.5))
-    v_score = float(payload.get("scroll_stop_visual_score", 7.5))
-    a_score = float(payload.get("chart_authenticity_score", v_score))
-    e_score = float(payload.get("engagement_potential_score", 7.5))
-    c_score = float(payload.get("clarity_and_story_score", 7.5))
-    overall = round(
-        float(payload.get("overall_score", (h_score + v_score + a_score + e_score + c_score) / 5.0)),
-        2,
+    h_score = _mark(payload.get("human_voice_score"))
+    v_score = _mark(payload.get("scroll_stop_visual_score"))
+    a_score = _mark(payload.get("chart_authenticity_score"))
+    e_score = _mark(payload.get("engagement_potential_score"))
+    c_score = _mark(payload.get("clarity_and_story_score"))
+    merged_tells = list(dict.fromkeys(static_tells + [str(t) for t in payload.get("ai_tells_detected", [])]))
+    facts = draft.fact_check
+    unsupported = facts.unsupported_claims if facts else []
+    overall = compute_overall(
+        {"human": h_score, "visual": v_score, "chart": a_score, "engagement": e_score, "clarity": c_score},
+        accuracy=facts.accuracy_score if facts else 10,
+        unsupported=len(unsupported),
+        tells=len(merged_tells),
     )
     history.append(overall)
+    summary = str(payload.get("main_weakness") or payload.get("summary") or "")
+    if unsupported:
+        summary = f"Phrase absente de la source : « {unsupported[0]} » {summary}".strip()
 
-    merged_tells = list(dict.fromkeys(static_tells + [str(t) for t in payload.get("ai_tells_detected", [])]))
-    verdict = payload.get("verdict", "APPROVE")
+    verdict = "APPROVE"
     if overall < settings.min_critic_score or merged_tells or a_score < (7.0 if illustrated else 8.0):
         verdict = "REVISE"
 
@@ -269,7 +300,7 @@ Return strictly valid JSON:
         visual_improvements=[str(v) for v in payload.get("visual_improvements", [])],
         recommendations=[str(r) for r in payload.get("recommendations", [])][:5],
         score_history=history,
-        summary=str(payload.get("summary", "")),
+        summary=summary,
     )
     logger.info(
         "Quality Agent verdict for '%s': %s (overall=%.1f/10 | human=%.1f chart_auth=%.1f engage=%.1f).",

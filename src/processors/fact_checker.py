@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from src.processors.evidence import unsupported_figures
+from src.processors.evidence import contains_quote, figures, is_verified_fact, sentences_of, unsupported_figures
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, FactCheckReport, GeneratedDraft
 from src.scrapers.models import RawPost
@@ -16,6 +16,11 @@ from src.utils.skill_loader import load_fact_checker_skill_guidelines
 
 logger = get_logger(__name__)
 
+# Words that turn one episode into a law. The source has to say it too.
+_ABSOLUTE_RE = re.compile(
+    r"\b(?:always|never|every time|inevitabl[ey]|guarantee[sd]?|proves?|proven|everyone|everybody|nobody|no one|forever)\b",
+    re.IGNORECASE,
+)
 TICKER_RE = re.compile(r"\$([A-Z]{1,5})\b")
 
 
@@ -108,6 +113,37 @@ def _snapshot_text(snapshots: Dict[str, Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def check_claims(sentences: List[str], answers: Any, corpus: str) -> Tuple[List[str], List[str]]:
+    """Compare every sentence of the post with the sources.
+
+    Args:
+        sentences: Sentences of the post, in order.
+        answers: The model's entries ``{"n", "support": "source|none|no_claim", "quote"}``.
+        corpus: Everything the writer was given.
+
+    Returns:
+        Sentences the source does not support, then sentences said to be supported without a proof
+        that code can find (a paraphrased quote, or no answer).
+    """
+    by_n = {str(a.get("n")): a for a in answers or [] if isinstance(a, dict)}
+    unsupported: List[str] = []
+    unproved: List[str] = []
+    for n, sentence in enumerate(sentences, start=1):
+        answer = by_n.get(str(n), {})
+        support = str(answer.get("support") or "").strip().lower()
+        absolutes = {m.lower() for m in _ABSOLUTE_RE.findall(sentence)}
+        invented_law = any(not re.search(rf"\b{re.escape(word)}\b", corpus, re.IGNORECASE) for word in absolutes)
+        if support == "none" or invented_law:
+            unsupported.append(sentence)
+        elif support == "no_claim" and not figures(sentence):
+            continue
+        elif is_verified_fact(sentence, corpus):
+            continue
+        elif not contains_quote(str(answer.get("quote") or ""), corpus, min_words=4):
+            unproved.append(sentence)
+    return unsupported, unproved
+
+
 def _collect_all_tickers(draft: GeneratedDraft, topic: CuratedTopic) -> List[str]:
     """Gather explicit tickers from topic metadata and `$TICKER` mentions in tweets."""
     tickers = list(topic.tickers) + list(draft.tickers)
@@ -186,6 +222,7 @@ def fact_check_draft(
         else {}
     )
 
+    sentences = [s for tweet in draft.tweets for s in sentences_of(tweet)]
     user_prompt = f"""{today_line()}
 Audit this draft financial X post and its paired chart numbers for factual accuracy.
 
@@ -207,8 +244,18 @@ Primary source excerpts:
 Live Yahoo Finance (yfinance) verified snapshots:
 {json.dumps(snapshots, indent=2)}
 
+Sentences of the post, to check ONE BY ONE:
+{json.dumps([{"n": n, "text": s} for n, s in enumerate(sentences, start=1)], indent=2, ensure_ascii=False)}
+
+For each sentence, `support` is:
+- "source": the facts, the excerpts or the market data state it. Copy the proof word for word in `quote` (4 words or more).
+- "none": it adds something they do not state: a cause, a motive, a trend, a general rule drawn from one case, a forecast, a comparison between different periods or measures, an amount presented as part of a total the source does not link it to ("$7 billion in total. X alone spent $4 billion"), or a stronger word than the source.
+- "no_claim": a plain definition or a question.
+Simple arithmetic on source figures counts as "source". Being true in general does not. Judge every part of the sentence: read it together with the sentence before, and one unsupported part makes it "none".
+
 Return strictly valid JSON:
 {{
+  "sentences": [{{"n": 1, "support": "source | none | no_claim", "quote": "passage copied from the source", "fix": "what to remove or change, if none"}}],
   "status": "VERIFIED | CORRECTED | WARNING",
   "verified_claims": ["Claim verified against source or yfinance"],
   "issues_found": ["Any unsupported number, exaggeration, or factual error (empty if none)"],
@@ -243,9 +290,25 @@ Return strictly valid JSON:
         [*topic.key_facts, *(f"{e['title']}\n{e['content']}" for e in source_evidence), _snapshot_text(snapshots)]
     )
     if source_evidence:
+        answers = payload.get("sentences")
+        report.unsupported_claims, report.unproved_claims = check_claims(sentences, answers, corpus)
+        fixes = {str(a.get("n")): str(a.get("fix") or "") for a in answers or [] if isinstance(a, dict)}
+        for claim in report.unsupported_claims:
+            report.issues_found.append(f"Absent de la source : « {claim} »")
+            fix = fixes.get(str(sentences.index(claim) + 1), "")
+            report.corrections_applied.append(
+                f'Remove or rewrite this sentence with source facts only: "{claim}" {fix}'.strip()
+            )
+        if report.unsupported_claims:
+            report.status = "WARNING"
         derived_from = [*topic.key_facts, *(e["content"] for e in source_evidence if len(e["content"]) < 400)]
         unknown = [n for tweet in draft.tweets for n in unsupported_figures(tweet, corpus, derived_from)]
         if unknown:
+            report.unsupported_claims += [
+                claim
+                for claim in sentences
+                if claim not in report.unsupported_claims and unsupported_figures(claim, corpus, derived_from)
+            ]
             numbers = ", ".join(dict.fromkeys(unknown))
             report.issues_found.append(f"Figures not found in any source: {numbers}")
             report.corrections_applied.append(f"Remove or replace these figures, absent from the sources: {numbers}")

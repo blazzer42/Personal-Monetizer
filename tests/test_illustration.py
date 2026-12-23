@@ -97,7 +97,10 @@ def test_reviewer_judges_it_as_a_picture(tmp_path):
     draft = _draft()
     draft.visual = VisualAsset(title="t", subtitle="", source_attribution="", visual_type="illustration")
     client = MagicMock()
-    client.complete_json_with_image.return_value = {"overall_score": 9.2, "chart_authenticity_score": 7.5, "verdict": "APPROVE"}
+    client.complete_json_with_image.return_value = {
+        "chart_authenticity_score": 7, "scroll_stop_visual_score": 8, "human_voice_score": 8,
+        "engagement_potential_score": 8, "clarity_and_story_score": 8,
+    }
     with patch.object(critic, "detect_ai_tells", return_value=[]):
         review = critic.review_draft_as_creator(draft, png, Settings(), llm_client=client)
     assert review.verdict == "APPROVE"

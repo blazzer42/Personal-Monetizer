@@ -263,6 +263,7 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
     # The model says everything is fine, but the sample tweet quotes a 2000 peak its source never gives.
     assert fc.status == "WARNING"
     assert "27%" in fc.issues_found[0]
+    assert any("27%" in claim for claim in fc.unsupported_claims)
 
     draft.tweets = ["Ten stocks are 35% of the S&P 500. They earn 26% of its profits. The index is up 18.2% this year."]
     fc = fact_check_draft(
@@ -281,13 +282,11 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
 
     mock_critic = MagicMock()
     mock_critic.complete_json_with_image.return_value = {
-        "verdict": "APPROVE",
-        "overall_score": 9.6,
-        "human_voice_score": 9.7,
-        "chart_authenticity_score": 9.8,
-        "scroll_stop_visual_score": 9.5,
-        "engagement_potential_score": 9.5,
-        "clarity_and_story_score": 9.5,
+        "human_voice_score": 8,
+        "chart_authenticity_score": 9,
+        "scroll_stop_visual_score": 8,
+        "engagement_potential_score": 8,
+        "clarity_and_story_score": 8,
         "ai_tells_detected": [],
         "visual_issues": [],
         "copy_improvements": [],
@@ -297,8 +296,8 @@ def test_fact_checker_and_vision_critic_with_mocks(tmp_path: Path) -> None:
     }
     review = review_draft_as_creator(draft, fake_png, settings=settings, llm_client=mock_critic)
     assert review.verdict == "APPROVE"
-    assert review.overall_score == 9.6
-    assert review.chart_authenticity_score == 9.8
+    assert review.overall_score == 8.5  # computed in code
+    assert review.chart_authenticity_score == 9
     assert len(review.recommendations) == 1
-    assert review.score_history == [9.6]
+    assert review.score_history == [8.5]
     assert mock_critic.complete_json_with_image.called
