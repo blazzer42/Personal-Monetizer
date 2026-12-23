@@ -124,7 +124,7 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 
 - **Sunday 09:00 UTC**: the workflow builds "the N charts that explained the week" as a Substack draft from the week's best posts.
 - Set `newsletter_url` in `config/strategy.json` (or `substack_publication_url` in the account) so link replies point to the newsletter.
-- `GEMINI_MAX_CALLS` (default 60) caps Gemini calls per run.
+- `GEMINI_MAX_CALLS` (default 90) caps Gemini calls per run.
 
 ## How ideas are chosen
 

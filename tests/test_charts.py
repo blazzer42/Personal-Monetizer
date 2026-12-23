@@ -21,6 +21,7 @@ from src.processors.chart_data import (
     same_number,
 )
 from src.processors.chart_render import choose_form, format_value, is_drawable, render_chart_fragment
+from src.processors.llm_client import BudgetExceeded
 from src.processors.models import ChartDataSpec, CriticReview, CuratedTopic, FactCheckReport, GeneratedDraft
 from src.processors.visual_generator import (
     dimensions_for,
@@ -373,6 +374,44 @@ def test_failed_review_call_gives_an_illustration():
     client.complete_json.side_effect = answer
     asset = generate_visual_asset(_draft(), _topic(), Settings(), llm_client=client, evidence=evidence)
     assert asset.visual_type == "illustration" and "could not be checked" in asset.design_notes
+
+
+def _produce(tmp_path, client, **patches):
+    """Real chart step and real quota errors; the text steps are stubbed."""
+    evidence = _evidence(SMOKING)
+
+    def render(_html, path, **_):
+        path.write_bytes(_html.encode())
+
+    with (
+        patch("src.main.generate_draft", **patches.get("writer", {"return_value": _draft()})),
+        patch("src.main.collect_chart_evidence", return_value=evidence),
+        patch("src.main.fetch_comments_for_posts", return_value=[]),
+        patch("src.main.fact_check_draft", return_value=FactCheckReport(status="VERIFIED")),
+        patch("src.main.review_draft_as_creator", return_value=patches["review"]),
+        patch("src.main.render_html_to_png", side_effect=render),
+    ):
+        return _produce_verified_draft(
+            _topic(), [], tmp_path, Settings(max_revision_rounds=1), effective_dry_run=False, skip_render=False, llm_client=client
+        )
+
+
+@pytest.mark.parametrize("error", [BudgetExceeded("90 calls"), RuntimeError("429 RESOURCE_EXHAUSTED")])
+def test_quota_reached_on_the_chart_gives_an_illustration_not_a_failed_draft(tmp_path, error):
+    client = MagicMock()
+    chart = _bars(["Sweden", "EU average"], [4.6, 20.64], ["S1", "S2"])
+    client.complete_json.side_effect = [chart, error, error]  # chart, second reader, choice of the picture
+    draft = _produce(tmp_path, client, review=CriticReview(verdict="APPROVE"))
+    assert draft.visual.visual_type == "illustration" and (tmp_path / "d.png").exists()
+
+
+def test_quota_reached_during_a_revision_keeps_the_first_version(tmp_path):
+    client = MagicMock()
+    client.complete_json.return_value = {"chart_type": "none"}
+    writer = {"side_effect": [_draft(text="First."), BudgetExceeded("90 calls")]}
+    review = CriticReview(verdict="REVISE", copy_improvements=["Shorter"])
+    draft = _produce(tmp_path, client, writer=writer, review=review)
+    assert draft.tweets == ["First."] and (tmp_path / "d.png").exists()
 
 
 def test_official_series_are_reviewed_for_their_text_only():
