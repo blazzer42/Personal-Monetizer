@@ -91,21 +91,6 @@
       "category": "macro_data"
     },
     {
-      "name": "EIA Today in Energy",
-      "url": "https://www.eia.gov/rss/todayinenergy.xml",
-      "category": "energy_markets"
-    },
-    {
-      "name": "Guardian Economics",
-      "url": "https://www.theguardian.com/business/economics/rss",
-      "category": "global_macro"
-    },
-    {
-      "name": "Guardian Stock Markets",
-      "url": "https://www.theguardian.com/business/stock-markets/rss",
-      "category": "stock_market"
-    },
-    {
       "name": "BBC Business",
       "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
       "category": "global_macro"

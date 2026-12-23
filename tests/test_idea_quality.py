@@ -475,3 +475,10 @@ def test_blocked_articles_do_not_take_the_places(monkeypatch: pytest.MonkeyPatch
     leads.append(topic_judge._Lead([_post("z").model_copy(update={"url": "https://e.com/z"})], "", ""))
     opened, _ = topic_judge._open_leads(leads)
     assert len(opened) == topic_judge.MAX_LEADS and opened[0].posts[0].id == "z"
+
+
+def test_macro_subjects_pass_the_last_check() -> None:
+    """23 December: a comparison of productivity growth was refused as out of scope."""
+    for title in ("Australia's productivity growth: 0.3% vs 2% in the US", "UK government borrows less than expected"):
+        assert not topic_judge.out_of_scope(SimpleNamespace(title=title, key_facts=[]))
+    assert topic_judge.out_of_scope(SimpleNamespace(title=SMOKING, key_facts=[]))

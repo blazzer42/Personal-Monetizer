@@ -73,7 +73,7 @@ _MARKET_RE = re.compile(
     r"\b(stocks?|shares|shareholders?|stock market|equit(?:y|ies)|s&p|nasdaq|dow jones|bonds?|yields?|treasur(?:y|ies)|"
     r"interest rates?|rate (?:cut|hike|rise)s?|mortgages?|inflation|hyperinflation|deflation|consumer prices?|cpi|"
     r"central banks?|federal reserve|fed|ecb|bank of (?:england|japan)|currenc(?:y|ies)|exchange rates?|devalu\w+|"
-    r"gold|silver|oil prices?|crude|barrels?|commodit(?:y|ies)|futures|gdp|recessions?|economy|economies|economic growth|"
+    r"gold|silver|oil prices?|crude|barrels?|commodit(?:y|ies)|futures|gdp|recessions?|econom(?:y|ies|ic|ists?)|productivity|borrow(?:s|ed|ing)|budgets?|manufacturing|"
     r"unemploy\w+|payrolls?|jobless|wages?|salar(?:y|ies)|incomes?|tariffs?|trade (?:deficit|surplus)|exports?|imports?|"
     r"(?:house|home|housing|property) (?:prices?|market)|rents?|savings?|pensions?|wealth|debts?|deficits?|"
     r"banks?|banking|credit|wall street|rare earths?|jobs?|prices?|tax(?:es)?|social security|loans?|invest(?:ors?|ments?|ing)|markets?|earnings|profits?|dividends?|buybacks?|funds?|bubbles?)\b",
