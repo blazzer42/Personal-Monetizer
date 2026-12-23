@@ -14,7 +14,7 @@ import re
 from functools import lru_cache
 from typing import Any, Dict, List, Tuple
 
-from src.processors.chart_data import parse_numbers, unit_scale
+from src.processors.chart_data import is_time_label, parse_numbers, unit_scale
 from src.processors.models import ChartDataSpec, VisualAsset
 from src.utils.config import CONFIG_DIR
 from src.utils.logger import get_logger
@@ -76,6 +76,9 @@ def format_value(value: float, spec: ChartDataSpec) -> str:
         return f"{sign}{spec.unit_prefix}{_digits(magnitude)}{rest}"
     if suffix and suffix[0].isalpha() and suffix not in {"x"}:
         suffix = f" {suffix}"
+    if suffix == "%" and 1 <= magnitude < 10:
+        # Rates are quoted to the hundredth: 4.98% must not become 5% beside a post that says 4.98%.
+        return f"{sign}{f'{magnitude:.2f}'.rstrip('0').rstrip('.')}%"
     return f"{sign}{spec.unit_prefix}{_digits(magnitude, money=spec.unit_prefix == '$')}{suffix}"
 
 
@@ -87,16 +90,12 @@ def _digits(value: float, money: bool = False) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".") if value >= 1 else f"{value:.2g}"
 
 
-def _is_time(label: str) -> bool:
-    return bool(re.search(r"\b(19|20)\d{2}\b", label)) or label.strip().lower() in {"today", "now"}
-
-
 def choose_form(spec: ChartDataSpec) -> str:
     """Pick the shape from the data, whatever the model asked for."""
     if spec.chart_type == "waffle":
         return "waffle"
     values = spec.datasets[0].values
-    chronological = all(_is_time(label) for label in spec.labels)
+    chronological = all(is_time_label(label) for label in spec.labels)
     if spec.series_refs or (spec.chart_type in {"line", "area"} and chronological):
         return "line" if len(values) >= 5 or len(spec.datasets) > 1 else "columns"
     if spec.chart_type == "doughnut":

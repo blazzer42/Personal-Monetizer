@@ -2,7 +2,8 @@
 
 1. ``chart_data`` collects what may be drawn (source sentences, verified points, official series).
 2. The model picks an angle and points at that evidence. It cannot supply a number of its own.
-3. ``check_spec`` refuses anything unsourced; the model gets one more try with the reasons.
+3. ``check_spec`` refuses anything unsourced, then ``review_chart`` anything that is not comparable or
+   not what the source says; the model gets one more try with the reasons.
 4. ``chart_render`` draws the result. If nothing honest is left, ``illustration`` draws the subject.
 """
 
@@ -31,6 +32,7 @@ from src.processors.chart_render import (
     render_chart_fragment,
     truncate_clean,
 )
+from src.processors.chart_review import review_chart
 from src.processors.illustration import plan_illustration, render_illustration
 from src.processors.llm_client import GeminiClient
 from src.processors.models import (
@@ -246,7 +248,8 @@ EVIDENCE. Nothing else exists. Each line starts with its [reference]:
 Data rules (a program checks them and refuses the chart):
 - Copy values from the evidence and give the reference of each one in `point_refs`. Never estimate, interpolate, compute or remember a value.
 - Or draw an official series: put 1 to 3 references starting with FRED: or PRICE: in `series_refs`, choose `start_year`, and leave labels, datasets and point_refs empty. The program fills in the values. Series in one chart share one unit.
-- All values measure the same thing in the same unit. Ranks are not values.
+- All values share one measure, one unit, one period and one starting point. A fall since the peak and a rise over one year cannot share a chart. Neither can a total and one of its parts, or two dates, unless the chart shows one subject over time.
+- Ranks are not values.
 - The chart must prove what the post says. A related company's share price or market value proves nothing about a story on something else.
 - If the chart idea has no data, look for another angle of the same story that the evidence does support.
 - If no chart is honest, return "chart_type": "none". The post then gets an illustration, which is better than a chart that proves nothing.
@@ -258,6 +261,7 @@ Choose the shape:
 - "doughnut": 2 to 5 shares that add up to 100% and are ALL in the evidence.
 
 Text rules:
+- Claim only what the evidence states. "Largest", "record" or a cause must be written there. A deal belongs to a total only if the evidence says so.
 - headline (<= 65 chars): the takeaway as a plain sentence. subtitle (<= 90 chars): what is measured, unit, period.
 - labels: <= 22 chars, everyday words ("Apple", not "AAPL").
 - big_number (<= 8 chars) and big_number_label (<= 6 words): only for a gap or ratio the bars do not already print, such as "23x". Otherwise empty.
@@ -354,6 +358,11 @@ def generate_visual_asset(
             problems = [f"Invalid JSON: {str(exc)[:300]}"]
         if not problems:
             problems = _repair_text(spec, evidence, final=attempt == MAX_ATTEMPTS)
+        if not problems:
+            try:
+                problems = review_chart(spec, evidence, client)
+            except Exception as exc:
+                return illustrate(f"The chart could not be checked: {exc}")
         if not problems:
             return _build_asset(
                 spec, draft, sources_for(spec, evidence), design_notes, accent_override, brand_handle_override

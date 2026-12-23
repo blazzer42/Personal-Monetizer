@@ -3,7 +3,7 @@
 The model never has the last word on a number. It may only point at evidence collected here
 (a sentence of a source, a verified data point, a Yahoo Finance metric) or ask for an official
 time series, whose values are filled in by code. ``check_spec`` then compares every drawn value
-and every number in the chart text with that evidence.
+and every number in the chart text with that evidence, and refuses points that cannot be compared.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ logger = get_logger(__name__)
 
 FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 MAX_TEXT_ITEMS = 60
+MAX_SOURCE_CHARS = 16000
 # 20 years of months: every peak is drawn.
 MAX_LINE_POINTS = 240
 MAX_BARS = 8
@@ -129,6 +130,8 @@ class TimeSeries:
 class ChartEvidence:
     items: Dict[str, EvidenceItem] = field(default_factory=dict)
     series: Dict[str, TimeSeries] = field(default_factory=dict)
+    # The articles themselves: dates and definitions are often outside the sentence with the number.
+    source_text: str = ""
 
     def prompt_block(self) -> str:
         lines = [f"[{i.ref}] ({i.source}) {i.text}" for i in self.items.values()]
@@ -291,6 +294,7 @@ def collect_chart_evidence(
 
     wanted = set(topic.source_post_ids)
     referenced = [p for p in source_posts if p.id in wanted or p.source == "web"] or list(source_posts)
+    evidence.source_text = "\n\n".join(f"{p.title}\n{p.content}" for p in referenced)[:MAX_SOURCE_CHARS]
     seq = 0
     for post in referenced:
         for sentence in dict.fromkeys([post.title, *_sentences(post.content)]):
@@ -421,6 +425,56 @@ def unsupported_numbers(text: str, spec: ChartDataSpec, evidence: ChartEvidence)
     return bad
 
 
+# What a percentage change is counted from.
+_BASES: Dict[str, str] = {
+    "from the peak": r"\b(?:from|since|below|off|under)\s+(?:[\w'-]+\s+){0,3}(?:peaks?|highs?)\b"
+    r"|\bpeak[- ](?:decline|drop|fall|loss|to[- ]trough)",
+    "over one year": r"\byear[- ](?:over|on)[- ]year\b|\byoy\b|\by/y\b|\ba year (?:ago|earlier|before)\b"
+    r"|\b(?:in|over) (?:a|one|the past|the last) (?:single )?year\b|\b(?:yearly|annual) change\b",
+    "over one month": r"\bmonth[- ](?:over|on)[- ]month\b|\bmom\b|\bm/m\b|\ba month (?:ago|earlier|before)\b",
+    "since January": r"\byear[- ]to[- ]date\b|\bytd\b|\bsince january\b",
+}
+_TOTAL_RE = re.compile(r"\b(?:total|combined|altogether)\b", re.IGNORECASE)
+
+
+def is_time_label(label: str) -> bool:
+    return bool(re.search(r"\b(19|20)\d{2}\b", label)) or label.strip().lower() in {"today", "now"}
+
+
+def _bases(text: str) -> set:
+    return {name for name, pattern in _BASES.items() if re.search(pattern, text, re.IGNORECASE)}
+
+
+def _clause_with(value: float, text: str) -> str:
+    """The part of a sentence that states ``value``: one sentence often mixes two kinds of change."""
+    for clause in re.split(r"[;:]|,(?!\d)|\b(?:and|while|but|whereas)\b", text):
+        if any(same_number(abs(value), abs(n.value)) for n in parse_numbers(clause)):
+            return clause
+    return ""
+
+
+def _comparison_problems(spec: ChartDataSpec, evidence: ChartEvidence) -> List[str]:
+    """Real numbers that say nothing side by side. ``chart_review`` covers what wording rules cannot see."""
+    if len(spec.labels) < 2:
+        return []
+    problems: List[str] = []
+    dataset = spec.datasets[0]
+    if "%" in spec.unit_suffix:
+        found = _bases(dataset.label)
+        for label, value, ref in zip(spec.labels, dataset.values, spec.point_refs):
+            item = evidence.items[ref]
+            # A verified point is "what is measured: value": its name says what the change is counted from.
+            name = item.text if ref.startswith("D") else ""
+            found |= _bases(f"{label} | {name}") or _bases(_clause_with(value, item.text))
+        if len(found) > 1:
+            problems.append(f"The changes are not counted from the same start ({', '.join(sorted(found))}). Keep one kind.")
+    else:
+        totals = [bool(_TOTAL_RE.search(label)) for label in spec.labels]
+        if any(totals) and not all(totals):
+            problems.append("A total and one of its parts are not two things to compare. Compare the parts, or draw no chart.")
+    return problems
+
+
 def _check_points(spec: ChartDataSpec, evidence: ChartEvidence) -> List[str]:
     if len(spec.datasets) != 1:
         return ["Use exactly one dataset, or series_refs for an official time series."]
@@ -447,7 +501,7 @@ def _check_points(spec: ChartDataSpec, evidence: ChartEvidence) -> List[str]:
             problems.append(f"'{label}' = {value:g} is not written in {ref}. Never compute or estimate a value.")
     if len({i.metric for i in items}) > 1:
         problems.append("The points do not measure the same thing. Compare one metric only.")
-    return problems
+    return problems or _comparison_problems(spec, evidence)
 
 
 def check_spec(spec: ChartDataSpec, evidence: ChartEvidence, post_text: str = "") -> List[str]:

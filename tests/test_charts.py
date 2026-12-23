@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.main import _produce_verified_draft
-from src.processors import chart_data
+from src.processors import chart_data, chart_review
 from src.processors.chart_data import (
     FRED_CATALOG,
     TimeSeries,
@@ -60,9 +60,22 @@ def _spec(**kwargs) -> ChartDataSpec:
     return ChartDataSpec.model_validate({**base, **kwargs})
 
 
-def _generate(payload, evidence, **kwargs):
+YES = dict.fromkeys(
+    ["same_measure", "same_basis", "same_period", "no_part_of_another", "headline_supported", "subtitle_supported", "takeaway_supported"],
+    True,
+)
+
+
+def _generate(payload, evidence, review=None, **kwargs):
+    """``review`` is the second reader's answer. By default it approves and quotes the evidence lines."""
+    quotes = [evidence.items[r].text for r in payload.get("point_refs", []) if r in evidence.items]
+    approval = {**YES, "points": [{"quote": q, "basis": "level", "period": "unknown"} for q in quotes]}
+
+    def answer(system_prompt, **_):
+        return json.loads(json.dumps((review or approval) if system_prompt == chart_review.SYSTEM_PROMPT else payload))
+
     client = MagicMock()
-    client.complete_json.side_effect = lambda **_: json.loads(json.dumps(payload))
+    client.complete_json.side_effect = answer
     asset = generate_visual_asset(_draft(**kwargs), _topic(), Settings(), llm_client=client, evidence=evidence)
     return asset, client
 
@@ -221,7 +234,7 @@ def test_text_with_unsupported_numbers_is_removed():
         evidence,
     )
     spec = asset.chart_spec
-    assert client.complete_json.call_count == 2
+    assert client.complete_json.call_count == 3  # chart, retry, second reader
     assert spec.headline == "Before: $30"
     assert spec.big_number == "5x" and spec.takeaway_note == ""
 
@@ -244,6 +257,132 @@ def test_illustration_replaces_the_image_and_is_not_redrawn_for_a_fact_fix(tmp_p
         draft = _produce_verified_draft(_topic(), [], tmp_path, Settings(max_revision_rounds=1), effective_dry_run=False, skip_render=False)
     assert calls.call_count == 1 and draft.visual.png_path == str(tmp_path / "d.png")
     assert render.call_args.kwargs == {"width": 1080, "height": 1350}
+
+
+# ---------------------------------------------------------------- comparable points, true text
+
+HOMES = (
+    "Prices dropped by 11% to 26% from their respective peaks. Austin is down 26% from its peak. Oakland is down 22% from its peak. "
+    "In San Francisco, mid-tier prices exploded by 3.0% from October, seasonally adjusted, and by 20% year-over-year, to a new high."
+)
+JAPAN = (
+    "Japan invested more than $7 billion in India between April and September. "
+    "This year MUFG Bank closed the deal to acquire 20% of Shriram Finance for about 396 billion rupees ($4.3 billion)."
+)
+SMOKING = "Sweden has a new official daily smoking rate of 4.6%. Average daily smoking across the EU was 20.64% in 2023."
+
+
+def _bars(labels, values, refs, measure="Change", **kwargs):
+    base = {"chart_type": "bar", "headline": "A plain sentence", "subtitle": "What is measured", "unit_suffix": "%"}
+    return {**base, "labels": labels, "datasets": [{"label": measure, "values": values}], "point_refs": refs, **kwargs}
+
+
+def test_fall_from_peak_and_yearly_rise_do_not_share_a_chart():
+    """Published on 22 Dec 2026: Austin and Oakland since the peak, San Francisco over one year."""
+    evidence = _evidence(HOMES)
+    mixed = _bars(["Austin", "Oakland", "San Francisco"], [-26, -22, 20], ["S2", "S3", "S4"], "Change in home prices")
+    assert "same start (from the peak, over one year)" in check_spec(_spec(**mixed), evidence)[0]
+    asset, client = _generate(mixed, evidence)
+    assert asset.visual_type == "illustration" and "same start" in asset.design_notes
+    assert client.complete_json.call_count == 3  # refused by code: the second reader is not called
+    assert check_spec(_spec(**_bars(["Austin", "Oakland"], [-26, -22], ["S2", "S3"])), evidence) == []
+
+
+def test_basis_named_by_a_verified_point_or_the_measure_counts():
+    points = [{"label": "Austin peak decline", "value": -26, "unit": "%"}, {"label": "Oakland", "value": -22, "unit": "%"}]
+    evidence = _evidence(HOMES, _topic(data_points=[{**p, "source_url": "https://example.com/a"} for p in points]))
+    assert check_spec(_spec(**_bars(["Austin", "San Francisco"], [-26, 20], ["D1", "S4"])), evidence)
+    assert check_spec(_spec(**_bars(["Austin", "Oakland"], [-26, -22], ["D1", "D2"], "From peak / year-over-year")), evidence)
+
+
+def test_total_beside_one_of_its_parts_is_refused():
+    """Ready on 23 Dec 2026: a deal drawn beside a total that the source never says it belongs to."""
+    chart = _bars(["Total Investment", "MUFG Bank Deal"], [7, 4.3], ["S1", "S2"], "Billions", unit_prefix="$", unit_suffix="B")
+    assert "one of its parts" in check_spec(_spec(**chart), _evidence(JAPAN))[0]
+
+
+@pytest.mark.parametrize(
+    ("text", "chart"),
+    [
+        ("Silver was $9 in July 1979. It hit $50 in January 1980 and closed at $10.80 in March 1980.",
+         _bars(["July 1979", "Jan 1980", "March 1980"], [9, 50, 10.8], ["S1", "S2", "S2"], unit_prefix="$", unit_suffix="")),
+        ("The 1-year yield rose to 4.74% on Friday, the highest since 2024. The 10-year yield ended Friday at 4.98%.",
+         _bars(["1-year yield", "10-year yield"], [4.74, 4.98], ["S1", "S2"])),
+        ("Equity purchases were $58.1 billion in the nine months to October 2026, up from $5 billion a year earlier.",
+         _bars(["First 9 mos 2025", "First 9 mos 2026"], [5, 58.1], ["S1", "S1"], unit_prefix="$", unit_suffix="B")),
+        ("Rents rose 4% year-over-year in Miami and 9% year-over-year in Tampa.", _bars(["Miami", "Tampa"], [4, 9], ["S1", "S1"])),
+    ],
+)
+def test_comparable_points_are_still_drawn(text, chart):
+    asset, client = _generate(chart, _evidence(text))
+    assert asset.chart_spec is not None and client.complete_json.call_count == 2
+
+
+@pytest.mark.parametrize("key", ["same_measure", "same_basis", "same_period", "no_part_of_another", "headline_supported", "subtitle_supported"])
+@pytest.mark.parametrize("answer", [False, None, "true"])
+def test_any_doubt_of_the_second_reader_gives_an_illustration(key, answer):
+    evidence = _evidence(SMOKING)
+    points = [{"quote": evidence.items[r].text, "basis": "level", "period": "unknown"} for r in ("S1", "S2")]
+    chart = _bars(["Sweden", "EU average"], [4.6, 20.64], ["S1", "S2"])
+    asset, _ = _generate(chart, evidence, review={**YES, "points": points, key: answer})
+    assert asset.visual_type == "illustration"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"quote": "Average daily smoking across the EU was 20.64% in 2025."},  # not what the source says
+        {"quote": "Average daily smoking across the EU"},  # no figure
+        {"basis": "change over one year"},
+        {"period": "2023"},  # the other point is from 2026
+    ],
+)
+def test_the_second_reader_must_prove_its_yes(change):
+    evidence = _evidence(SMOKING)
+    points = [{"quote": evidence.items[r].text, "basis": "level", "period": "2026"} for r in ("S1", "S2")]
+    points[1].update(change)
+    chart = _bars(["Sweden", "EU average"], [4.6, 20.64], ["S1", "S2"])
+    asset, _ = _generate(chart, evidence, review={**YES, "points": points})
+    assert asset.visual_type == "illustration"
+
+
+@pytest.mark.parametrize("answer", [[], {}, {**YES, "points": "none"}])
+def test_unusable_review_gives_an_illustration(answer):
+    evidence = _evidence(SMOKING)
+    spec = _spec(**_bars(["Sweden", "EU average"], [4.6, 20.64], ["S1", "S2"]))
+    assert chart_review.review_chart(spec, evidence, MagicMock(complete_json=MagicMock(return_value=answer)))
+
+
+def test_unsupported_caption_is_removed_and_the_chart_kept():
+    evidence = _evidence("Mizuho paid $510 million for Avendus. MUFG paid $4.3 billion for a stake in Shriram.")
+    quotes = [{"quote": evidence.items[r].text, "basis": "level", "period": "unknown"} for r in ("S1", "S2")]
+    chart = _bars(["Mizuho", "MUFG"], [0.51, 4.3], ["S1", "S2"], unit_prefix="$", unit_suffix="B", takeaway_note="MUFG made up the largest share.")
+    asset, _ = _generate(chart, evidence, review={**YES, "points": quotes, "takeaway_supported": False})
+    assert asset.chart_spec.takeaway_note == "" and "largest share" not in asset.full_html
+
+
+def test_failed_review_call_gives_an_illustration():
+    evidence = _evidence(SMOKING)
+
+    def answer(system_prompt, **_):
+        if system_prompt == chart_review.SYSTEM_PROMPT:
+            raise RuntimeError("429")
+        return _bars(["Sweden", "EU average"], [4.6, 20.64], ["S1", "S2"])
+
+    client = MagicMock()
+    client.complete_json.side_effect = answer
+    asset = generate_visual_asset(_draft(), _topic(), Settings(), llm_client=client, evidence=evidence)
+    assert asset.visual_type == "illustration" and "could not be checked" in asset.design_notes
+
+
+def test_official_series_are_reviewed_for_their_text_only():
+    evidence = _evidence("Rates are at 6%.")
+    evidence.series["FRED:X"] = _series("FRED:X", "%", 3.0)
+    chart = {"chart_type": "line", "headline": "Rates doubled", "subtitle": "%", "series_refs": ["FRED:X"]}
+    asset, _ = _generate(chart, evidence, review={"headline_supported": True, "subtitle_supported": True, "takeaway_supported": True})
+    assert asset.chart_spec is not None
+    asset, _ = _generate(chart, evidence, review={"headline_supported": False, "subtitle_supported": True})
+    assert asset.visual_type == "illustration"
 
 
 # ---------------------------------------------------------------- drawing
@@ -278,6 +417,7 @@ def test_values_are_short_and_labels_escaped():
     assert format_value(0.705, _spec(unit_prefix="$", unit_suffix="M")) == "$705K"
     assert format_value(0.6, _spec(unit_prefix="$", unit_suffix="")) == "$0.60"
     assert format_value(4, _spec(unit_suffix="yrs")) == "4 yrs"
+    assert [format_value(v, _spec()) for v in (4.98, -4.7, 5, 20.64)] == ["4.98%", "-4.7%", "5%", "20.6%"]
     fragment = render_chart_fragment(_spec(labels=["<b>", "b"], datasets=[{"label": "x", "values": [1, 2]}]), resolve_editorial_theme())
     assert "<b>" not in fragment
 
