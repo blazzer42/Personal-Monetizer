@@ -17,10 +17,11 @@ from typing import Callable, List, Optional
 from src.processors.evidence import figures
 from src.processors.llm_client import GeminiClient, SearchUnavailable
 from src.processors.models import CuratedTopic, IdeaItem
-from src.processors.topic_judge import judge_system, verify_facts
+from src.processors.topic_judge import develop_story, judge_system, make_beat, verify_facts
 from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import scrape_last30days
 from src.scrapers.models import RawPost
+from src.utils.accounts import AccountProfile
 from src.utils.config import Settings, today_line
 from src.utils.logger import get_logger
 
@@ -81,6 +82,30 @@ def research_idea(
     unique = [p for p in posts if not (p.id in seen or seen.add(p.id))]
     unique.sort(key=lambda p: p.score or 0, reverse=True)
     return unique[:16]
+
+
+def find_story(
+    text: str,
+    account: AccountProfile,
+    settings: Settings,
+    emit: Optional[Callable[[str], None]] = None,
+    llm_client: Optional[GeminiClient] = None,
+) -> Optional[IdeaItem]:
+    """On a storytelling account, look for the idea on Wikipedia before searching the news."""
+    text = (text or "").strip()[:MAX_IDEA_CHARS]
+    if not text:
+        return None
+    say = emit or logger.info
+    client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
+    beat = make_beat(account.niche, account.markets, account.editorial_pillars, stories=True)
+    try:
+        idea = develop_story(text, beat, client, emit=say)
+    except Exception as exc:  # The usual research still runs.
+        say(f"Recherche sur Wikipedia impossible : {str(exc)[:120]}")
+        return None
+    if idea is None:
+        say("Histoire introuvable sur Wikipedia : recherche dans les autres sources.")
+    return idea
 
 
 def develop_user_idea(

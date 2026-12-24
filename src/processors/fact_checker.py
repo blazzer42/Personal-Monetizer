@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from src.processors.evidence import contains_quote, figures, is_verified_fact, sentences_of, unsupported_figures
 from src.processors.llm_client import GeminiClient
 from src.processors.models import CuratedTopic, FactCheckReport, GeneratedDraft
+from src.processors.stories import STORY_CATEGORY, STORY_CHECK, excerpt_limit
 from src.scrapers.models import RawPost
 from src.utils.config import Settings, load_prompts_config, today_line
 from src.utils.logger import get_logger
@@ -210,7 +211,7 @@ def fact_check_draft(
             "source": posts_by_id[pid].author_or_subreddit,
             "title": posts_by_id[pid].title,
             "url": posts_by_id[pid].url,
-            "content": posts_by_id[pid].content[:1600],
+            "content": posts_by_id[pid].content[: excerpt_limit(posts_by_id[pid], 1600)],
         }
         for pid in topic.source_post_ids
         if pid in posts_by_id
@@ -223,6 +224,7 @@ def fact_check_draft(
     )
 
     sentences = [s for tweet in draft.tweets for s in sentences_of(tweet)]
+    is_story = any(p.category == STORY_CATEGORY for p in source_posts)
     user_prompt = f"""{today_line()}
 Audit this draft X post and its paired chart numbers for factual accuracy.
 
@@ -252,7 +254,7 @@ For each sentence, `support` is:
 - "none": it adds something they do not state: a cause, a motive, a trend, a general rule drawn from one case, a forecast, a comparison between different periods or measures, an amount presented as part of a total the source does not link it to ("$7 billion in total. X alone spent $4 billion"), or a stronger word than the source.
 - "no_claim": a plain definition or a question.
 Simple arithmetic on source figures counts as "source". Being true in general does not. Judge every part of the sentence: read it together with the sentence before, and one unsupported part makes it "none".
-
+{STORY_CHECK if is_story else ""}
 Return strictly valid JSON:
 {{
   "sentences": [{{"n": 1, "support": "source | none | no_claim", "quote": "passage copied from the source", "fix": "what to remove or change, if none"}}],
@@ -272,7 +274,7 @@ Return strictly valid JSON:
     payload = client.complete_json(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        max_tokens=2048,
+        max_tokens=5000 if is_story else 2048,  # one entry per sentence, and a story has 20 to 30
         temperature=0.1,
     )
 

@@ -159,6 +159,7 @@ Tap the account name at the top of the phone app to switch account, edit one or 
 - Each account has its own ideas, drafts, results, sources, tone, colour and links. An empty field never falls back to the main account.
 - `config/accounts.json` holds the accounts of the repository. Those created on the phone are saved in `data/accounts/<id>/profile.json`, published encrypted with the drafts and restored by the next run.
 - The finance rules, examples and feeds apply to the main account only (`AccountProfile.markets`). The others get the general prompts of `src/processors/themes.py`, limited to their subject.
+- `content_mode: "stories"` makes an account tell true stories instead of the news. Nothing is scraped: hunts read the pages of `sources.wikipedia_pages`, each once, then pages suggested by Gemini. The copies in `config/evergreen/stories.json` (CC BY-SA 4.0) are used when Wikipedia refuses a request. The storytelling rules are in `src/processors/stories.py` and `writer_system_stories` (`config/prompts.json`). The writer and the fact-checker get the passages around every proof, and a sentence that says more about a person than the source does is refused.
 - Automatic runs are off for a new account. Turn them on in **Réglages**: scheduled runs then handle the accounts one after the other. `GEMINI_MAX_CALLS` applies to each, but the Gemini quota is shared.
 - X allows up to 10 accounts with distinct purposes, and forbids posting the same or similar content on several of them.
 

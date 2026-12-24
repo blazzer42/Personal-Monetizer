@@ -12,7 +12,7 @@ ACCOUNT_ID_RE = re.compile(r"^[a-z0-9_]{3,40}$")
 HANDLE_RE = re.compile(r"^@?([A-Za-z0-9_]{1,15})$")
 SUBREDDIT_RE = re.compile(r"^(?:/?r/)?([A-Za-z0-9_]{2,21})$")
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
-FIELDS = {"account_id", "name", "handle", "niche", "tone", "keywords", "feeds", "subreddits", "accent_color", "substack_url"}
+FIELDS = {"account_id", "name", "handle", "niche", "tone", "keywords", "feeds", "subreddits", "accent_color", "substack_url", "content_mode"}
 MAX_ITEMS = 12
 
 
@@ -72,8 +72,12 @@ def apply_account_form(registry: AccountRegistry, form: Dict[str, Any]) -> Accou
     if not COLOR_RE.match(color):
         raise ValueError("Invalid accent_color.")
     keywords = _items(form, "keywords")
-    if not keywords:
+    mode = form.get("content_mode") or base.content_mode
+    if mode not in ("news", "stories"):
+        raise ValueError("Invalid content_mode.")
+    if not keywords and mode == "news":
         raise ValueError("At least one keyword is needed to search for ideas.")
+    same_theme = existing is not None and niche == base.niche
     substack = _text(form, "substack_url", 200)
     account = base.model_copy(
         update={
@@ -82,12 +86,14 @@ def apply_account_form(registry: AccountRegistry, form: Dict[str, Any]) -> Accou
             "niche": niche,
             "tone": _text(form, "tone", 300),
             # Written for the previous theme, they would keep pulling the ideas towards it.
-            "editorial_pillars": base.editorial_pillars if existing and niche == base.niche else [],
+            "editorial_pillars": base.editorial_pillars if same_theme else [],
+            "content_mode": mode,
             "accent_color": color.upper(),
             "sources": base.sources.model_copy(
                 update={
                     "hackernews_queries": keywords,
                     "last30days_queries": keywords,
+                    "wikipedia_pages": base.sources.wikipedia_pages if same_theme else [],
                     "substacks": [_feed(u) for u in _items(form, "feeds")],
                     "subreddits": [
                         {"name": _match(SUBREDDIT_RE, s, "subreddit"), "limit": 10, "category": "account"}

@@ -741,7 +741,8 @@
         <div class="card stackv"><h3>Recherches automatiques</h3><div class="chips">${[[true, 'Activées'], [false, 'Arrêtées']].map(([v, l]) => chip('auto-run', v, l, (cfg.auto_run !== false) === v)).join('')}</div>
         <p class="small muted">Chaque compte activé utilise le même quota Gemini.</p>
         <h3>Posts rédigés chaque matin</h3><div class="chips">${[0, 1, 2, 3, 4].map(n => chip('auto-count', n, n, cfg.auto_generate_count === n)).join('')}</div>
-        <h3>Sources des recherches</h3><div class="chips">${SOURCES.map(([k, l]) => chip('source', k, l, sources.includes(k))).join('')}</div></div>` : ''}
+        <h3>Sources des recherches</h3>${profile().content_mode === 'stories' ? '<p class="small muted">Ce compte raconte des histoires vraies, lues sur Wikipedia.</p>'
+          : `<div class="chips">${SOURCES.map(([k, l]) => chip('source', k, l, sources.includes(k))).join('')}</div>`}</div>` : ''}
       <div class="card stackv"><h3>Apparence</h3><div class="chips">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => chip('theme', k, l, theme === k)).join('')}</div></div>
       ${vault ? '<button class="btn wide" data-do="lock">Verrouiller sur ce téléphone</button>' : ''}
       <a class="btn plain" href="https://github.com/${esc(runtime().repo_slug || 'blazzer42/personal-monetizer')}/actions" target="_blank" rel="noopener">Historique des runs sur GitHub</a>`);
@@ -761,7 +762,7 @@
   function openAccountForm(id) {
     const queued = ops.filter(o => o.action === 'account' && o.payload.account_id === id).pop();
     const a = accounts().find(x => x.account_id === id) || {}, src = a.sources || {};
-    const v = queued ? queued.payload : { name: a.name, handle: a.handle, niche: a.niche, tone: a.tone, keywords: src.hackernews_queries, subreddits: (src.subreddits || []).map(s => s.name),
+    const v = queued ? queued.payload : { name: a.name, handle: a.handle, niche: a.niche, tone: a.tone, content_mode: a.content_mode, keywords: src.hackernews_queries, subreddits: (src.subreddits || []).map(s => s.name),
       feeds: (src.substacks || []).map(s => s.url), accent_color: a.accent_color, substack_url: (a.credentials || {}).substack_publication_url };
     const free = COLORS.find(([c]) => !accounts().some(x => x.accent_color === c)) || COLORS[1];
     const color = v.accent_color || free[0], colors = COLORS.some(([c]) => c === color) ? COLORS : [[color, 'Actuelle'], ...COLORS];
@@ -770,6 +771,8 @@
     sheet(id ? 'Modifier le compte' : 'Nouveau compte', `<form id="accountForm" data-id="${esc(id)}" class="stackv" novalidate>
       ${field('name', 'Nom', 'Ex : Space Facts Lab', 50)}
       ${field('niche', 'Thème, en anglais', 'Ex : Space, planets and rockets', 160)}
+      <fieldset class="stackv"><legend class="label">Type de contenu</legend><div class="chips">${[['news', 'Actualité'], ['stories', 'Histoires vraies']].map(([k, l]) => `<label class="chip swatch"><input type="radio" name="content_mode" value="${k}" ${(v.content_mode || 'news') === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+        <p class="small muted">Les histoires vraies sont lues sur Wikipedia. Les mots-clés et les sites servent seulement à l’actualité.</p></fieldset>
       ${area('keywords', 'Mots-clés de recherche, en anglais', 'Ex : NASA, asteroid, telescope', ', ')}
       ${field('tone', 'Ton (facultatif)', 'Ex : curieux, un peu d’humour', 300)}
       <fieldset class="stackv"><legend class="label">Couleur des images</legend><div class="chips">${colors.map(([c, l]) => `<label class="chip swatch"><input type="radio" name="accent_color" value="${esc(c)}" ${c === color ? 'checked' : ''}>${dot({ accent_color: c })}${l}</label>`).join('')}</div></fieldset>

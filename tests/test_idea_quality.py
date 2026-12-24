@@ -182,7 +182,7 @@ def _marks(value: int) -> dict:
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(topic_judge, "fetch_article", lambda url: None)
-    monkeypatch.setattr(topic_judge, "unused_titles", lambda used, count: [t for t in PAGES if page_id(t) not in used])
+    monkeypatch.setattr(topic_judge, "unused_titles", lambda used, count, pages=None: [t for t in PAGES if page_id(t) not in used])
     monkeypatch.setattr(topic_judge, "fetch_page", lambda title: PAGES[title])
 
 
