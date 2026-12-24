@@ -137,6 +137,8 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 
 `GEMINI_SEARCH_MODEL` (empty by default) turns on Google Search for research. It needs a Gemini key with billing.
 
+**Review of drafts**: each sentence of a post is compared with its sources. The model must quote its proof and code looks for that quote. A cause, a forecast or a general rule the source does not state keeps the draft in "À revoir" (6/10 at most). The reviewer gives five whole marks and the overall score is computed in code; the bar is `MIN_CRITIC_SCORE` (7.5).
+
 At most one AI story per hunt. In the daily automatic run, a draft under `MIN_CRITIC_SCORE` or with an unconfirmed figure goes back to the ideas with the reason. `GEMINI_EDITOR_MODEL` (default `gemini-3.5-flash`) chooses the ideas and writes the posts.
 
 ## Running Tests

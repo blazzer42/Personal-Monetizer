@@ -60,7 +60,7 @@ class Settings(BaseModel):
     # Strategy & quality gates
     monetization_stage: MonetizationStage = "growth"
     human_validation_required: bool = True
-    min_critic_score: float = Field(default=9.0, ge=1.0, le=10.0)
+    min_critic_score: float = Field(default=7.5, ge=1.0, le=10.0)
     max_revision_rounds: int = Field(default=2, ge=0, le=3)
     enable_live_fact_check: bool = True
 
@@ -131,7 +131,7 @@ def load_settings(stage_override: Optional[MonetizationStage] = None) -> Setting
         gemini_editor_model=os.getenv("GEMINI_EDITOR_MODEL") or "gemini-3.5-flash",
         monetization_stage=raw_stage,  # type: ignore[arg-type]
         human_validation_required=_parse_bool(os.getenv("HUMAN_VALIDATION_REQUIRED"), default=True),
-        min_critic_score=float(os.getenv("MIN_CRITIC_SCORE", "9.0")),
+        min_critic_score=float(os.getenv("MIN_CRITIC_SCORE", "7.5")),
         max_revision_rounds=int(os.getenv("MAX_REVISION_ROUNDS", "2")),
         enable_live_fact_check=_parse_bool(os.getenv("ENABLE_LIVE_FACT_CHECK"), default=True),
         x_bearer_token=os.getenv("X_BEARER_TOKEN") or None,
