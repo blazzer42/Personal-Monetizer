@@ -1,11 +1,11 @@
 // Installable app shell. Pages and state come from the network first, with the last copy
 // used offline. Charts are kept by content hash, so they load once.
-const SHELL = 'studio-shell-4f42d55fae';
+const SHELL = 'studio-shell-ed48ca411e';
 // Renamed when the site became encrypted: the readable copies of the old version are deleted.
 const DATA = 'studio-data-2';
 const MEDIA = 'studio-media-2';
 const MAX_CHARTS = 60;
-const FILES = ['./', 'app.css?v=4f42d55fae', 'core.js?v=4f42d55fae', 'vault.js?v=4f42d55fae', 'app.js?v=4f42d55fae', 'manifest.webmanifest', 'icon-192.png'];
+const FILES = ['./', 'app.css?v=ed48ca411e', 'core.js?v=ed48ca411e', 'vault.js?v=ed48ca411e', 'app.js?v=ed48ca411e', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
