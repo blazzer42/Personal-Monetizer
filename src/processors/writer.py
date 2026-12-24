@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft
 from src.scrapers.models import RawPost
+from src.processors.themes import general_blueprint, is_markets, writer_system
 from src.utils.config import Settings, load_brand_config, load_prompts_config, load_strategy_config, today_line
 from src.utils.logger import get_logger
 from src.utils.skill_loader import load_writer_skill_guidelines
@@ -24,7 +25,12 @@ from src.utils.skill_loader import load_writer_skill_guidelines
 logger = get_logger(__name__)
 
 
-def _format_blueprint(effective_format: ContentFormat) -> str:
+def _format_blueprint(effective_format: ContentFormat, markets: bool = True) -> str:
+    text = _blueprint(effective_format)
+    return text if markets else general_blueprint(text)
+
+
+def _blueprint(effective_format: ContentFormat) -> str:
     """Return ONLY the targeted format blueprint so simple X posts stay simple and articles go deep."""
     if effective_format == "single_post":
         return """FORMAT BLUEPRINT — SIMPLE X POST ("single_post"):
@@ -221,10 +227,13 @@ def generate_draft(
     acct_handle = (account_context or {}).get("handle") or brand.handle
     acct_niche = (account_context or {}).get("niche") or "Global Economy, Stocks & Macro"
     acct_lang = (account_context or {}).get("language") or brand.language or "en"
+    tone = str((account_context or {}).get("tone") or "").strip()
     lang_label = "French" if acct_lang.lower().startswith("fr") else "idiomatic English"
 
     stage = settings.monetization_stage
     stage_cfg = strategy.get("monetization_stages", {}).get(stage, {})
+
+    cta_style = str(stage_cfg.get("cta_style") or "No CTA in tweet 1.").replace("{handle}", acct_handle)
 
     posts_by_id: Dict[str, RawPost] = {p.id: p for p in source_posts}
     referenced_context = [
@@ -281,14 +290,15 @@ def generate_draft(
 
     perf_block = str((account_context or {}).get("performance_notes") or "")
     newsletter_url = str((account_context or {}).get("newsletter_url") or "")
-    system_prompt = prompts.get("writer_system", "You are a sharp independent analyst writer.")
+    system_prompt = writer_system(prompts, account_context)
     if skill_guidelines:
         system_prompt = f"{system_prompt}\n\n{skill_guidelines}"
 
     user_prompt = f"""{today_line()}
 Write publish-ready {lang_label} content for {acct_name} ({acct_handle}).
 Publication niche: {acct_niche}.
-Monetization stage: "{stage}" ({stage_cfg.get("cta_style", "")}).
+{f"Voice of this account, within the rules above: {tone}" if tone else ""}
+Monetization stage: "{stage}" ({cta_style}).
 
 Topic brief (output final publishable copy strictly in {lang_label}):
 {json.dumps(topic_brief, ensure_ascii=False, separators=(",", ":"))}
@@ -299,10 +309,10 @@ Primary source excerpts (grounding ONLY—write 100% original prose):
 {perf_block}
 
 Rules for every format: use only figures present in the brief, the sources or the market data, and attribute a cause to its source when it is a theory; no hashtags; no engagement bait ("Like if", "RT if", "Bookmark this", "Follow for more", "This is huge"); at most one exclamation mark; vary sentence length.
-CTA placement: {stage_cfg.get("cta_style", "No CTA in tweet 1.")}
+CTA placement: {cta_style}
 Newsletter link for `link_reply` (only if not empty): {newsletter_url or "none yet"}
 
-{_format_blueprint(effective_format)}
+{_format_blueprint(effective_format, is_markets(account_context))}
 
 Extra tier fields:
 - `x_article_markdown`: {"REQUIRED (700-1050 words clean Markdown for X Articles, no raw pipe tables)." if include_x_article else "null"}
@@ -411,7 +421,7 @@ def _fit_with_links(text: str, limit: int = 280) -> str:
 
 REWRITE_PRESETS = {
     "stronger_hook": "Rewrite tweet 1 with a much stronger hook: lead with the most surprising verified number or contrast in the first 8 words. Keep the other tweets unless they now repeat it.",
-    "simpler": "Make every tweet simpler for a general audience: shorter words, explain or remove any finance jargon, add one everyday comparison people feel.",
+    "simpler": "Make every tweet simpler for a general audience: shorter words, explain or remove any jargon, add one everyday comparison people feel.",
     "shorter": "Make the copy about 30% shorter. Cut filler, keep the key number and the payoff.",
     "question": "End the last tweet with one specific question normal people can answer from their own life (never 'Thoughts?').",
     "variant": "Write a fresh alternative version of the same post with a different angle on the same verified facts.",
@@ -425,6 +435,7 @@ def rewrite_tweets(
     topic_title: str = "",
     key_facts: Optional[List[str]] = None,
     llm_client: Optional[GeminiClient] = None,
+    account_context: Optional[Dict[str, Any]] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Rewrite an existing tweet set following one short instruction (phone "rewrite" chips).
@@ -451,7 +462,7 @@ Instruction from the editor: {resolved}
 Rules: keep exactly {len(tweets)} tweet(s), each <= 270 characters, zero em-dashes, zero hashtags, no new numbers.
 Return strictly valid JSON: {{"tweets": ["..."], "hook_variants": ["2 alternative versions of tweet 1"]}}"""
     payload = client.complete_json(
-        system_prompt=prompts.get("writer_system", "You are a sharp independent analyst writer."),
+        system_prompt=writer_system(prompts, account_context),
         user_prompt=user_prompt,
         max_tokens=2048,
         temperature=0.6,

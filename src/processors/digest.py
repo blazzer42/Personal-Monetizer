@@ -74,7 +74,7 @@ def build_weekly_digest(store: PipelineStore, dry_run: bool = False) -> Optional
         title=f"The {len(stories)} charts that explained the week of {(now - timedelta(days=6)).strftime('%b %-d')}",
         angle=(
             "Weekly roundup issue. For each story: a '## ' heading that states the takeaway, the key number, "
-            "and 3-4 plain sentences on why it matters to a normal person's money. Then put <!-- PAYWALL --> "
+            "and 3-4 plain sentences on why it matters to a normal person. Then put <!-- PAYWALL --> "
             "and go deeper on the single most important story: the mechanism, the history, what to watch next week."
         ),
         why_it_works="Résumé hebdo des posts qui ont le mieux marché : la newsletter recycle ce qui a prouvé son intérêt.",

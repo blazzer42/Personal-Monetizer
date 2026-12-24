@@ -17,7 +17,7 @@ from typing import Callable, List, Optional
 from src.processors.evidence import figures
 from src.processors.llm_client import GeminiClient, SearchUnavailable
 from src.processors.models import CuratedTopic, IdeaItem
-from src.processors.topic_judge import TOPIC_JUDGE_SYSTEM, verify_facts
+from src.processors.topic_judge import judge_system, verify_facts
 from src.scrapers.hackernews import scrape_hackernews
 from src.scrapers.last30days_scraper import scrape_last30days
 from src.scrapers.models import RawPost
@@ -87,6 +87,7 @@ def develop_user_idea(
     text: str,
     settings: Settings,
     account_niche: Optional[str] = None,
+    markets: bool = True,
     posts: Optional[List[RawPost]] = None,
     llm_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
@@ -165,7 +166,7 @@ Return ONLY a JSON object (no prose, no code fence) with these keys:
   "source_post_ids": ["ids from the posts above that you used"],
   "web_sources": [{{"title": "Page title", "url": "https://..."}}]
 }}"""
-        ask = partial(client.complete_json, system_prompt=TOPIC_JUDGE_SYSTEM, max_tokens=3000, temperature=0.3)
+        ask = partial(client.complete_json, system_prompt=judge_system(markets), max_tokens=3000, temperature=0.3)
         try:
             payload = ask(user_prompt=user_prompt, use_google_search=True)
         except SearchUnavailable:

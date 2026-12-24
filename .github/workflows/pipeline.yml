@@ -30,6 +30,7 @@ on:
           - weekly_digest
           - status
           - delete
+          - account
           - deploy_only
       account_id:
         description: "Target account ID (e.g. market_signal_lab, cyber_signal_desk)"
@@ -116,8 +117,9 @@ concurrency:
 jobs:
   run-pipeline:
     runs-on: ubuntu-latest
-    # A stuck Gemini call must not hold the single concurrency slot for 6 hours.
-    timeout-minutes: 25
+    # A stuck Gemini call must not hold the single concurrency slot for 6 hours. A scheduled run
+    # handles every account that has automatic runs turned on, one after the other.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -243,7 +245,7 @@ jobs:
           fi
           if [ "$IS_SCHEDULED" = "true" ]; then
             # Sources and counts chosen in the studio ("Prochain run auto").
-            EXTRA_FLAGS+=(--from-config)
+            EXTRA_FLAGS+=(--from-config --every-account)
           fi
 
           run_action() {

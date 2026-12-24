@@ -140,7 +140,10 @@ def _export_account_state(
         "account_id": acct.account_id,
         "account": acct.model_dump(),
         "updated_at": state.updated_at,
-        "config": state.config.model_dump(),
+        "config": {
+            **state.config.model_dump(),
+            "auto_run": state.config.runs_automatically(acct.account_id == FLAGSHIP_ACCOUNT_ID),
+        },
         "ideas": ideas_payload,
         "activity_log": [ev.model_dump() for ev in state.activity_log],
         "runtime": {
@@ -188,9 +191,9 @@ def build_pages_site(
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     settings = load_settings()
-    registry = AccountRegistry(path=accounts_path)
-    accounts = registry.list_accounts()
     base_data_dir = Path(store_path).parent if Path(store_path) != DEFAULT_STORE_PATH else DATA_DIR
+    registry = AccountRegistry(path=accounts_path, profiles_dir=base_data_dir / "accounts")
+    accounts = registry.list_accounts()
 
     accounts_state: Dict[str, Dict[str, Any]] = {}
     for acct in accounts:
@@ -228,6 +231,9 @@ def build_pages_site(
                 shutil.copy2(acct_store, dest_acct / "pipeline_store.json")
             if acct_hist.is_file():
                 shutil.copy2(acct_hist, dest_acct / "history.json")
+            profile = acct_store.parent / "profile.json"
+            if profile.is_file():
+                shutil.copy2(profile, dest_acct / "profile.json")
 
     default_id = registry.get_default_account_id()
     root_state = {

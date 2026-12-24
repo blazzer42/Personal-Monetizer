@@ -65,7 +65,7 @@ def _send_discord_draft(webhook_url: str, draft: GeneratedDraft) -> bool:
 
     png_path = Path(draft.visual.png_path) if draft.visual and draft.visual.png_path else None
     payload = {
-        "content": f"New finance draft ready for review: **{draft.topic_title}**",
+        "content": f"New draft ready for review: **{draft.topic_title}**",
         "embeds": [embed],
     }
 

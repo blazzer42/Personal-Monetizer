@@ -66,7 +66,7 @@ def detect_ai_tells(
     if tweets and re.search(r"\bfollow\b|\bsubscribe\b|substack\.com|https?://", tweets[0], flags=re.IGNORECASE):
         hits.append("CTA or link in tweet 1 (kills the hook and the reach; move it to the last tweet or the first reply)")
     if tweets and any(re.search(r"(?<!\w)#\w", t) for t in tweets):
-        hits.append("Hashtags in the post (read as spam on finance X)")
+        hits.append("Hashtags in the post (read as spam on X)")
     for idx, tweet in enumerate(tweets, start=1):
         if "—" in tweet:
             hits.append(f"Tweet {idx} uses em-dash (—); prefer period or clean line break")
@@ -200,9 +200,9 @@ def review_draft_as_creator(
     illustrated = bool(draft.visual and draft.visual.visual_type == "illustration")
     chart_check = (
         """2. `chart_authenticity_score`: The attached PNG is an ILLUSTRATION on purpose (no data to plot). Do its objects show the subject of the post, without suggesting anything false? Score >= 8 if the link is clear, <= 5 if it is unrelated. Never ask for a chart, figures, axes or units.
-3. `scroll_stop_visual_score`: At phone size (360px wide), is the subject recognised in one second? The flat blue style and the short headline are our house style: never penalize them."""
+3. `scroll_stop_visual_score`: At phone size (360px wide), is the subject recognised in one second? The flat one-colour style and the short headline are our house style: never penalize them."""
         if illustrated
-        else """2. `chart_authenticity_score`: Inspect the attached PNG. Does it plot real quantities as shapes (bars, columns, line, 100 squares), and does it prove what the post claims? Score <= 5 if it is mostly text or unrelated to the post. The large blue figure, thick bars and white background are our house style: never penalize them.
+        else """2. `chart_authenticity_score`: Inspect the attached PNG. Does it plot real quantities as shapes (bars, columns, line, 100 squares), and does it prove what the post claims? Score <= 5 if it is mostly text or unrelated to the post. The large coloured figure, thick bars and white background are our house style: never penalize them.
 3. `scroll_stop_visual_score`: At phone size (360px wide), is the message understood in 3 seconds? Penalize overlapping or cut-off text, missing units, unclear labels."""
     )
 
@@ -224,7 +224,7 @@ First write `main_weakness`: every draft has one. Then give each mark as a whole
 Two drafts are rarely equal on every line: do not give the same mark everywhere.
 1. `human_voice_score`: Sounds like a person telling a friend. Lower for stock phrases, a moral at the end, or vague words ("massive", "betting big").
 {chart_check}
-4. `engagement_potential_score`: Would someone outside finance stop, and repeat it to a friend? 8 needs a real surprise in the first sentence. A routine data release or a deal between companies is 5 or less.
+4. `engagement_potential_score`: Would someone who does not follow this field stop, and repeat it to a friend? 8 needs a real surprise in the first sentence. A routine data release or a deal between companies is 5 or less.
 5. `clarity_and_story_score`: One idea, understood at first reading, with depth suited to `{draft.format_type}`. Lower for unexplained jargon ("basis points", "yield curve") or several ideas.
 
 Write `recommendations` (2 to 4 short bullet recommendations) and `summary` in clear FRENCH for the creator's Studio dashboard.

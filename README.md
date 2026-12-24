@@ -152,6 +152,16 @@ The Studio is served on port `8000` (put behind Caddy/Nginx with HTTPS) and pers
 
 At most one AI story per hunt. In the daily automatic run, a draft under `MIN_CRITIC_SCORE` or with an unconfirmed figure goes back to the ideas with the reason. `GEMINI_EDITOR_MODEL` (default `gemini-3.5-flash`) chooses the ideas and writes the posts.
 
+## Several accounts
+
+Tap the account name at the top of the phone app to switch account, edit one or create another (name, subject, keywords, tone, colour, X handle, Substack, feeds).
+
+- Each account has its own ideas, drafts, results, sources, tone, colour and links. An empty field never falls back to the main account.
+- `config/accounts.json` holds the accounts of the repository. Those created on the phone are saved in `data/accounts/<id>/profile.json`, published encrypted with the drafts and restored by the next run.
+- The finance rules, examples and feeds apply to the main account only (`AccountProfile.markets`). The others get the general prompts of `src/processors/themes.py`, limited to their subject.
+- Automatic runs are off for a new account. Turn them on in **Réglages**: scheduled runs then handle the accounts one after the other. `GEMINI_MAX_CALLS` applies to each, but the Gemini quota is shared.
+- X allows up to 10 accounts with distinct purposes, and forbids posting the same or similar content on several of them.
+
 ## Running Tests
 
 ```bash

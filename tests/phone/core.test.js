@@ -147,3 +147,22 @@ test('actions and edits saved by the previous app version are kept', () => {
   assert.equal(ops[0].status, 'published');
   assert.deepEqual(ops[2].fields, { tweets: ['mine'] });
 });
+
+test('the account form is cleaned, and a mistake names its field', () => {
+  const ok = { name: ' Space  Lab ', handle: 'SpaceLab', niche: 'Space', keywords: 'NASA, asteroid,\nNASA', feeds: 'https://a.substack.com\nhttps://b.org/rss', subreddits: 'r/space, astronomy', accent_color: '#6D28D9', substack_url: '' };
+  const { payload } = C.accountForm(ok, 'compte_1');
+  assert.equal(payload.name, 'Space Lab');
+  assert.equal(payload.handle, '@SpaceLab');
+  assert.deepEqual(payload.keywords, ['NASA', 'asteroid']);
+  assert.deepEqual(payload.subreddits, ['space', 'astronomy']);
+  assert.equal(payload.feeds.length, 2);
+  for (const [field, value] of [['name', ' '], ['handle', '@a b'], ['niche', ''], ['keywords', ' , '], ['feeds', 'example.com'], ['subreddits', 'a-b'], ['substack_url', 'http://x.com']]) {
+    assert.equal(C.accountForm({ ...ok, [field]: value }, 'compte_1').field, field);
+  }
+  assert.equal(C.accountForm({ ...ok, handle: '' }, 'compte_1').payload.handle, '');
+});
+
+test('the author of a pasted link is read, except in anonymous links', () => {
+  assert.equal(C.postAuthor('https://x.com/EquityOpenLab/status/12345'), 'EquityOpenLab');
+  assert.equal(C.postAuthor('https://x.com/i/status/12345'), null);
+});
