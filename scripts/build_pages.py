@@ -38,7 +38,7 @@ logger = get_logger(__name__)
 PHONE_DIR = PROJECT_ROOT / "src" / "web" / "phone"
 UNSOURCED_CHARTS = PROJECT_ROOT / "config" / "unsourced_charts.json"
 ICONS_DIR = PROJECT_ROOT / "src" / "web" / "static"
-PHONE_FILES = ("index.html", "app.css", "core.js", "app.js", "sw.js", "manifest.webmanifest")
+PHONE_FILES = ("index.html", "app.css", "core.js", "vault.js", "app.js", "sw.js", "manifest.webmanifest")
 
 
 def _copy_phone_app(out: Path) -> None:
