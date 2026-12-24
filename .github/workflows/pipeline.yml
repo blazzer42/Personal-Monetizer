@@ -132,8 +132,21 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install Python dependencies (fast via uv)
+        env:
+          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
+        run: |
+          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ] || [ "$ACTION" = "weekly_digest" ]; then
+            uv pip install --system -r requirements.txt
+          else
+            uv pip install --system -r requirements-hunt.txt
+          fi
+
       - name: Restore durable state & media from gh-pages branch
         id: restore
+        env:
+          STUDIO_CODE: ${{ secrets.STUDIO_CODE }}
+          STUDIO_CODE_PREVIOUS: ${{ secrets.STUDIO_CODE_PREVIOUS }}
         run: |
           set -euo pipefail
           mkdir -p data/drafts data/accounts
@@ -142,6 +155,8 @@ jobs:
           if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
             git fetch origin gh-pages --depth=1
             git worktree add _pages_prev origin/gh-pages
+            # Decrypts the published data. Stops here when STUDIO_CODE is missing, wrong or too weak.
+            python scripts/vault.py open _pages_prev
             [ -f _pages_prev/pipeline_store.json ] && cp _pages_prev/pipeline_store.json data/pipeline_store.json
             [ -f _pages_prev/history.json ] && cp _pages_prev/history.json data/history.json
             if [ -d _pages_prev/accounts ]; then
@@ -162,16 +177,6 @@ jobs:
             git worktree remove --force _pages_prev
           else
             echo "No gh-pages branch yet: initializing a fresh store."
-          fi
-
-      - name: Install Python dependencies (fast via uv)
-        env:
-          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
-        run: |
-          if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ] || [ "$ACTION" = "weekly_digest" ]; then
-            uv pip install --system -r requirements.txt
-          else
-            uv pip install --system -r requirements-hunt.txt
           fi
 
       - name: Install Playwright Chromium (only when generating charts)
@@ -203,6 +208,8 @@ jobs:
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          STUDIO_CODE: ${{ secrets.STUDIO_CODE }}
+          STUDIO_CODE_PREVIOUS: ${{ secrets.STUDIO_CODE_PREVIOUS }}
           # Workflow inputs are untrusted text: they reach the script only as environment
           # variables (never interpolated into the shell), and cli_actions.py validates them.
           IN_ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
@@ -239,18 +246,30 @@ jobs:
             EXTRA_FLAGS+=(--from-config)
           fi
 
-          python src/cli_actions.py \
-            --action "$IN_ACTION" \
-            --account-id "$IN_ACCOUNT_ID" \
-            --idea-id "$IN_IDEA_ID" \
-            --status "$IN_TARGET_STATUS" \
-            --stage "$IN_STAGE" \
-            --format "$IN_FORMAT" \
-            --visual-style "$IN_VISUAL_STYLE" \
-            --sources "$IN_SOURCES" \
-            --payload "$IN_PAYLOAD" \
-            --request-id "$IN_REQUEST_ID" \
-            "${EXTRA_FLAGS[@]}"
+          run_action() {
+            python src/cli_actions.py \
+              --action "$IN_ACTION" \
+              --account-id "$IN_ACCOUNT_ID" \
+              --idea-id "$IN_IDEA_ID" \
+              --status "$IN_TARGET_STATUS" \
+              --stage "$IN_STAGE" \
+              --format "$IN_FORMAT" \
+              --visual-style "$IN_VISUAL_STYLE" \
+              --sources "$IN_SOURCES" \
+              --payload "$IN_PAYLOAD" \
+              --request-id "$IN_REQUEST_ID" \
+              "${EXTRA_FLAGS[@]}"
+          }
+          if [ -z "$STUDIO_CODE" ]; then run_action; exit 0; fi
+          # Anyone can read the logs of a public repository: they quote drafts, so they are
+          # published encrypted with the rest (see "Private access" in the README).
+          code=0
+          GITHUB_STEP_SUMMARY='' run_action > data/run.log 2>&1 || code=$?
+          if [ "$code" -ne 0 ]; then
+            kind="$(grep -oE '^[A-Za-z_.]*(Error|Exception|Interrupt|Exit)' data/run.log | tail -1 || true)"
+            echo "::error::Action failed (${kind:-exit code $code}). The full log is encrypted on the site."
+          fi
+          exit "$code"
 
       # Build and deploy even when the action failed, so the phone shows the error
       # (engine.py stores error_message on the idea) instead of a run that silently vanished.
@@ -262,9 +281,18 @@ jobs:
             --output-dir _site \
             --repo "${{ github.repository }}" \
             --workflow "pipeline.yml"
+          if [ -f data/run.log ]; then cp data/run.log _site/run.log; fi
+
+      - name: Encrypt the bundle with STUDIO_CODE
+        id: seal
+        if: ${{ always() && steps.restore.outcome == 'success' && hashFiles('_site/state.json') != '' }}
+        env:
+          STUDIO_CODE: ${{ secrets.STUDIO_CODE }}
+          STUDIO_CODE_PREVIOUS: ${{ secrets.STUDIO_CODE_PREVIOUS }}
+        run: python scripts/vault.py seal _site
 
       - name: Publish Workflow Studio to gh-pages branch (history kept)
-        if: ${{ always() && steps.restore.outcome == 'success' && hashFiles('_site/state.json') != '' }}
+        if: ${{ always() && steps.seal.outcome == 'success' }}
         env:
           RUN_LABEL: ${{ github.event.inputs.action || 'scheduled' }} #${{ github.run_number }}
         run: |
@@ -298,7 +326,8 @@ jobs:
           exit 1
 
       - name: Upload daily drafts & PNG charts artifact
-        if: always()
+        # Artifacts of a public repository can be downloaded by any GitHub user.
+        if: ${{ always() && steps.seal.outputs.sealed == 'false' }}
         uses: actions/upload-artifact@v4
         with:
           name: daily-drafts-${{ github.run_number }}

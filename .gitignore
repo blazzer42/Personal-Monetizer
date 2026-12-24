@@ -35,6 +35,8 @@ wheels/
 _site/
 _pages_prev/
 data/history.json
+data/vault_header.bin
+data/run.log
 data/pipeline_store.json
 data/pipeline_store.tmp
 data/secrets_vault.json

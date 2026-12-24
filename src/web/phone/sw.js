@@ -1,10 +1,11 @@
 // Installable app shell. Pages and state come from the network first, with the last copy
 // used offline. Charts are kept by content hash, so they load once.
 const SHELL = 'studio-shell-__BUILD__';
-const DATA = 'studio-data';
-const MEDIA = 'studio-media';
+// Renamed when the site became encrypted: the readable copies of the old version are deleted.
+const DATA = 'studio-data-2';
+const MEDIA = 'studio-media-2';
 const MAX_CHARTS = 60;
-const FILES = ['./', 'app.css?v=__BUILD__', 'core.js?v=__BUILD__', 'app.js?v=__BUILD__', 'manifest.webmanifest', 'icon-192.png'];
+const FILES = ['./', 'app.css?v=__BUILD__', 'core.js?v=__BUILD__', 'vault.js?v=__BUILD__', 'app.js?v=__BUILD__', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -45,10 +46,10 @@ async function chart(req) {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.endsWith('/state.json')) {
+  if (/\/state\.(json|enc)$/.test(url.pathname)) {
     // The page adds ?t=… to skip the CDN cache: store one copy, not one per refresh.
     e.respondWith(networkFirst(e.request, DATA, url.origin + url.pathname));
-  } else if (url.pathname.includes('/media/') && url.searchParams.has('v')) {
+  } else if (/\/(media|f)\//.test(url.pathname) && url.searchParams.has('v')) {
     e.respondWith(chart(e.request));
   } else if (e.request.mode === 'navigate') {
     e.respondWith(networkFirst(e.request, SHELL, new URL('./', location.href).href));

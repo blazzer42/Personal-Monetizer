@@ -89,6 +89,7 @@ python src/main.py --stage substack_bundle
 2. Run **Actions → Financial Content Pipeline → Run workflow** once (`action=hunt` or `deploy_only`) to create the `gh-pages` branch.
 3. Go to **Settings → Pages → Build and deployment → Branch**: select **`gh-pages`** / **`(root)`** → **Save**.
 4. Open `https://<your-username>.github.io/Personal-Monetizer/` and paste a **GitHub Fine-Grained Token** (*Actions: Read and write* on this repo only) in the top bar to trigger **Hunt** / **Generate** buttons directly from the web page while keeping `GEMINI_API_KEY` safe in GitHub Secrets.
+5. Protect the site with a code: see [Private access](#private-access). Without it, everything published is readable by anyone.
 
 ### Use it from your phone (PC off)
 
@@ -108,7 +109,17 @@ Brand assets (logo in the chart style) are in `brand/`.
 
 No paid X API needed for this flow. The local studio keeps the API auto-publish for when you have a key.
 
-> The repo is public, so the `gh-pages` branch (including paid newsletter drafts) is readable by anyone. Make the repo private (Pages on a private repo needs GitHub Pro) before posting paid content.
+### Private access
+
+GitHub Pages cannot ask for a password, so the site is published **encrypted** and the phone app decrypts it with your code (AES-256-GCM, key derived with PBKDF2, 600,000 rounds). Drafts, charts, ideas, history, run logs and the texts sent by the phone are all covered. What stays public: the code of this repo, the names and times of the runs.
+
+1. **Settings → Secrets and variables → Actions → New repository secret**, name `STUDIO_CODE`. The encrypted files can be downloaded by anyone, so a short code could be guessed by trying them all: use five random words (at least 12 characters, not only digits). Keep it in a password manager: **nobody can recover it**.
+2. Run **Actions → Financial Content Pipeline** once with `action=deploy_only`. The app now asks for the code, once per device. *Réglages → Verrouiller sur ce téléphone* asks for it again.
+3. Run **Actions → Erase public history** and type `EFFACER`. It deletes the readable versions published before, the old runs, their logs and artifacts. It cannot be undone. The current data is kept.
+
+- **Change the code**: put the new one in `STUDIO_CODE` and the old one in `STUDIO_CODE_PREVIOUS`, run `deploy_only`, then delete `STUDIO_CODE_PREVIOUS`.
+- **If the secret is missing or wrong** once the site is encrypted, runs stop before publishing anything.
+- **Read the log of the last run**: in a checkout of `gh-pages`, `STUDIO_CODE=… python <main checkout>/scripts/vault.py open .`, then open `run.log`.
 
 ## Shared VPS Deployment (Docker Compose)
 

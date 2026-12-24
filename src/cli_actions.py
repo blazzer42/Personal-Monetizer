@@ -27,6 +27,7 @@ from src.utils.accounts import (
 from src.utils.config import MonetizationStage, load_settings
 from src.utils.logger import get_logger
 from src.utils.pipeline_store import PipelineStore
+from src.utils.vault import open_payload
 
 logger = get_logger(__name__)
 
@@ -283,7 +284,9 @@ def _on_sigterm(signum, frame):  # noqa: ANN001
 def main(argv: Optional[List[str]] = None) -> None:
     signal.signal(signal.SIGTERM, _on_sigterm)
     try:
-        _run(parse_args(argv))
+        args = parse_args(argv)
+        args.payload = open_payload(args.payload)
+        _run(args)
     finally:
         from src.processors.llm_client import USAGE, usage_summary
 

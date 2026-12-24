@@ -1,7 +1,7 @@
 /* Phone app: screens and taps. The rules (sync, sorting, wording) live in core.js. */
 (function () {
   'use strict';
-  const C = window.Core;
+  const C = window.Core, V = window.Vault;
   const { esc } = C;
   const $ = id => document.getElementById(id);
 
@@ -15,7 +15,7 @@
   };
   // Keys shared with the previous version, so the token and settings carry over.
   const K = { token: 'pm_github_pat', account: 'pm_active_account_id', theme: 'pm_ui_theme', idea: 'pm_idea_draft',
-    ops: 'pm_ops', failed: 'pm_failed', before: 'pm_before_rewrite', replies: 'pm_replies_sent', seen: 'pm_seen' };
+    ops: 'pm_ops', failed: 'pm_failed', before: 'pm_before_rewrite', replies: 'pm_replies_sent', seen: 'pm_seen', stash: 'pm_stash' };
 
   let server = null;        // last state.json
   let loadError = false;
@@ -25,6 +25,8 @@
   let authError = '';       // why GitHub refuses the token
   let account = store.text(K.account) || 'market_signal_lab';
   const ui = { tab: 'publish', draft: null, seq: [], open: new Set(), scroll: {}, publish: null };
+  let vault = null;         // { id, key } once the code has been typed, null while the site is not encrypted
+  let locked = null;        // the encrypted state waiting for the code
   const files = {};         // idea id -> File | 'loading' | null, ready before the tap because sharing needs it at once
 
   const token = () => store.text(K.token).trim();
@@ -44,6 +46,35 @@
   const builtAt = () => (server && (server.built_at || (raw() || {}).updated_at)) || '';
   const runtime = () => (raw() || {}).runtime || {};
   const chartUrl = i => i.media_url ? `${i.media_url}?v=${encodeURIComponent(i.media_version || i.draft.created_at || '')}` : null;
+
+  /* ---------- Charts: decrypted when they come near the screen ---------- */
+  const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350'/%3E";
+  const charts = {};        // url -> blob: address
+  const chartJobs = {};
+  const isSealed = url => url.startsWith('./f/');
+  const shownSrc = url => isSealed(url) ? charts[url] || BLANK : url;
+  const img = (url, attrs) => `<img src="${esc(shownSrc(url))}" ${isSealed(url) ? `data-chart="${esc(url)}"` : ''} ${attrs}>`;
+  async function chartBlob(url) {
+    const res = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+    if (!res.ok) throw new Error('image');
+    if (!isSealed(url)) return res.blob();
+    const label = url.slice(2).split('?')[0];
+    return new Blob([await V.decrypt(vault.key, new Uint8Array(await res.arrayBuffer()), label)], { type: 'image/png' });
+  }
+  function loadChart(url) {
+    if (charts[url] || !vault) return Promise.resolve();
+    return chartJobs[url] = chartJobs[url] || chartBlob(url).then(blob => {
+      if (!vault) return;
+      charts[url] = URL.createObjectURL(blob);
+      document.querySelectorAll('img[data-chart]').forEach(el => { if (el.dataset.chart === url) el.src = charts[url]; });
+      // Same picture, already on screen: no need to redraw the page for it.
+      if (server) drawn.view = viewHtml(ui.draft && find(ui.draft));
+    }).catch(() => {}).finally(() => { delete chartJobs[url]; });
+  }
+  const nearby = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { nearby.unobserve(e.target); loadChart(e.target.dataset.chart); }
+  }), { rootMargin: '400px' });
+  const watchCharts = root => root.querySelectorAll('img[data-chart]').forEach(el => { if (!charts[el.dataset.chart]) nearby.observe(el); });
 
   /* ---------- GitHub ---------- */
   function gh(path, options) {
@@ -68,6 +99,8 @@
         mark({ state: 'sending', rid, sentAt: now() });
         let res;
         try {
+          // GitHub shows the inputs of a run in its public log.
+          if (vault && d.inputs.payload) d.inputs.payload = 'enc:' + await V.encrypt(vault.key, d.inputs.payload, 'payload');
           res = await gh(`${workflow()}/dispatches`, {
             method: 'POST', keepalive: !!leaving, body: JSON.stringify({ ref: 'main', inputs: { ...d.inputs, request_id: rid } }),
           });
@@ -101,15 +134,52 @@
   function schedule(delay) { clearTimeout(timer); if (!document.hidden) timer = setTimeout(refresh, delay); }
 
   async function loadState() {
-    const res = await fetch(`./state.json?t=${now()}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`state ${res.status}`);
-    server = await res.json();
+    const sealed = await fetch(`./state.enc?t=${now()}`, { cache: 'no-store' }).catch(() => null);
+    if (sealed && sealed.ok) {
+      const buffer = await sealed.arrayBuffer(), id = V.readHeader(buffer).id;
+      if (!vault) vault = await V.load();
+      // Another code since last time: the key of this device no longer opens anything.
+      if (!vault || vault.id !== id) { vault = null; server = null; locked = buffer; return; }
+      server = await V.openState(vault.key, buffer);
+      locked = null;
+    } else {
+      const res = await fetch(`./state.json?t=${now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`state ${res.status}`);
+      server = await res.json();
+    }
     lastState = now();
     if (server.accounts_state && !server.accounts_state[account]) account = server.account_id || Object.keys(server.accounts_state)[0];
   }
 
   const waitingForBuild = () => ops.some(o => { const r = C.runFor(runs, o.rid); return r && !C.runActive(r); })
     || (C.activity(ops, runs, builtAt(), now()) || {}).phase === 'online';
+
+  /* ---------- Code ---------- */
+  async function unlock(code) {
+    const buffer = locked, header = V.readHeader(buffer);
+    const key = await V.derive(code, header);
+    server = await V.openState(key, buffer); // throws when the code is wrong
+    vault = { id: header.id, key };
+    locked = null;
+    await V.save(vault);
+    const stash = store.get(K.stash, null);
+    if (stash && stash.id === header.id) {
+      const kept = JSON.parse(await V.decryptText(key, stash.data, 'stash'));
+      Object.entries(kept).forEach(([k, v]) => store.setText(k, v));
+      ops = store.get(K.ops, []); failed = store.get(K.failed, []);
+      account = store.text(K.account) || account;
+    }
+    store.drop(K.stash);
+  }
+  // The token and the texts not sent yet stay on the phone, but encrypted.
+  async function lock() {
+    const kept = {};
+    for (const k of Object.values(K)) if (k !== K.theme && k !== K.stash && store.text(k)) kept[k] = store.text(k);
+    store.set(K.stash, { id: vault.id, data: await V.encrypt(vault.key, JSON.stringify(kept), 'stash') });
+    Object.keys(kept).forEach(k => store.drop(k));
+    await V.forget();
+    location.replace(location.pathname);
+  }
 
   async function refresh(full) {
     if (refreshing) return;
@@ -122,7 +192,7 @@
         else if (res && res.status === 401) authError = 'Ton token GitHub a expiré.';
       }
       if (full === true || !server || waitingForBuild() || now() - lastState > 60000) {
-        try { await loadState(); loadError = false; } catch (e) { loadError = !server; }
+        try { await loadState(); loadError = false; } catch (e) { loadError = !server && !locked; }
       }
       if (server) {
         migrateOnce();
@@ -139,6 +209,7 @@
     } finally { refreshing = false; }
     if (!sendTimer && ops.some(o => o.state === 'waiting')) send();
     render();
+    if (locked) { clearTimeout(timer); return; }
     const busy = ops.length || runs.some(C.runActive) || waitingForBuild();
     schedule(!server ? 8000 : busy ? 5000 : 60000);
   }
@@ -228,8 +299,7 @@
     if (!src || files[id] !== undefined || !navigator.canShare) return;
     files[id] = 'loading';
     const done = f => { files[id] = f; if (ui.draft === id) renderBar(); };
-    fetch(src, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined })
-      .then(r => { if (!r.ok) throw new Error('image'); return r.blob(); })
+    chartBlob(src)
       .then(b => done(new File([b], 'chart.png', { type: 'image/png' })))
       .catch(() => done(null));
   }
@@ -262,7 +332,7 @@
       sheet(manual ? 'Publier sur X' : isThread ? 'Le premier post est parti ?' : 'Le post est parti ?', `
         ${manual ? `
           <p>Le texte est copié.${it.media_url ? ' Enregistre l’image, puis ajoute-le dans X.' : ''}</p>
-          ${it.media_url ? `<a class="btn wide" href="${esc(chartUrl(it))}" download="chart.png">Enregistrer l’image</a>` : ''}
+          ${it.media_url ? `<a class="btn wide" href="${esc(shownSrc(chartUrl(it)))}" download="chart.png">Enregistrer l’image</a>` : ''}
           <a class="btn x wide" href="${esc(C.postIntent(text))}" target="_blank" rel="noopener">Ouvrir X</a>` : `
           <p class="muted">Si X n’a pas repris le texte, colle-le : il est déjà copié.</p>`}
         <button class="btn main wide" data-do="published">Oui, c’est publié</button>
@@ -379,11 +449,32 @@
   const drawn = {};
   function put(id, html) {
     if (drawn[id] === html) return false;
-    drawn[id] = html; $(id).innerHTML = html; return true;
+    drawn[id] = html; $(id).innerHTML = html; watchCharts($(id)); return true;
   }
   const typing = () => { const el = document.activeElement; return !!el && $('view').contains(el) && el.matches('textarea'); };
 
+  function lockHtml() {
+    return `<form class="lock" id="unlock"><h2>Studio verrouillé</h2>
+      <p class="muted">Tape ton code pour lire et modifier tes posts.</p>
+      <input type="text" name="username" value="studio" autocomplete="username" hidden>
+      <input class="input" id="code" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Code" aria-describedby="codeError">
+      <p class="tag err" id="codeError" role="alert"></p>
+      <button class="btn main wide">Ouvrir</button></form>`;
+  }
+  async function submitCode(form) {
+    const field = $('code'), button = form.querySelector('button');
+    if (!field.value.trim() || button.disabled) return;
+    button.disabled = true; button.textContent = 'Ouverture…'; $('codeError').textContent = '';
+    try { await unlock(field.value); refresh(true); render(); }
+    catch (e) {
+      button.disabled = false; button.textContent = 'Ouvrir';
+      $('codeError').textContent = 'Code incorrect.'; field.select();
+    }
+  }
+
   function render() {
+    document.body.classList.toggle('locked', !!locked);
+    if (locked) { ui.draft = null; ['top', 'notice', 'tabs', 'bar'].forEach(id => put(id, '')); put('view', lockHtml()); return; }
     const it = ui.draft && server && find(ui.draft);
     if (ui.draft && server && !it) ui.draft = null;
     document.body.classList.toggle('in-draft', !!it);
@@ -445,7 +536,7 @@
   function draftRow(i, seen) {
     const src = chartUrl(i), n = C.tweetsOf(i).length, fc = i.draft.fact_check, long = i.draft.format_type;
     return `<button class="card draft ${src ? '' : 'textonly'}" data-do="open" data-id="${esc(i.idea_id)}">
-      ${src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}
+      ${src ? `${img(src, 'class="thumb" alt="" loading="lazy" decoding="async"')}` : ''}
       <span class="body"><span class="clamp" lang="en">${esc(C.tweetsOf(i)[0] || i.topic.title)}</span>
       <span class="meta">
         ${i.busy ? '<span class="tag">Réécriture…</span>' : seen.includes(i.idea_id) ? '' : '<span class="tag new">Nouveau</span>'}
@@ -511,7 +602,7 @@
     const hooks = (d.hook_variants || []).filter(h => h && h !== tweets[0]);
     return `
       ${reason ? `<div class="advice"><strong>À revoir avant de publier</strong><p>${esc(reason)}</p>${fixes.length ? fold('why', 'Détails', list(fixes), 'sm') : ''}</div>` : ''}
-      ${src ? `<button class="chartbtn" data-do="zoom" aria-label="Agrandir l’image"><img class="chart" src="${esc(src)}" alt="${esc(v.title || 'Image du post')}"></button>`
+      ${src ? `<button class="chartbtn" data-do="zoom" aria-label="Agrandir l’image">${img(src, `class="chart" alt="${esc(v.title || 'Image du post')}"`)}</button>`
         : `<div class="nochart">${esc(v.no_chart_reason || 'Pas d’image : ce post part en texte seul.')}</div>`}
       ${fc.status === 'WARNING' && checks.length ? `<div class="advice" style="margin:12px 0 0">${fold('facts', '<strong>Chiffres à vérifier</strong>', list(checks), 'sm')}</div>` : ''}
       ${tweets.map((t, n) => `
@@ -577,7 +668,7 @@
       const sent = store.get(K.replies, {})[i.idea_id] || [];
       const open = i.draft && C.repliesOf(i).length > sent.length && t - C.ms(i.published_at) < 2 * 864e5;
       return `<article class="card stackv"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
-          ${src ? `<img class="thumb" style="width:64px;height:80px" src="${esc(src)}" alt="" loading="lazy">` : ''}
+          ${src ? `${img(src, 'class="thumb" style="width:64px;height:80px" alt="" loading="lazy"')}` : ''}
           <div style="flex:1;min-width:0"><p class="clamp" style="-webkit-line-clamp:3" lang="en">${esc((i.draft && C.tweetsOf(i)[0]) || i.topic.title)}</p>
           <div class="meta" style="margin-top:6px"><span>${esc(C.ago(i.published_at || i.created_at, t))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">Voir sur X</a>` : ''}</div></div></div>
         ${m.impressions ? `<div class="stat num"><span><strong>${C.fmtCount(m.impressions)}</strong> vues</span>${m.likes ? `<span><strong>${C.fmtCount(m.likes)}</strong> j’aime</span>` : ''}${m.bookmarks ? `<span><strong>${C.fmtCount(m.bookmarks)}</strong> signets</span>` : ''}${m.follows ? `<span><strong>+${C.fmtCount(m.follows)}</strong> abonnés</span>` : ''}</div>` : ''}
@@ -633,6 +724,7 @@
         <h3>Sources des recherches</h3><div class="chips">${SOURCES.map(([k, l]) => chip('source', k, l, sources.includes(k))).join('')}</div></div>` : ''}
       ${accounts.length > 1 ? `<div class="card stackv"><h3>Compte</h3><div class="chips">${accounts.map(a => chip('account', a.account_id, a.handle || a.name, a.account_id === account)).join('')}</div></div>` : ''}
       <div class="card stackv"><h3>Apparence</h3><div class="chips">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => chip('theme', k, l, theme === k)).join('')}</div></div>
+      ${vault ? '<button class="btn wide" data-do="lock">Verrouiller sur ce téléphone</button>' : ''}
       <a class="btn plain" href="https://github.com/${esc(runtime().repo_slug || 'blazzer42/personal-monetizer')}/actions" target="_blank" rel="noopener">Historique des runs sur GitHub</a>`);
   }
 
@@ -662,6 +754,7 @@
     back: () => history.back(),
     go: el => { const id = neighbour(ui.draft, Number(el.dataset.step)); if (id) { history.replaceState({ draft: id }, '', '#post'); showDraft(id); } },
     settings: openSettings,
+    lock,
     close: () => $('sheet').close(),
     reload: () => { loadError = false; render(); refresh(true); },
     'hunt-write': () => { if (!needToken()) act({ action: 'hunt_generate' }, 200); },
@@ -697,8 +790,9 @@
       toast('Accroche remplacée', 'Annuler', () => editTweet(id, 0, before));
     },
     zoom: () => {
-      $('zoom').innerHTML = `<div class="pan"><img src="${esc(chartUrl(find(ui.draft)))}" alt=""></div><button class="icon" data-do="unzoom" aria-label="Fermer">${icon('close')}</button>`;
+      $('zoom').innerHTML = `<div class="pan">${img(chartUrl(find(ui.draft)), 'alt=""')}</div><button class="icon" data-do="unzoom" aria-label="Fermer">${icon('close')}</button>`;
       $('zoom').showModal();
+      watchCharts($('zoom'));
     },
     unzoom: () => $('zoom').close(),
     substack: () => copyForSubstack(ui.draft),
@@ -750,6 +844,7 @@
   document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.fold; if (k) { if (e.target.open) ui.open.add(k); else ui.open.delete(k); drawn.view = null; drawn.view = viewHtml(ui.draft && server && find(ui.draft)); } }, true);
   document.addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.id === 'unlock') submitCode(e.target);
     if (e.target.id === 'results') saveResults(e.target);
     if (e.target.id === 'connect') {
       const v = e.target.elements.token.value.trim();
