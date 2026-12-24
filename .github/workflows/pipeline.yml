@@ -1,15 +1,19 @@
 name: "Financial Content Pipeline"
 # The phone matches its dispatch to the run through this title (request id).
-run-name: "${{ inputs.action || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'scheduled' }} ${{ inputs.request_id }}"
+run-name: "${{ inputs.action || (endsWith(github.event.schedule, '* * 0') && 'weekly_digest') || 'scheduled' }} ${{ inputs.request_id }}"
 
 on:
   schedule:
-    # Every day 10:30 UTC: hunt + draft the 2 best ideas, so posts are ready when you open the phone.
-    - cron: '30 10 * * *'
-    # Mon-Fri 15:00 and 19:00 UTC (midday / near close US): hunt only, fresh ideas to pick from.
-    - cron: '0 15,19 * * 1-5'
-    # Sunday 09:00 UTC: weekly newsletter issue built from the week's best posts.
-    - cron: '0 9 * * 0'
+    # The end of each cron picks the action below: "* * *" = daily posts, "1-5" = hunt, "* * 0" = digest.
+    # Every day: hunt + draft the 2 best ideas. GitHub starts scheduled runs hours late and drops some,
+    # so there are three tries. The first that succeeds does the work, the others stop at once.
+    - cron: '17 8 * * *'
+    - cron: '47 9 * * *'
+    - cron: '17 12 * * *'
+    # Mon-Fri 15:17 and 19:17 UTC (midday / near close US): hunt only, fresh ideas to pick from.
+    - cron: '17 15,19 * * 1-5'
+    # Sunday 09:23 UTC: weekly newsletter issue built from the week's best posts.
+    - cron: '23 9 * * 0'
   workflow_dispatch:
     inputs:
       action:
@@ -136,7 +140,7 @@ jobs:
 
       - name: Install Python dependencies (fast via uv)
         env:
-          ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
+          ACTION: ${{ github.event.inputs.action || (endsWith(github.event.schedule, '* * *') && 'hunt_generate') || (endsWith(github.event.schedule, '* * 0') && 'weekly_digest') || 'hunt' }}
         run: |
           if [ "$ACTION" = "generate" ] || [ "$ACTION" = "hunt_generate" ] || [ "$ACTION" = "submit_idea" ] || [ "$ACTION" = "weekly_digest" ]; then
             uv pip install --system -r requirements.txt
@@ -182,7 +186,7 @@ jobs:
           fi
 
       - name: Install Playwright Chromium (only when generating charts)
-        if: ${{ contains(fromJSON('["generate","hunt_generate","submit_idea","weekly_digest"]'), github.event.inputs.action) || github.event.schedule == '30 10 * * *' || github.event.schedule == '0 9 * * 0' }}
+        if: ${{ contains(fromJSON('["generate","hunt_generate","submit_idea","weekly_digest"]'), github.event.inputs.action) || endsWith(github.event.schedule, '* * *') || endsWith(github.event.schedule, '* * 0') }}
         run: |
           playwright install --with-deps chromium
 
@@ -214,7 +218,7 @@ jobs:
           STUDIO_CODE_PREVIOUS: ${{ secrets.STUDIO_CODE_PREVIOUS }}
           # Workflow inputs are untrusted text: they reach the script only as environment
           # variables (never interpolated into the shell), and cli_actions.py validates them.
-          IN_ACTION: ${{ github.event.inputs.action || (github.event.schedule == '30 10 * * *' && 'hunt_generate') || (github.event.schedule == '0 9 * * 0' && 'weekly_digest') || 'hunt' }}
+          IN_ACTION: ${{ github.event.inputs.action || (endsWith(github.event.schedule, '* * *') && 'hunt_generate') || (endsWith(github.event.schedule, '* * 0') && 'weekly_digest') || 'hunt' }}
           IN_ACCOUNT_ID: ${{ github.event.inputs.account_id || 'market_signal_lab' }}
           IN_IDEA_ID: ${{ github.event.inputs.idea_id }}
           IN_TARGET_STATUS: ${{ github.event.inputs.target_status || 'published' }}

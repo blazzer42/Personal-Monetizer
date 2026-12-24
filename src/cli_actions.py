@@ -304,14 +304,23 @@ def main(argv: Optional[List[str]] = None) -> None:
 
 
 def _run_every_account(args: argparse.Namespace, registry: AccountRegistry) -> None:
-    """Repeat a scheduled action for each account. A failure on one must not stop the next."""
+    """Repeat a scheduled action for each account. A failure on one must not stop the next.
+
+    The daily drafts have several start times (see pipeline.yml): an account is done once a day.
+    """
     from src.processors.llm_client import USAGE, usage_summary
 
+    daily = args.action == "hunt_generate"
+    today = datetime.now(timezone.utc).date().isoformat()
     failures: List[str] = []
     for account in registry.list_accounts():
         store_path, _, _ = resolve_account_paths(account.account_id)
-        config = PipelineStore(store_path=store_path).get_state().config
+        store = PipelineStore(store_path=store_path)
+        config = store.get_state().config
         if not config.runs_automatically(account.account_id == FLAGSHIP_ACCOUNT_ID):
+            continue
+        if daily and config.last_daily_run == today:
+            logger.info("Posts of the day already drafted for %s.", account.account_id)
             continue
         if USAGE["calls"]:
             logger.info(usage_summary())
@@ -319,6 +328,8 @@ def _run_every_account(args: argparse.Namespace, registry: AccountRegistry) -> N
         logger.info("Scheduled %s for account %s.", args.action, account.account_id)
         try:
             _run(argparse.Namespace(**{**vars(args), "account_id": account.account_id, "every_account": False}))
+            if daily:
+                PipelineStore(store_path=store_path).update_config({"last_daily_run": today})
         except Exception as exc:
             logger.exception("Scheduled run failed for %s", account.account_id)
             failures.append(f"{account.account_id}: {exc}")
