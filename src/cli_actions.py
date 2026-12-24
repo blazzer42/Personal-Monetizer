@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.engine import generate_content_for_idea, hunt_ideas
+from src.engine import account_context, generate_content_for_idea, hunt_ideas
 from src.main import _build_demo_posts
 from src.utils.accounts import (
     FLAGSHIP_ACCOUNT_ID,
@@ -51,6 +51,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
             "weekly_digest",
             "status",
             "delete",
+            "account",
             "deploy_only",
         ],
         required=True,
@@ -123,6 +124,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Scheduled runs: take sources / counts from the settings saved with action=config.",
     )
+    parser.add_argument(
+        "--every-account",
+        action="store_true",
+        help="Scheduled runs: repeat the action for each account that has automatic runs turned on.",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--demo-mode", action="store_true")
     parser.add_argument("--skip-last30days", action="store_true")
@@ -132,7 +138,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 IDEA_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 ACCOUNT_ID_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 EDITABLE_FIELDS = {"tweets", "x_article_markdown", "substack_article_markdown", "subscriber_only_bonus"}
-CONFIG_FIELDS = {"preferred_sources", "target_ideas", "min_quality_score", "freshness_days", "auto_generate_count"}
+CONFIG_FIELDS = {"preferred_sources", "target_ideas", "min_quality_score", "freshness_days", "auto_generate_count", "auto_run"}
 ALL_SOURCES = {"substack", "hackernews", "reddit", "x", "last30days"}
 X_STATUS_URL_RE = re.compile(r"^https://(x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/\d{5,25}(\?.*)?$")
 
@@ -156,7 +162,9 @@ def _parse_config_payload(raw: str) -> dict:
         sources = payload["preferred_sources"]
         if not isinstance(sources, list) or not sources or not set(sources) <= ALL_SOURCES:
             raise ValueError(f"preferred_sources must be a non-empty list among {sorted(ALL_SOURCES)}.")
-    for key in CONFIG_FIELDS - {"preferred_sources"}:
+    if "auto_run" in payload and not isinstance(payload["auto_run"], bool):
+        raise ValueError("auto_run must be true or false.")
+    for key in CONFIG_FIELDS - {"preferred_sources", "auto_run"}:
         if key in payload and not isinstance(payload[key], int):
             raise ValueError(f"{key} must be an integer.")
     return payload
@@ -295,12 +303,45 @@ def main(argv: Optional[List[str]] = None) -> None:
             _summary(["", f"_{usage_summary()}_"])
 
 
+def _run_every_account(args: argparse.Namespace, registry: AccountRegistry) -> None:
+    """Repeat a scheduled action for each account. A failure on one must not stop the next."""
+    from src.processors.llm_client import USAGE, usage_summary
+
+    failures: List[str] = []
+    for account in registry.list_accounts():
+        store_path, _, _ = resolve_account_paths(account.account_id)
+        config = PipelineStore(store_path=store_path).get_state().config
+        if not config.runs_automatically(account.account_id == FLAGSHIP_ACCOUNT_ID):
+            continue
+        if USAGE["calls"]:
+            logger.info(usage_summary())
+            USAGE.update(dict.fromkeys(USAGE, 0))  # GEMINI_MAX_CALLS applies to each account
+        logger.info("Scheduled %s for account %s.", args.action, account.account_id)
+        try:
+            _run(argparse.Namespace(**{**vars(args), "account_id": account.account_id, "every_account": False}))
+        except Exception as exc:
+            logger.exception("Scheduled run failed for %s", account.account_id)
+            failures.append(f"{account.account_id}: {exc}")
+    if failures:
+        raise RuntimeError("Scheduled run failed for " + "; ".join(failures))
+
+
 def _run(args: argparse.Namespace) -> None:
     if not REQUEST_ID_RE.match(args.request_id or ""):
         raise ValueError(f"Invalid request id: {args.request_id!r}")
     if not ACCOUNT_ID_RE.match(args.account_id or ""):
         raise ValueError(f"Invalid account id: {args.account_id!r}")
     registry = AccountRegistry()
+    if args.action == "account":
+        from src.utils.account_form import apply_account_form
+
+        saved = apply_account_form(registry, _json_object(args.payload))
+        store_path, _, _ = resolve_account_paths(saved.account_id)
+        PipelineStore(store_path=store_path).add_activity(f"Compte « {saved.name} » enregistré.")
+        return
+    if args.every_account:
+        _run_every_account(args, registry)
+        return
     known_ids = {acct.account_id for acct in registry.list_accounts()}
     if args.account_id not in known_ids:
         # Never fall back to another account: a typo would write into the flagship store.
@@ -401,6 +442,7 @@ def _run(args: argparse.Namespace) -> None:
             text,
             settings,
             account_niche=account.niche,
+            markets=account.markets,
             posts=posts,
             dry_run=dry,
         )
@@ -524,6 +566,7 @@ def _run(args: argparse.Namespace) -> None:
             settings,
             topic_title=item.topic.title,
             key_facts=item.topic.key_facts,
+            account_context=account_context(account),
             dry_run=args.dry_run or args.demo_mode,
         )
         updated = store.update_idea_draft_copy(idea_ids[0], tweets=result["tweets"])

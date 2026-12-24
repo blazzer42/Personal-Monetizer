@@ -45,6 +45,11 @@
   const find = id => { const s = shown(); return s && s.ideas.find(i => i.idea_id === id); };
   const builtAt = () => (server && (server.built_at || (raw() || {}).updated_at)) || '';
   const runtime = () => (raw() || {}).runtime || {};
+  const MAIN = 'market_signal_lab';
+  const accounts = () => (server && server.accounts) || [];
+  const profile = () => accounts().find(a => a.account_id === account) || {};
+  const label = a => a.handle || a.name || '';
+  const dot = a => `<i class="dot" style="background:${esc(a.accent_color || 'currentColor')}"></i>`;
   const chartUrl = i => i.media_url ? `${i.media_url}?v=${encodeURIComponent(i.media_version || i.draft.created_at || '')}` : null;
 
   /* ---------- Charts: decrypted when they come near the screen ---------- */
@@ -184,6 +189,7 @@
   async function refresh(full) {
     if (refreshing) return;
     refreshing = true;
+    const known = server && accounts().map(a => a.account_id), shownAccount = account;
     const before = server && new Set((raw().ideas || []).filter(i => i.draft).map(i => i.idea_id));
     try {
       if (token()) {
@@ -201,7 +207,9 @@
           ops = result.ops; saveOps();
           fail(result.failed);
         }
-        if (before) {
+        const created = known && accounts().find(a => !known.includes(a.account_id));
+        if (created) toast(`${label(created)} est prêt`, 'Ouvrir', () => switchTo(created.account_id));
+        if (before && shownAccount === account) {
           const fresh = (raw().ideas || []).filter(i => i.draft && !before.has(i.idea_id)).length;
           if (fresh) toast(fresh > 1 ? `${fresh} nouveaux posts à relire` : 'Un nouveau post à relire');
         }
@@ -293,6 +301,13 @@
     toast('Annulation demandée'); schedule(2000);
   }
 
+  function switchTo(id) {
+    if (ui.draft) history.back();
+    account = id; store.setText(K.account, id);
+    ui.scroll = {}; ui.draft = null;
+    render(); window.scrollTo(0, 0);
+  }
+
   /* ---------- Posting on X ---------- */
   function prepareFile(it) {
     const id = it.idea_id, src = chartUrl(it);
@@ -327,9 +342,10 @@
     const text = C.tweetsOf(it)[0] || it.topic.title;
     const replies = C.repliesOf(it);
     const isThread = C.tweetsOf(it).length > 1;
+    const from = accounts().length > 1 ? `<p class="row">${dot(profile())}<span>À publier depuis <strong>${esc(label(profile()))}</strong></span></p>` : '';
     if (step !== 'replies') {
       const manual = step === 'manual';
-      sheet(manual ? 'Publier sur X' : isThread ? 'Le premier post est parti ?' : 'Le post est parti ?', `
+      sheet(manual ? 'Publier sur X' : isThread ? 'Le premier post est parti ?' : 'Le post est parti ?', `${from}
         ${manual ? `
           <p>Le texte est copié.${it.media_url ? ' Enregistre l’image, puis ajoute-le dans X.' : ''}</p>
           ${it.media_url ? `<a class="btn wide" href="${esc(shownSrc(chartUrl(it)))}" download="chart.png">Enregistrer l’image</a>` : ''}
@@ -341,8 +357,11 @@
     }
     const post = C.parsePostUrl(url || it.published_x_url);
     const sent = store.get(K.replies, {})[id] || [];
+    const author = post && C.postAuthor(post.url), mine = (profile().handle || '').slice(1);
+    const wrong = author && mine && author.toLowerCase() !== mine.toLowerCase();
     sheet(isThread ? 'La suite du thread' : 'Ajouter la source', `
       <p class="done">${icon('check')} Rangé dans Publiés</p>
+      ${wrong ? `<p class="tag err">Ce post est sur @${esc(author)}, pas sur @${esc(mine)}.</p>` : ''}
       ${post ? '' : `
         <p>${isThread ? 'Pour enchaîner les posts' : 'Pour répondre avec la source'} : dans X, touche Partager sous ton post, puis « Copier le lien ».</p>
         <label class="label">Lien de ton post<input class="input" id="postUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/…" value="${esc(url)}"></label>
@@ -380,7 +399,7 @@
           'text/html': new Blob([C.mdToHtml(md)], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }),
         })]);
       } else await navigator.clipboard.writeText(md);
-      const acct = ((server.accounts || []).find(a => a.account_id === account) || {}).credentials || {};
+      const acct = profile().credentials || {};
       const base = C.safeUrl(acct.substack_publication_url);
       toast('Article copié avec sa mise en forme', 'Ouvrir Substack', () =>
         window.open(base ? base.replace(/\/+$/, '') + '/publish/post' : 'https://substack.com/home', '_blank', 'noopener'));
@@ -435,7 +454,7 @@
   /* ---------- Drawing ---------- */
   const ICONS = {
     send: '<path d="M4 12l16-8-6 16-3-7z"/>', idea: '<path d="M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-3.8 11.8V16h7.6v-1.2A6.5 6.5 0 0 0 12 3z"/>',
-    check: '<path d="M20 6L9 17l-5-5"/>', back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    check: '<path d="M20 6L9 17l-5-5"/>', back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', down: '<path d="M6 9l6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
     gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
     warn: '<path d="M12 4L2.5 20h19zM12 10v4M12 17v.2"/>',
@@ -497,21 +516,20 @@
     $('top').classList.toggle('back', !!it);
     if (it) {
       const pos = ui.seq.indexOf(it.idea_id);
-      put('top', `<button class="icon" data-do="back" aria-label="Retour">${icon('back')}</button><div class="grow"></div>
+      put('top', `<button class="icon" data-do="back" aria-label="Retour">${icon('back')}</button><div class="grow acct">${dot(profile())}<span>${esc(label(profile()))}</span></div>
         ${ui.seq.length > 1 && pos >= 0 ? `<button class="icon" data-do="go" data-step="-1" aria-label="Post précédent" ${neighbour(it.idea_id, -1) ? '' : 'disabled'}>${icon('back')}</button>
         <span class="num muted">${pos + 1} / ${ui.seq.length}</span>
         <button class="icon" data-do="go" data-step="1" aria-label="Post suivant" ${neighbour(it.idea_id, 1) ? '' : 'disabled'}>${icon('next')}</button>` : ''}`);
       return;
     }
-    const brand = runtime().brand || {};
     const saving = ops.some(o => C.QUICK.has(o.action)) && token() && !authError;
     put('top', `<div class="grow"><h1>${{ publish: 'À publier', ideas: 'Idées', done: 'Publiés' }[ui.tab]}</h1>
-      <div class="sub">${esc(brand.handle || '')}${saving ? ' · enregistrement…' : ''}</div></div>
+      <div class="sub">${server ? `<button class="acct" data-do="accounts" aria-label="Changer de compte, actuel : ${esc(label(profile()))}">${dot(profile())}<span>${esc(label(profile()))}</span>${icon('down')}</button>` : ''}${saving ? ' · enregistrement…' : ''}</div></div>
       <button class="icon" data-do="settings" aria-label="Réglages">${icon('gear')}</button>`);
   }
 
   const FAILED = { batch: 'Tes dernières actions n’ont pas été enregistrées.', hunt: 'La recherche d’idées a échoué.', hunt_generate: 'La recherche de posts a échoué.',
-    generate: 'La rédaction a échoué.', rewrite: 'La réécriture a échoué.', submit_idea: 'La recherche sur ton idée a échoué.' };
+    generate: 'La rédaction a échoué.', rewrite: 'La réécriture a échoué.', submit_idea: 'La recherche sur ton idée a échoué.', account: 'Le compte n’a pas été enregistré.' };
 
   function renderNotice(it) {
     const out = [];
@@ -567,7 +585,7 @@
     const working = [...s.submitted.map(o => (o.payload || {}).text || ''), ...g.working.map(i => i.topic.title)];
     const searching = ops.some(o => o.account === account && o.action === 'hunt_generate') || runs.some(r => C.runActive(r) && /^(hunt|scheduled)/.test(r.display_title || ''));
     const note = lastHuntNote(s);
-    const auto = s.config.auto_generate_count === 0 ? '' : `Prochains posts automatiques : ${nextAuto()}.`;
+    const auto = s.config.auto_run === false || s.config.auto_generate_count === 0 ? '' : `Prochains posts automatiques : ${nextAuto()}.`;
     return `
       ${searching ? '' : `<button class="btn wide" data-do="hunt-write">${icon('search')} Trouver de nouveaux posts</button>`}
       ${note ? `<p class="small muted" style="margin-top:8px">${esc(note)}</p>` : ''}
@@ -642,7 +660,7 @@
     const searching = ops.some(o => o.account === account && /^hunt/.test(o.action)) || runs.some(r => C.runActive(r) && /^(hunt|scheduled)/.test(r.display_title || ''));
     return `
       <div class="card stackv"><label class="label" for="idea">Ton idée, en une phrase</label>
-        <textarea class="edit" id="idea" maxlength="600" placeholder="Ex : pourquoi les loyers baissent alors que les prix montent ?">${esc(store.text(K.idea))}</textarea>
+        <textarea class="edit" id="idea" maxlength="600" placeholder="${account === MAIN ? 'Ex : pourquoi les loyers baissent alors que les prix montent ?' : 'Ex : une question que tout le monde se pose sur ton thème'}">${esc(store.text(K.idea))}</textarea>
         <button class="btn main" data-do="submit">Rédiger ce post</button></div>
       ${s.submitted.length ? `<div class="list" style="margin-top:12px">${s.submitted.map(o => `<div class="card row"><span class="spin"></span><span class="clamp two" style="flex:1">${esc((o.payload || {}).text)}</span></div>`).join('')}</div>` : ''}
       ${g.ideas.length ? `<h2>Proposées par l’app <span class="muted num">${g.ideas.length}</span></h2><div class="list">${g.ideas.map(i => {
@@ -713,19 +731,64 @@
   const SOURCES = [['last30days', 'Tendances 30 jours'], ['reddit', 'Reddit'], ['hackernews', 'Hacker News'], ['substack', 'Substack et presse']];
   function openSettings() {
     const cfg = (server && shown().config) || {}, sources = cfg.preferred_sources || [], theme = store.text(K.theme) || 'auto';
-    const accounts = (server && server.accounts) || [];
     const chip = (doing, value, label, on) => `<button class="chip" data-do="${doing}" data-value="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
     sheet('Réglages', `
       ${token() && !authError ? `<div class="card row"><span class="done" style="flex:1">${icon('check')} GitHub connecté</span><button class="btn quiet fit" data-do="disconnect">Déconnecter</button></div>` : `
       <form class="card stackv" id="connect"><h3>Connecter GitHub</h3>${authError ? `<p class="tag err">${esc(authError)}</p>` : ''}
         <p class="small">Les posts sont rédigés par GitHub. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Crée un token</a> limité au dépôt <strong>${esc(runtime().repo_slug || 'personal-monetizer')}</strong>, avec le droit « Actions : Read and write ». Il reste sur ce téléphone.</p>
         <input class="input" name="token" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Token GitHub"><button class="btn main">Connecter</button></form>`}
-      ${server ? `<div class="card stackv"><h3>Posts rédigés chaque matin</h3><div class="chips">${[0, 1, 2, 3, 4].map(n => chip('auto-count', n, n, cfg.auto_generate_count === n)).join('')}</div>
+      ${server ? `<button class="card row pick" data-do="accounts">${dot(profile())}<span style="flex:1"><strong>${esc(label(profile()))}</strong><br><span class="small muted">Changer de compte ou en créer un</span></span>${icon('next')}</button>
+        <div class="card stackv"><h3>Recherches automatiques</h3><div class="chips">${[[true, 'Activées'], [false, 'Arrêtées']].map(([v, l]) => chip('auto-run', v, l, (cfg.auto_run !== false) === v)).join('')}</div>
+        <p class="small muted">Chaque compte activé utilise le même quota Gemini.</p>
+        <h3>Posts rédigés chaque matin</h3><div class="chips">${[0, 1, 2, 3, 4].map(n => chip('auto-count', n, n, cfg.auto_generate_count === n)).join('')}</div>
         <h3>Sources des recherches</h3><div class="chips">${SOURCES.map(([k, l]) => chip('source', k, l, sources.includes(k))).join('')}</div></div>` : ''}
-      ${accounts.length > 1 ? `<div class="card stackv"><h3>Compte</h3><div class="chips">${accounts.map(a => chip('account', a.account_id, a.handle || a.name, a.account_id === account)).join('')}</div></div>` : ''}
       <div class="card stackv"><h3>Apparence</h3><div class="chips">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => chip('theme', k, l, theme === k)).join('')}</div></div>
       ${vault ? '<button class="btn wide" data-do="lock">Verrouiller sur ce téléphone</button>' : ''}
       <a class="btn plain" href="https://github.com/${esc(runtime().repo_slug || 'blazzer42/personal-monetizer')}/actions" target="_blank" rel="noopener">Historique des runs sur GitHub</a>`);
+  }
+
+  /* Accounts */
+  const COLORS = [['#1D4ED8', 'Bleu'], ['#0F766E', 'Turquoise'], ['#15803D', 'Vert'], ['#6D28D9', 'Violet'], ['#BE185D', 'Rose'], ['#C2410C', 'Orange']];
+  function openAccounts() {
+    const list = accounts(), pending = ops.filter(o => o.action === 'account' && !list.some(a => a.account_id === o.payload.account_id));
+    sheet('Comptes', `
+      ${list.map(a => `<div class="card row"><button class="row pick" style="flex:1" data-do="account" data-value="${esc(a.account_id)}" aria-pressed="${a.account_id === account}">${dot(a)}
+        <span style="flex:1;min-width:0"><strong>${esc(label(a))}</strong><br><span class="small muted">${esc(a.niche)}</span></span>${a.account_id === account ? `<span class="done">${icon('check')}</span>` : ''}</button>
+        ${a.account_id === MAIN ? '' : `<button class="btn quiet fit" data-do="edit-account" data-value="${esc(a.account_id)}">Modifier</button>`}</div>`).join('')}
+      ${pending.map(o => `<div class="card row"><span class="spin"></span><span style="flex:1">${esc(o.payload.handle || o.payload.name)}<br><span class="small muted">Création en cours, 1 à 2 min</span></span></div>`).join('')}
+      <button class="btn wide" data-do="edit-account" data-value="">${icon('plus')} Nouveau compte</button>`);
+  }
+  function openAccountForm(id) {
+    const queued = ops.filter(o => o.action === 'account' && o.payload.account_id === id).pop();
+    const a = accounts().find(x => x.account_id === id) || {}, src = a.sources || {};
+    const v = queued ? queued.payload : { name: a.name, handle: a.handle, niche: a.niche, tone: a.tone, keywords: src.hackernews_queries, subreddits: (src.subreddits || []).map(s => s.name),
+      feeds: (src.substacks || []).map(s => s.url), accent_color: a.accent_color, substack_url: (a.credentials || {}).substack_publication_url };
+    const free = COLORS.find(([c]) => !accounts().some(x => x.accent_color === c)) || COLORS[1];
+    const color = v.accent_color || free[0], colors = COLORS.some(([c]) => c === color) ? COLORS : [[color, 'Actuelle'], ...COLORS];
+    const field = (k, title, hint, max, extra) => `<label class="label">${title}<input class="input" name="${k}" maxlength="${max}" autocomplete="off" value="${esc(v[k] || '')}" placeholder="${hint}" ${extra || ''}></label>`;
+    const area = (k, title, hint, join) => `<label class="label">${title}<textarea class="edit" name="${k}" autocapitalize="none" placeholder="${hint}">${esc((v[k] || []).join(join))}</textarea></label>`;
+    sheet(id ? 'Modifier le compte' : 'Nouveau compte', `<form id="accountForm" data-id="${esc(id)}" class="stackv" novalidate>
+      ${field('name', 'Nom', 'Ex : Space Facts Lab', 50)}
+      ${field('niche', 'Thème, en anglais', 'Ex : Space, planets and rockets', 160)}
+      ${area('keywords', 'Mots-clés de recherche, en anglais', 'Ex : NASA, asteroid, telescope', ', ')}
+      ${field('tone', 'Ton (facultatif)', 'Ex : curieux, un peu d’humour', 300)}
+      <fieldset class="stackv"><legend class="label">Couleur des images</legend><div class="chips">${colors.map(([c, l]) => `<label class="chip swatch"><input type="radio" name="accent_color" value="${esc(c)}" ${c === color ? 'checked' : ''}>${dot({ accent_color: c })}${l}</label>`).join('')}</div></fieldset>
+      ${field('handle', 'Compte X (facultatif)', '@nom', 16, 'autocapitalize="none"')}
+      ${field('substack_url', 'Substack (facultatif)', 'https://nom.substack.com', 200, 'type="url" inputmode="url"')}
+      ${area('feeds', 'Sites ou Substack à suivre (facultatif)', 'Une adresse https:// de Substack ou de flux RSS par ligne', '\n')}
+      ${area('subreddits', 'Subreddits (facultatif)', 'Ex : space, astronomy', ', ')}
+      <p class="tag err" id="accountError" role="alert"></p>
+      <button class="btn main wide">${id ? 'Enregistrer' : 'Créer le compte'}</button></form>`);
+  }
+  function saveAccount(form) {
+    const values = Object.fromEntries(new FormData(form));
+    // The id is visible in GitHub's public log, so it says nothing about the account.
+    const { payload, field, error } = C.accountForm(values, form.dataset.id || 'compte_' + C.newId().slice(-8));
+    if (error) { $('accountError').textContent = error; form.elements[field].focus(); return; }
+    if (needToken()) return;
+    act({ action: 'account', payload }, 200);
+    openAccounts();
+    if (form.dataset.id) toast('Modification envoyée'); // a new account shows as a line of the list
   }
 
   const darkQuery = matchMedia('(prefers-color-scheme: dark)');
@@ -824,7 +887,10 @@
       if (!next.length) { toast('Garde au moins une source.'); return; }
       act({ action: 'config', config: { preferred_sources: next } }, 4000); openSettings();
     },
-    account: el => { account = el.dataset.value; store.setText(K.account, account); ui.scroll = {}; ui.draft = null; openSettings(); render(); },
+    accounts: openAccounts,
+    account: el => { $('sheet').close(); switchTo(el.dataset.value); },
+    'edit-account': el => openAccountForm(el.dataset.value),
+    'auto-run': el => { act({ action: 'config', config: { auto_run: el.dataset.value === 'true' } }, 4000); openSettings(); },
     theme: el => { store.setText(K.theme, el.dataset.value); applyTheme(); openSettings(); },
   };
   function dropWaiting(id) {
@@ -846,6 +912,7 @@
     e.preventDefault();
     if (e.target.id === 'unlock') submitCode(e.target);
     if (e.target.id === 'results') saveResults(e.target);
+    if (e.target.id === 'accountForm') saveAccount(e.target);
     if (e.target.id === 'connect') {
       const v = e.target.elements.token.value.trim();
       if (!v) return;
@@ -856,6 +923,7 @@
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.closest('#results')) { $('resultsError').textContent = ''; return; }
+    if (el.closest('#accountForm')) { $('accountError').textContent = ''; return; }
     if (el.id === 'idea') store.setText(K.idea, el.value);
     else if (el.dataset.tweet !== undefined) {
       const n = Number(el.dataset.tweet);

@@ -34,7 +34,13 @@ class AutoHuntConfig(BaseModel):
     )
     # How many of the best new ideas the daily scheduled run drafts right away.
     auto_generate_count: int = Field(default=2, ge=0, le=5)
+    # Include the account in the scheduled runs. None = only the main account, so that a new account
+    # does not use the shared Gemini quota before its owner has seen its first drafts.
+    auto_run: Optional[bool] = None
     last_hunt_at: Optional[str] = None
+
+    def runs_automatically(self, is_main_account: bool) -> bool:
+        return is_main_account if self.auto_run is None else self.auto_run
 
 
 class ActivityEvent(BaseModel):

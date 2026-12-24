@@ -243,9 +243,9 @@
   /* ---------- Progress ---------- */
   const TITLES = {
     hunt: 'Recherche d’idées', hunt_generate: 'Recherche et rédaction', generate: 'Rédaction', rewrite: 'Réécriture',
-    submit_idea: 'Recherche sur ton idée', weekly_digest: 'Newsletter de la semaine', scheduled: 'Recherche automatique',
+    submit_idea: 'Recherche sur ton idée', account: 'Enregistrement du compte', weekly_digest: 'Newsletter de la semaine', scheduled: 'Recherche automatique',
   };
-  const TYPICAL = { hunt: 90, hunt_generate: 215, generate: 110, rewrite: 50, submit_idea: 200, weekly_digest: 150, scheduled: 100 };
+  const TYPICAL = { hunt: 90, hunt_generate: 215, generate: 110, rewrite: 50, submit_idea: 200, account: 60, weekly_digest: 150, scheduled: 100 };
   const ONLINE_DELAY = 40; // seconds GitHub Pages takes to publish after a run
   const actionOf = run => (run.display_title || '').split(' ')[0];
 
@@ -290,6 +290,8 @@
     const m = String(raw || '').trim().match(X_STATUS_RE);
     return m ? { url: m[0], id: m[1] } : null;
   }
+  // "/i/status/" links do not name the author.
+  const postAuthor = url => { const m = String(url || '').match(/^https:\/\/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\//); return m && m[1] !== 'i' ? m[1] : null; };
   const postIntent = t => 'https://x.com/intent/post?text=' + encodeURIComponent(t);
   const replyIntent = (t, id) => `https://x.com/intent/tweet?in_reply_to=${encodeURIComponent(id)}&text=${encodeURIComponent(t)}`;
 
@@ -346,6 +348,29 @@
     return out.join('\n');
   }
 
+  /* ---------- Accounts ---------- */
+  const words = (v, by) => [...new Set(String(v || '').split(by).map(x => x.trim()).filter(Boolean))];
+  // Same rules as src/utils/account_form.py, checked here so that a mistake shows at once.
+  function accountForm(v, id) {
+    const one = k => String(v[k] || '').trim().replace(/\s+/g, ' ');
+    const link = u => /^https:\/\/[^\s/@]+\.[^\s/@]+(\/\S*)?$/.test(u);
+    const bad = (field, error) => ({ field, error });
+    const out = {
+      account_id: id, name: one('name'), handle: one('handle').replace(/^@?/, '@').replace(/^@$/, ''), niche: one('niche'), tone: one('tone'),
+      keywords: words(v.keywords, /[,\n]/), feeds: words(v.feeds, /[,\s]+/), subreddits: words(v.subreddits, /[,\s]+/).map(s => s.replace(/^\/?r\//, '')),
+      accent_color: v.accent_color, substack_url: one('substack_url'),
+    };
+    if (!out.name) return bad('name', 'Donne un nom au compte.');
+    if (out.handle && !/^@[A-Za-z0-9_]{1,15}$/.test(out.handle)) return bad('handle', 'Le compte X s’écrit @nom, avec des lettres, des chiffres ou _ (15 au maximum).');
+    if (!out.niche) return bad('niche', 'Décris le thème en une phrase.');
+    if (!out.keywords.length) return bad('keywords', 'Il faut au moins un mot-clé pour chercher des idées.');
+    if (!out.feeds.every(link)) return bad('feeds', 'Chaque adresse doit commencer par https://');
+    if (!out.subreddits.every(s => /^[A-Za-z0-9_]{2,21}$/.test(s))) return bad('subreddits', 'Écris seulement les noms, par exemple : space, astronomy');
+    for (const k of ['keywords', 'feeds', 'subreddits']) if (out[k].length > 12) return bad(k, '12 au maximum.');
+    if (out.substack_url && !link(out.substack_url)) return bad('substack_url', 'L’adresse doit commencer par https://');
+    return { payload: out };
+  }
+
   /* ---------- Data saved by the previous version of the app ---------- */
   function migrate(outbox, edits, ideas, account, now) {
     const ops = [];
@@ -377,6 +402,6 @@
   return {
     QUICK, TITLES, esc, safeUrl, xLength, parseCount, fmtCount, ago, humanError, huntOutcome, criticScore, reviewReason, draftDate, groupIdeas,
     needsResults, newId, addOp, applyOps, nextDispatch, runFor, runActive, reconcile, typicalSeconds, minutesLabel, activity,
-    parsePostUrl, postIntent, replyIntent, tweetsOf, repliesOf, etToUtc, postingSlot, mdToHtml, migrate, ms,
+    parsePostUrl, postAuthor, accountForm, postIntent, replyIntent, tweetsOf, repliesOf, etToUtc, postingSlot, mdToHtml, migrate, ms,
   };
 });

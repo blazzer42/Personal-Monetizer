@@ -73,6 +73,7 @@ class AccountProfile(BaseModel):
     niche: str = "Global Economy, Stock Markets & Macro"
     language: str = "en"
     tagline: str = ""
+    tone: str = ""
     disclaimer: str = ""
     accent_color: str = "#1D4ED8"
     default_visual_style: VisualStyle = "datawrapper_clean"
@@ -81,6 +82,11 @@ class AccountProfile(BaseModel):
     sources: AccountSources = Field(default_factory=AccountSources)
     credentials: AccountCredentialsEnv = Field(default_factory=AccountCredentialsEnv)
     automation: AccountAutomationConfig = Field(default_factory=AccountAutomationConfig)
+
+    @property
+    def markets(self) -> bool:
+        """The main account keeps the finance rules, examples and feeds. The others have only their own."""
+        return self.account_id == FLAGSHIP_ACCOUNT_ID
 
 
 class AccountsFile(BaseModel):
@@ -129,11 +135,17 @@ def resolve_account_settings(
     creds = account.credentials
     is_flagship = account.account_id == FLAGSHIP_ACCOUNT_ID
     vault_secrets = vault.get_account_secrets(account.account_id) if vault else {}
+    # A new profile carries the default names, which hold the main account's X keys: using them would
+    # publish its posts on the main account.
+    main_x_keys = {
+        name for key, name in AccountCredentialsEnv().model_dump().items() if key.startswith("x_") and not is_flagship
+    }
 
     def _pick(vault_key: str, env_name: str, fallback: Optional[str]) -> Optional[str]:
         if vault_secrets.get(vault_key):
             return vault_secrets[vault_key]
-        val = os.getenv(env_name.strip()) if env_name and env_name.strip() else None
+        env_name = (env_name or "").strip()
+        val = os.getenv(env_name) if env_name and env_name not in main_x_keys else None
         if val:
             return val
         return fallback if is_flagship else None
@@ -215,10 +227,15 @@ def _default_flagship_account() -> AccountProfile:
 
 
 class AccountRegistry:
-    """Thread-safe JSON persistence for ``config/accounts.json``."""
+    """Accounts of ``config/accounts.json``, plus those created from the phone.
 
-    def __init__(self, path: str | Path = DEFAULT_ACCOUNTS_PATH) -> None:
+    The phone cannot commit to the repository, which is public anyway. Its accounts are saved in
+    ``data/accounts/<id>/profile.json``, which travels with the encrypted site like the drafts do.
+    """
+
+    def __init__(self, path: str | Path = DEFAULT_ACCOUNTS_PATH, profiles_dir: Optional[Path] = None) -> None:
         self.path = Path(path)
+        self.profiles_dir = profiles_dir or (DATA_DIR / "accounts" if self.path == DEFAULT_ACCOUNTS_PATH else None)
         self._lock = threading.RLock()
 
     def _load_unlocked(self) -> AccountsFile:
@@ -240,9 +257,36 @@ class AccountRegistry:
         tmp.write_text(data.model_dump_json(indent=2), encoding="utf-8")
         tmp.replace(self.path)
 
+    def _profile_path(self, account_id: str) -> Optional[Path]:
+        return self.profiles_dir / account_id / "profile.json" if self.profiles_dir else None
+
+    def _with_profiles(self, accounts: List[AccountProfile]) -> List[AccountProfile]:
+        """Phone profiles replace the ones of the same id and are added after the others."""
+        merged = {a.account_id: a for a in accounts}
+        for path in sorted(self.profiles_dir.glob("*/profile.json")) if self.profiles_dir else []:
+            try:
+                profile = AccountProfile.model_validate_json(path.read_text(encoding="utf-8"))
+            except ValueError as exc:
+                logger.error("Unreadable account profile %s: %s", path, exc)
+                continue
+            if profile.account_id == path.parent.name != FLAGSHIP_ACCOUNT_ID:
+                merged[profile.account_id] = profile
+        return list(merged.values())
+
+    def save_profile(self, account: AccountProfile) -> None:
+        """Save an account created or edited from the phone."""
+        path = self._profile_path(account.account_id)
+        if path is None or account.account_id == FLAGSHIP_ACCOUNT_ID:
+            raise ValueError("This account cannot be edited from the phone.")
+        with self._lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(account.model_dump_json(indent=2), encoding="utf-8")
+            tmp.replace(path)
+
     def list_accounts(self) -> List[AccountProfile]:
         with self._lock:
-            return self._load_unlocked().accounts
+            return self._with_profiles(self._load_unlocked().accounts)
 
     def get_default_account_id(self) -> str:
         with self._lock:
@@ -253,7 +297,7 @@ class AccountRegistry:
         with self._lock:
             data = self._load_unlocked()
             target = (account_id or data.default_account_id or FLAGSHIP_ACCOUNT_ID).strip()
-            for acct in data.accounts:
+            for acct in self._with_profiles(data.accounts):
                 if acct.account_id == target:
                     return acct
             return data.accounts[0]
@@ -263,6 +307,10 @@ class AccountRegistry:
             data = self._load_unlocked()
             clean_id = slugify_account_id(account.account_id or account.name)
             account = account.model_copy(update={"account_id": clean_id})
+            phone_profile = self._profile_path(clean_id)
+            if phone_profile and phone_profile.is_file():
+                self.save_profile(account)
+                return account
             replaced = False
             for idx, existing in enumerate(data.accounts):
                 if existing.account_id == clean_id:

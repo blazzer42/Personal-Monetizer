@@ -224,7 +224,7 @@ def fact_check_draft(
 
     sentences = [s for tweet in draft.tweets for s in sentences_of(tweet)]
     user_prompt = f"""{today_line()}
-Audit this draft financial X post and its paired chart numbers for factual accuracy.
+Audit this draft X post and its paired chart numbers for factual accuracy.
 
 Draft tweets:
 {json.dumps(draft.tweets, indent=2)}

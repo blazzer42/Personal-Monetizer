@@ -123,8 +123,10 @@ def resolve_editorial_theme(
     return base
 
 
-def series_tag_for(format_type: str) -> str:
-    """Optional series name printed in the footer (``series`` in config/strategy.json)."""
+def series_tag_for(format_type: str, handle: Optional[str] = None) -> str:
+    """Series name printed in the footer. ``series`` in config/strategy.json belongs to the main account."""
+    if handle and handle != load_brand_config().handle:
+        return ""
     return str(load_strategy_config().get("series", {}).get(format_type, ""))
 
 
@@ -150,7 +152,7 @@ def _build_asset(
         font_face_css=font_face_css(),
         source_attribution=html.escape(truncate_clean(source_attribution, 70)),
         brand_handle=html.escape(brand_handle_override or load_brand_config().handle),
-        series_tag=html.escape(series_tag_for(draft.format_type)),
+        series_tag=html.escape(series_tag_for(draft.format_type, brand_handle_override)),
         echarts_inline=load_echarts_bundle() if choose_form(spec) == "line" else "",
         body_html=fragment,
     )
@@ -172,6 +174,7 @@ def _illustrate(
     draft: GeneratedDraft,
     client: Optional[GeminiClient],
     brand_handle_override: Optional[str],
+    accent: Optional[str],
     notes: str,
     feedback: Sequence[str] = (),
 ) -> VisualAsset:
@@ -186,7 +189,7 @@ def _illustrate(
         visual_type="illustration",
         source_attribution=source,
         full_html=render_illustration(
-            plan, draft.draft_id, wide, source, brand_handle_override or load_brand_config().handle, font_face_css()
+            plan, draft.draft_id, wide, source, brand_handle_override or load_brand_config().handle, font_face_css(), accent
         ),
         design_notes=f"{plan['layout']}: {', '.join(plan['objects'])}. {notes}"[:600],
         aspect_ratio="16:9" if wide else "4:5",
@@ -234,7 +237,7 @@ def _repair_text(spec: ChartDataSpec, evidence: ChartEvidence, final: bool) -> L
 
 def _chart_prompt(topic: CuratedTopic, draft: GeneratedDraft, evidence: ChartEvidence, feedback: Sequence[str]) -> str:
     feedback_block = f"\nFIX THESE PROBLEMS FROM THE LAST VERSION:\n{json.dumps(list(feedback), ensure_ascii=False)}\n" if feedback else ""
-    return f"""Design ONE chart for the post below. It is read on a PHONE in 3 seconds by people who are not in finance.
+    return f"""Design ONE chart for the post below. It is read on a PHONE in 3 seconds by people who are not specialists.
 {today_line()}
 Write all chart text in plain English.
 
@@ -319,7 +322,7 @@ def generate_visual_asset(
     client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
 
     def illustrate(notes: str, remarks: Sequence[str] = ()) -> VisualAsset:
-        return _illustrate(topic, draft, client, brand_handle_override, notes, remarks)
+        return _illustrate(topic, draft, client, brand_handle_override, accent_override, notes, remarks)
 
     if topic.visual_type == "illustration" or illustration_only:
         return illustrate("This subject is not a chart.", visual_feedback or ())

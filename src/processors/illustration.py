@@ -2,11 +2,12 @@
 
 The model only chooses which everyday objects to show and how to arrange them. The drawing itself is
 done here from a bundled set of open-source objects (Noto Emoji, Apache 2.0), recoloured in the house
-blues. It is free, works offline, and always produces an image, even when the model does not answer.
+blues, or in the colour of the account. It is free, works offline, and always produces an image, even when the model does not answer.
 """
 
 from __future__ import annotations
 
+import colorsys
 import hashlib
 import html
 import json
@@ -29,6 +30,7 @@ LAYOUTS = ("hero", "versus", "giant", "crowd")
 MAX_HEADLINE = 60
 
 RGB = Tuple[int, int, int]
+HOUSE_BLUE = "#1D4ED8"
 _BLUES: List[Tuple[float, RGB]] = [
     (0.0, (10, 23, 77)), (0.3, (23, 55, 160)), (0.5, (29, 78, 216)),
     (0.72, (122, 162, 247)), (0.88, (200, 216, 253)), (1.0, (255, 255, 255)),
@@ -79,6 +81,34 @@ def load_objects() -> Dict[str, str]:
 # --------------------------------------------------------------------------- colours
 
 
+def _rgb(code: str) -> RGB:
+    code = code.lstrip("#")
+    return int(code[:2], 16), int(code[2:4], 16), int(code[4:6], 16)
+
+
+def _light(rgb: Sequence[float]) -> float:
+    return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+
+
+@lru_cache(maxsize=256)
+def tint(blue: str, accent: str) -> str:
+    """The same shade in the colour of another account, as light as the original so texts stay readable."""
+    if accent.upper() == HOUSE_BLUE:
+        return blue
+    source, target = (colorsys.rgb_to_hls(*(v / 255 for v in _rgb(c))) for c in (blue, accent))
+    wanted, saturation = _light(_rgb(blue)) / 255, min(1.0, source[2] * target[2] / 0.76)
+    low, high = 0.0, 1.0
+    for _ in range(20):
+        middle = (low + high) / 2
+        low, high = (middle, high) if _light(colorsys.hls_to_rgb(target[0], middle, saturation)) < wanted else (low, middle)
+    return "#" + "".join(f"{round(v * 255):02X}" for v in colorsys.hls_to_rgb(target[0], low, saturation))
+
+
+@lru_cache(maxsize=16)
+def _shades(accent: str) -> List[Tuple[float, RGB]]:
+    return [(at, _rgb(tint("#%02X%02X%02X" % rgb, accent))) for at, rgb in _BLUES]
+
+
 def _ramp(stops: List[Tuple[float, RGB]], light: float) -> str:
     for (a, low), (b, high) in zip(stops, stops[1:]):
         if light <= b:
@@ -87,19 +117,19 @@ def _ramp(stops: List[Tuple[float, RGB]], light: float) -> str:
     return "#FFFFFF"
 
 
-def _recolour(match: "re.Match[str]") -> str:
-    """Keep how light a colour is, replace its hue: colours become blues, greys stay grey."""
+def _recolour(match: "re.Match[str]", accent: str) -> str:
+    """Keep how light a colour is, replace its hue: colours take the account's, greys stay grey."""
     code = match.group(1)
     if len(code) == 3:
         code = "".join(c * 2 for c in code)
     r, g, b = (int(code[i : i + 2], 16) / 255 for i in (0, 2, 4))
     light = min(1.0, 0.299 * r + 0.587 * g + 0.114 * b)
-    return _ramp(_GREYS if max(r, g, b) - min(r, g, b) < 0.12 else _BLUES, light)
+    return _ramp(_GREYS if max(r, g, b) - min(r, g, b) < 0.12 else _shades(accent), light)
 
 
-def object_svg(name: str, uid: str) -> str:
+def object_svg(name: str, uid: str, accent: str = HOUSE_BLUE) -> str:
     """One recoloured object. ``uid`` keeps gradient ids unique when objects share a page."""
-    body = re.sub(r'(?<==")#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?=")', _recolour, load_objects()[name])
+    body = re.sub(r'(?<==")#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?=")', lambda m: _recolour(m, accent), load_objects()[name])
     body = re.sub(r'\bid="([^"]+)"', rf'id="{uid}-\1"', body)
     body = re.sub(r"url\(#([^)]+)\)", rf"url(#{uid}-\1)", body)
     return re.sub(r'href="#([^"]+)"', rf'href="#{uid}-\1"', body)
@@ -132,7 +162,7 @@ def plan_illustration(topic: CuratedTopic, draft: GeneratedDraft, client: Gemini
     if client is not None:
         try:
             payload = client.complete_json(
-                system_prompt="You are the art director of a finance publication. You turn an idea into a simple picture that is understood at a glance.",
+                system_prompt="You are the art director of a publication for the general public. You turn an idea into a simple picture that is understood at a glance.",
                 user_prompt=f"""{today_line()}
 Choose the picture for this post. It is seen on a phone for one second.
 
@@ -227,13 +257,17 @@ _FIT_SCRIPT = """
 </script>"""
 
 
-def render_illustration(plan: Dict[str, Any], seed: str, wide: bool, source: str, handle: str, font_css: str) -> str:
+def render_illustration(
+    plan: Dict[str, Any], seed: str, wide: bool, source: str, handle: str, font_css: str, accent: str | None = None
+) -> str:
     """Complete HTML page: the scene fills the image, with a short headline above it."""
+    accent = accent or HOUSE_BLUE
     look = BACKDROPS[int(hashlib.sha256(seed.encode("utf-8")).hexdigest(), 16) % len(BACKDROPS)]
+    sky, disc, ground_fill = (tint(c, accent) for c in (look.sky, look.disc, look.ground))
     width, height = (1200, 675) if wide else (1080, 1350)
     figures = "".join(
-        f'<ellipse cx="{x}" cy="{ground - 4}" rx="{w * 0.4:.0f}" ry="15" fill="#0A174D" opacity="{0.18 if ground > GROUND - 300 else 0}"/>'
-        f'<g class="object" data-place="{x},{ground},{w},{h}">{object_svg(name, f"o{i}")}</g>'
+        f'<ellipse cx="{x}" cy="{ground - 4}" rx="{w * 0.4:.0f}" ry="15" fill="{tint("#0A174D", accent)}" opacity="{0.18 if ground > GROUND - 300 else 0}"/>'
+        f'<g class="object" data-place="{x},{ground},{w},{h}">{object_svg(name, f"o{i}", accent)}</g>'
         for i, (name, (x, ground, w, h)) in enumerate(_places(plan["layout"], plan["objects"]))
     )
     # The scene keeps its proportions: full width under the headline, or on the right of it.
@@ -252,9 +286,9 @@ footer {{ position: absolute; left: 56px; right: 56px; bottom: {22 if wide else 
 footer b {{ font-weight: 700; }}
 </style></head><body>
 <svg width="{width}" height="{height}" viewBox="0 0 {width} {height}">
-  <rect width="{width}" height="{height}" fill="{look.sky}"/>
-  <circle cx="{left + 540 * scale:.0f}" cy="{horizon - 330 * scale:.0f}" r="{455 * scale:.0f}" fill="{look.disc}"/>
-  <rect y="{horizon:.0f}" width="{width}" height="{height}" fill="{look.ground}"/>
+  <rect width="{width}" height="{height}" fill="{sky}"/>
+  <circle cx="{left + 540 * scale:.0f}" cy="{horizon - 330 * scale:.0f}" r="{455 * scale:.0f}" fill="{disc}"/>
+  <rect y="{horizon:.0f}" width="{width}" height="{height}" fill="{ground_fill}"/>
   <g transform="translate({left} {top}) scale({scale})">{figures}</g>
 </svg>
 <h1>{title}</h1>

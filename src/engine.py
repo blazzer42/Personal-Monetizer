@@ -28,7 +28,7 @@ from src.scrapers.models import RawPost
 from src.scrapers.reddit import scrape_reddit
 from src.scrapers.substack import scrape_substack
 from src.scrapers.x_scraper import scrape_x
-from src.utils.accounts import FLAGSHIP_ACCOUNT_ID, AccountProfile
+from src.utils.accounts import AccountProfile
 from src.utils.config import MonetizationStage, Settings
 from src.utils.db import load_history, save_history
 from src.utils.logger import get_logger
@@ -71,6 +71,8 @@ def scrape_fresh_posts_parallel(
 
     active = normalize_sources(preferred_sources)
     src_cfg = account.sources if account else None
+    # The default feeds are about finance: another account uses its own, or skips the source.
+    own = account is not None and not account.markets
     emit(
         f"Scraping selected sources in parallel ({', '.join(active)} | window: {freshness_days}d"
         f"{f' | account: {account.name}' if account else ''})..."
@@ -79,12 +81,13 @@ def scrape_fresh_posts_parallel(
     tasks: Dict[str, Callable[[], List[RawPost]]] = {}
     if "substack" in active:
         feeds = src_cfg.substacks if (src_cfg and src_cfg.substacks) else None
-        tasks["Substack"] = lambda feeds=feeds: scrape_substack(
-            lookback_days=freshness_days,
-            sources_override=feeds,
-        )
+        if feeds or not own:
+            tasks["Substack"] = lambda feeds=feeds: scrape_substack(
+                lookback_days=freshness_days,
+                sources_override=feeds,
+            )
     if "hackernews" in active:
-        hn_q = src_cfg.hackernews_queries if (src_cfg and src_cfg.hackernews_queries) else None
+        hn_q = src_cfg.hackernews_queries if (src_cfg and src_cfg.hackernews_queries) else ([account.niche] if own else None)
         tasks["HackerNews"] = lambda hn_q=hn_q: scrape_hackernews(
             lookback_days=freshness_days,
             min_points=40,  # below that, mostly niche links that nobody discussed
@@ -92,29 +95,34 @@ def scrape_fresh_posts_parallel(
         )
     if "reddit" in active:
         subs = src_cfg.subreddits if (src_cfg and src_cfg.subreddits) else None
-        tasks["Reddit"] = lambda subs=subs: scrape_reddit(
-            lookback_days=freshness_days,
-            subreddits_override=subs,
-        )
-    if "x" in active:
+        if subs or not own:
+            tasks["Reddit"] = lambda subs=subs: scrape_reddit(
+                lookback_days=freshness_days,
+                subreddits_override=subs,
+            )
+    if "x" in active and not own:
         tasks["X"] = lambda: scrape_x(
             bearer_token=settings.x_bearer_token,
             lookback_days=freshness_days,
         )
     if "last30days" in active and enable_last30days and settings.enable_last30days:
-        l30_targets = ["polymarket", "fxmacrodata"]
+        l30_targets = [] if own else ["polymarket", "fxmacrodata"]
+        l30_queries = list(src_cfg.last30days_queries) if src_cfg else []
+        if own and not l30_queries:
+            l30_queries = [account.niche]
         if "hackernews" in active:
             l30_targets.append("hackernews")
         if "reddit" in active:
             l30_targets.append("reddit")
         if "x" in active:
             l30_targets.append("x")
-        l30_arg = ",".join(dict.fromkeys(l30_targets))
+        l30_arg = ",".join(dict.fromkeys(l30_targets)) or "hackernews"
         tasks["last30days"] = lambda: scrape_last30days(
             lookback_days=freshness_days,
             max_queries=1,
             timeout_seconds=75,  # 12s almost always timed out on Actions runners
             sources_override=l30_arg,
+            queries_override=l30_queries or None,
         )
 
     if not tasks:
@@ -234,7 +242,7 @@ def hunt_ideas(
             min_quality_score=min_quality_score,
             recent_titles=recent_titles,
             used_ids=blocked_ids,
-            finance_only=account is None or account.account_id == FLAGSHIP_ACCOUNT_ID,
+            finance_only=account is None or account.markets,
             account_niche=account.niche if account else None,
             performance_block=performance_notes(existing_state.ideas),
             editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),
@@ -254,6 +262,23 @@ def hunt_ideas(
     store.update_config({"last_hunt_at": datetime.now(timezone.utc).isoformat()})
     emit(f"Queued {len(added)} new idea(s) into the pipeline.")
     return added
+
+
+def account_context(account: Optional[AccountProfile]) -> Dict[str, Any]:
+    """What the writer and the images need to know about the account.
+
+    Every value is the account's own: an empty one must never fall back to the main account, or a post
+    would send its readers to somebody else's profile or newsletter.
+    """
+    if account is None:
+        return {"newsletter_url": str(load_strategy_config().get("newsletter_url") or "")}
+    own_newsletter = account.credentials.substack_publication_url
+    return {
+        **account.model_dump(),
+        "handle": account.handle or account.name,
+        "markets": account.markets,
+        "newsletter_url": str((account.markets and load_strategy_config().get("newsletter_url")) or own_newsletter or ""),
+    }
 
 
 def weak_draft_reason(draft: GeneratedDraft, settings: Settings) -> Optional[str]:
@@ -341,13 +366,8 @@ def generate_content_for_idea(
             format_override=format_override,
             visual_style=visual_style,
             account_context={
-                **(account.model_dump() if account else {}),
+                **account_context(account),
                 "performance_notes": performance_notes(store.get_state().ideas),
-                "newsletter_url": str(
-                    load_strategy_config().get("newsletter_url")
-                    or (account.credentials.substack_publication_url if account else "")
-                    or ""
-                ),
             },
         )
 
