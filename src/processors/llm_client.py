@@ -31,9 +31,9 @@ USAGE: Dict[str, int] = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
 
 def _max_calls() -> int:
     try:
-        return max(1, int(os.getenv("GEMINI_MAX_CALLS", "60")))
+        return max(1, int(os.getenv("GEMINI_MAX_CALLS", "90")))
     except ValueError:
-        return 60
+        return 90
 
 
 def _error_code(exc: Exception) -> Optional[int]:

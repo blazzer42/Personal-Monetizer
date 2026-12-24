@@ -246,75 +246,80 @@ def _produce_verified_draft(
             critic_review.overall_score,
         )
 
-        copy_feedback = list(fact_report.corrections_applied) + list(critic_review.copy_improvements)
-        if critic_review.ai_tells_detected:
-            copy_feedback.append(
-                "Remove detected AI tells: " + "; ".join(critic_review.ai_tells_detected)
-            )
-        visual_feedback = list(critic_review.visual_issues) + list(critic_review.visual_improvements)
+        try:
+            copy_feedback = list(fact_report.corrections_applied) + list(critic_review.copy_improvements)
+            if critic_review.ai_tells_detected:
+                copy_feedback.append(
+                    "Remove detected AI tells: " + "; ".join(critic_review.ai_tells_detected)
+                )
+            visual_feedback = list(critic_review.visual_issues) + list(critic_review.visual_improvements)
 
-        if copy_feedback:
-            draft = generate_draft(
+            if copy_feedback:
+                draft = generate_draft(
+                    topic=topic,
+                    source_posts=source_posts,
+                    settings=settings,
+                    llm_client=writer_client or llm_client,
+                    market_snapshots=market_snapshots,
+                    community_comments=community_comments,
+                    format_override=format_override,
+                    draft_id_override=draft_id_override,
+                    revision_feedback=copy_feedback,
+                    previous_draft=draft,
+                    account_context=account_context,
+                    dry_run=False,
+                )
+
+            # An illustration states no fact: only remarks on the picture itself call for a new one.
+            illustrated = visual.visual_type == "illustration"
+            if visual_feedback or (needs_fact_fix and not illustrated):
+                revised = generate_visual_asset(
+                    draft=draft,
+                    topic=topic,
+                    settings=settings,
+                    llm_client=llm_client,
+                    market_snapshots=market_snapshots,
+                    evidence=evidence,
+                    visual_feedback=visual_feedback + ([] if illustrated else fact_report.corrections_applied),
+                    illustration_only=illustrated,
+                    visual_style=effective_visual_style,
+                    accent_override=accent_override,
+                    brand_handle_override=handle_override,
+                    dry_run=False,
+                )
+                # A chart that passed the data gate beats an illustration, unless a fact in it was wrong.
+                if illustrated or revised.chart_spec is not None or needs_fact_fix:
+                    visual = revised
+                    render(visual)
+
+            draft.visual = visual
+            fact_report = fact_check_draft(
+                draft=draft,
                 topic=topic,
                 source_posts=source_posts,
                 settings=settings,
-                llm_client=writer_client or llm_client,
-                market_snapshots=market_snapshots,
-                community_comments=community_comments,
-                format_override=format_override,
-                draft_id_override=draft_id_override,
-                revision_feedback=copy_feedback,
-                previous_draft=draft,
-                account_context=account_context,
-                dry_run=False,
-            )
-
-        # An illustration states no fact: only remarks on the picture itself call for a new one.
-        illustrated = visual.visual_type == "illustration"
-        if visual_feedback or (needs_fact_fix and not illustrated):
-            revised = generate_visual_asset(
-                draft=draft,
-                topic=topic,
-                settings=settings,
                 llm_client=llm_client,
                 market_snapshots=market_snapshots,
-                evidence=evidence,
-                visual_feedback=visual_feedback + ([] if illustrated else fact_report.corrections_applied),
-                illustration_only=illustrated,
-                visual_style=effective_visual_style,
-                accent_override=accent_override,
-                brand_handle_override=handle_override,
                 dry_run=False,
             )
-            # A chart that passed the data gate beats an illustration, unless a fact in it was wrong.
-            if illustrated or revised.chart_spec is not None or needs_fact_fix:
-                visual = revised
-                render(visual)
+            draft.fact_check = fact_report
 
-        draft.visual = visual
-        fact_report = fact_check_draft(
-            draft=draft,
-            topic=topic,
-            source_posts=source_posts,
-            settings=settings,
-            llm_client=llm_client,
-            market_snapshots=market_snapshots,
-            dry_run=False,
-        )
-        draft.fact_check = fact_report
-
-        critic_review = review_draft_as_creator(
-            draft=draft,
-            png_path=draft.visual.png_path if not skip_render else None,
-            settings=settings,
-            llm_client=critic_client or llm_client,
-            previous_scores=critic_review.score_history,
-            dry_run=False,
-        )
-        draft.critic_review = critic_review
-        # A revision can make things worse: keep the best version, not the last one.
-        if _draft_rank(draft) >= _draft_rank(best):
-            best, best_png = draft.model_copy(deep=True), _read_png(draft)
+            critic_review = review_draft_as_creator(
+                draft=draft,
+                png_path=draft.visual.png_path if not skip_render else None,
+                settings=settings,
+                llm_client=critic_client or llm_client,
+                previous_scores=critic_review.score_history,
+                dry_run=False,
+            )
+            draft.critic_review = critic_review
+            # A revision can make things worse: keep the best version, not the last one.
+            if _draft_rank(draft) >= _draft_rank(best):
+                best, best_png = draft.model_copy(deep=True), _read_png(draft)
+        except Exception as exc:
+            # Quota used up or Gemini down: the version already checked is still good.
+            logger.warning("Revision of '%s' stopped, keeping the best version: %s", topic.title, exc)
+            break
 
     if rounds and best_png is not None:
         png_path.write_bytes(best_png)
