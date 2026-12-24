@@ -84,7 +84,7 @@ python src/main.py --stage substack_bundle
 
 ## GitHub Pages + GitHub Actions (Free Cloud Mode)
 
-`.github/workflows/pipeline.yml` runs **every day at `10:30 UTC`** (hunt + draft the 2 best ideas, so drafts are waiting when you wake up) plus a hunt at `15:00` and `19:00 UTC` on weekdays, on **Python 3.12**, persists state & PNG charts on the `gh-pages` branch, and publishes the **Workflow Studio** web UI automatically:
+`.github/workflows/pipeline.yml` runs **every morning** (hunt + draft the 2 best ideas; three start times, `08:17`, `09:47` and `12:17 UTC`, because GitHub delays or drops scheduled runs, and only the first success does the work) plus a hunt at `15:17` and `19:17 UTC` on weekdays, on **Python 3.12**, persists state & PNG charts on the `gh-pages` branch, and publishes the **Workflow Studio** web UI automatically:
 1. Add `GEMINI_API_KEY` (and optional `WEBHOOK_URL`) in **Settings → Secrets and variables → Actions**.
 2. Run **Actions → Financial Content Pipeline → Run workflow** once (`action=hunt` or `deploy_only`) to create the `gh-pages` branch.
 3. Go to **Settings → Pages → Build and deployment → Branch**: select **`gh-pages`** / **`(root)`** → **Save**.

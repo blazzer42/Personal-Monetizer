@@ -1,5 +1,7 @@
 """Several accounts in one app: nothing of the main account may appear in another one's posts."""
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -179,6 +181,38 @@ def test_scheduled_run_covers_the_chosen_accounts_and_survives_a_failure(cli, mo
     with pytest.raises(RuntimeError):
         cli_actions.main(scheduled)
     assert hunted[1:] == [FLAGSHIP_ACCOUNT_ID, "compte_space01"]
+
+
+def test_daily_posts_are_drafted_once_even_with_several_start_times(cli, monkeypatch):
+    """24 December: GitHub never started the only daily run."""
+    outcomes = iter([RuntimeError("quota"), None, None])
+    runs = []
+
+    def run(args):
+        runs.append(args.account_id)
+        failure = next(outcomes)
+        if failure:
+            raise failure
+
+    monkeypatch.setattr(cli_actions, "_run", run)
+    args = cli_actions.parse_args(["--action", "hunt_generate", "--from-config", "--every-account"])
+    registry = AccountRegistry(profiles_dir=cli / "accounts")
+    with pytest.raises(RuntimeError):
+        cli_actions._run_every_account(args, registry)  # a failed try leaves the day open
+    for _ in range(3):
+        cli_actions._run_every_account(args, registry)
+    assert runs == [FLAGSHIP_ACCOUNT_ID] * 2
+    PipelineStore(store_path=cli / "pipeline_store.json").update_config({"last_daily_run": "2026-12-23"})
+    cli_actions._run_every_account(args, registry)
+    assert len(runs) == 3
+
+
+def test_every_cron_ends_with_the_pattern_that_picks_its_action():
+    text = (Path(cli_actions.__file__).parents[1] / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
+    crons = re.findall(r"cron: '([^']+)'", text)
+    ends = [" ".join(c.split()[2:]) for c in crons]
+    assert ends == ["* * *"] * 3 + ["* * 1-5", "* * 0"]
+    assert not any(c.split()[0] in {"0", "30"} for c in crons)  # busiest minutes at GitHub
 
 
 def test_phone_account_survives_the_trip_through_the_site(cli):

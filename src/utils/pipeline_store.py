@@ -38,6 +38,8 @@ class AutoHuntConfig(BaseModel):
     # does not use the shared Gemini quota before its owner has seen its first drafts.
     auto_run: Optional[bool] = None
     last_hunt_at: Optional[str] = None
+    # UTC date of the last scheduled run that drafted the posts of the day.
+    last_daily_run: Optional[str] = None
 
     def runs_automatically(self, is_main_account: bool) -> bool:
         return is_main_account if self.auto_run is None else self.auto_run
