@@ -7,7 +7,9 @@ rules (sources, tone, length) but none of the finance examples, which the models
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence, Tuple
+
+from src.processors.stories import tells_stories
 
 GENERAL_JUDGE_INTRO = """You are the commissioning editor of an account on X about ONE subject, given in each request and written for the general public.
 
@@ -53,7 +55,10 @@ def is_markets(account_context: Optional[Mapping[str, Any]]) -> bool:
 
 
 def writer_system(prompts: Mapping[str, str], account_context: Optional[Mapping[str, Any]]) -> str:
-    key = "writer_system" if is_markets(account_context) else "writer_system_general"
+    if tells_stories(account_context):
+        key = "writer_system_stories"
+    else:
+        key = "writer_system" if is_markets(account_context) else "writer_system_general"
     return prompts.get(key, "You are a sharp independent analyst writer.")
 
 
@@ -66,6 +71,8 @@ class Beat:
     markets: bool
     judge_system: str
     rank_system: str
+    stories: bool = False
+    pages: Tuple[str, ...] = ()  # Wikipedia pages chosen for a storytelling account.
 
     @property
     def off_topic(self) -> str:

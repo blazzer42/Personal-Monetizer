@@ -428,24 +428,26 @@ def _run(args: argparse.Namespace) -> None:
             return
 
     if args.action == "submit_idea":
-        from src.processors.idea_developer import develop_user_idea, research_idea
+        from src.processors.idea_developer import develop_user_idea, find_story, research_idea
 
         payload = _json_object(args.payload)
         text = str(payload.get("text", "")).strip()
         dry = args.dry_run or args.demo_mode
         store.add_activity(f"Recherche sur ton idée : « {text[:70]} »…")
-        posts = [] if dry else research_idea(text, settings, emit=store.add_activity)
         if args.request_id and store.get_idea(f"idea_user_{args.request_id}"):
             logger.info("submit_idea %s already processed; skipping duplicate dispatch.", args.request_id)
             return
-        idea = develop_user_idea(
-            text,
-            settings,
-            account_niche=account.niche,
-            markets=account.markets,
-            posts=posts,
-            dry_run=dry,
-        )
+        idea = None if dry or not account.stories else find_story(text, account, settings, emit=store.add_activity)
+        if idea is None:
+            posts = [] if dry else research_idea(text, settings, emit=store.add_activity)
+            idea = develop_user_idea(
+                text,
+                settings,
+                account_niche=account.niche,
+                markets=account.markets,
+                posts=posts,
+                dry_run=dry,
+            )
         if args.request_id:
             idea.idea_id = f"idea_user_{args.request_id}"
         store.add_ideas([idea])

@@ -172,8 +172,11 @@ def hunt_ideas(
 
     active_sources = normalize_sources(preferred_sources)
 
+    stories = account is not None and account.stories
     if demo_posts is not None:
         raw_posts = list(demo_posts)
+    elif stories:
+        raw_posts = []  # nothing to scrape: the stories are read on Wikipedia
     else:
         raw_posts = scrape_fresh_posts_parallel(
             settings=settings,
@@ -207,7 +210,7 @@ def hunt_ideas(
         fresh_candidates.append(post)
 
     # If tight freshness window yielded too few unseen items, relax to 14 days once
-    if len(fresh_candidates) < target_ideas and demo_posts is None and freshness_days < 14:
+    if len(fresh_candidates) < target_ideas and demo_posts is None and not stories and freshness_days < 14:
         emit(
             f"Only {len(fresh_candidates)} unseen post(s) in {freshness_days}d window; "
             "widening search to 14d..."
@@ -225,7 +228,8 @@ def hunt_ideas(
                 seen.add(post.id)
                 fresh_candidates.append(post)
 
-    emit(f"{len(fresh_candidates)} unseen fresh candidate(s) ready for Quality Gate.")
+    if not stories:
+        emit(f"{len(fresh_candidates)} unseen fresh candidate(s) ready for Quality Gate.")
     shared_llm: Optional[GeminiClient] = None
     if not dry_run:
         shared_llm = GeminiClient(
@@ -243,6 +247,8 @@ def hunt_ideas(
             recent_titles=recent_titles,
             used_ids=blocked_ids,
             finance_only=account is None or account.markets,
+            stories=stories,
+            story_pages=account.sources.wikipedia_pages if account else (),
             account_niche=account.niche if account else None,
             performance_block=performance_notes(existing_state.ideas),
             editorial_pillars=(account.editorial_pillars if (account and account.editorial_pillars) else None),

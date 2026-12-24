@@ -27,6 +27,7 @@ logger = get_logger(__name__)
 DEFAULT_ACCOUNTS_PATH = CONFIG_DIR / "accounts.json"
 FLAGSHIP_ACCOUNT_ID = "market_signal_lab"
 
+ContentMode = Literal["news", "stories"]
 AutomationMode = Literal["manual", "auto_generate", "auto_publish"]
 
 
@@ -62,6 +63,7 @@ class AccountSources(BaseModel):
     hackernews_queries: List[str] = Field(default_factory=list)
     subreddits: List[Dict[str, Any]] = Field(default_factory=list)
     last30days_queries: List[str] = Field(default_factory=list)
+    wikipedia_pages: List[str] = Field(default_factory=list)  # stories to tell first, each used once
 
 
 class AccountProfile(BaseModel):
@@ -74,6 +76,7 @@ class AccountProfile(BaseModel):
     language: str = "en"
     tagline: str = ""
     tone: str = ""
+    content_mode: ContentMode = "news"
     disclaimer: str = ""
     accent_color: str = "#1D4ED8"
     default_visual_style: VisualStyle = "datawrapper_clean"
@@ -87,6 +90,11 @@ class AccountProfile(BaseModel):
     def markets(self) -> bool:
         """The main account keeps the finance rules, examples and feeds. The others have only their own."""
         return self.account_id == FLAGSHIP_ACCOUNT_ID
+
+    @property
+    def stories(self) -> bool:
+        """True stories read on Wikipedia instead of the news."""
+        return self.content_mode == "stories" and not self.markets
 
 
 class AccountsFile(BaseModel):

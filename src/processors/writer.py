@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from src.processors.llm_client import GeminiClient
 from src.processors.models import ContentFormat, CuratedTopic, GeneratedDraft
 from src.scrapers.models import RawPost
+from src.processors.stories import excerpt_limit, story_blueprint, tells_stories
 from src.processors.themes import general_blueprint, is_markets, writer_system
 from src.utils.config import Settings, load_brand_config, load_prompts_config, load_strategy_config, today_line
 from src.utils.logger import get_logger
@@ -25,8 +26,10 @@ from src.utils.skill_loader import load_writer_skill_guidelines
 logger = get_logger(__name__)
 
 
-def _format_blueprint(effective_format: ContentFormat, markets: bool = True) -> str:
+def _format_blueprint(effective_format: ContentFormat, markets: bool = True, stories: bool = False) -> str:
     text = _blueprint(effective_format)
+    if stories:
+        return story_blueprint(effective_format, text)
     return text if markets else general_blueprint(text)
 
 
@@ -240,7 +243,7 @@ def generate_draft(
         {
             "source": posts_by_id[pid].author_or_subreddit,
             "title": posts_by_id[pid].title,
-            "content": posts_by_id[pid].content[:1500],
+            "content": posts_by_id[pid].content[: excerpt_limit(posts_by_id[pid], 1500)],
         }
         for pid in topic.source_post_ids
         if pid in posts_by_id
@@ -312,7 +315,7 @@ Rules for every format: use only figures present in the brief, the sources or th
 CTA placement: {cta_style}
 Newsletter link for `link_reply` (only if not empty): {newsletter_url or "none yet"}
 
-{_format_blueprint(effective_format, is_markets(account_context))}
+{_format_blueprint(effective_format, is_markets(account_context), tells_stories(account_context))}
 
 Extra tier fields:
 - `x_article_markdown`: {"REQUIRED (700-1050 words clean Markdown for X Articles, no raw pipe tables)." if include_x_article else "null"}

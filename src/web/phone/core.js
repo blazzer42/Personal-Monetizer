@@ -358,12 +358,12 @@
     const out = {
       account_id: id, name: one('name'), handle: one('handle').replace(/^@?/, '@').replace(/^@$/, ''), niche: one('niche'), tone: one('tone'),
       keywords: words(v.keywords, /[,\n]/), feeds: words(v.feeds, /[,\s]+/), subreddits: words(v.subreddits, /[,\s]+/).map(s => s.replace(/^\/?r\//, '')),
-      accent_color: v.accent_color, substack_url: one('substack_url'),
+      accent_color: v.accent_color, substack_url: one('substack_url'), content_mode: v.content_mode === 'stories' ? 'stories' : 'news',
     };
     if (!out.name) return bad('name', 'Donne un nom au compte.');
     if (out.handle && !/^@[A-Za-z0-9_]{1,15}$/.test(out.handle)) return bad('handle', 'Le compte X s’écrit @nom, avec des lettres, des chiffres ou _ (15 au maximum).');
     if (!out.niche) return bad('niche', 'Décris le thème en une phrase.');
-    if (!out.keywords.length) return bad('keywords', 'Il faut au moins un mot-clé pour chercher des idées.');
+    if (!out.keywords.length && out.content_mode === 'news') return bad('keywords', 'Il faut au moins un mot-clé pour chercher des idées.');
     if (!out.feeds.every(link)) return bad('feeds', 'Chaque adresse doit commencer par https://');
     if (!out.subreddits.every(s => /^[A-Za-z0-9_]{2,21}$/.test(s))) return bad('subreddits', 'Écris seulement les noms, par exemple : space, astronomy');
     for (const k of ['keywords', 'feeds', 'subreddits']) if (out[k].length > 12) return bad(k, '12 au maximum.');

@@ -8,6 +8,8 @@
 4. When the news does not fill the request, evergreen subjects (history, mechanisms, stories)
    go through the same steps.
 
+A storytelling account starts at step 4, with its own list of pages (see ``stories``).
+
 On a finance account every step applies ``MARKET_SCOPE``, and code has the last word (``out_of_scope``).
 """
 
@@ -18,7 +20,7 @@ import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
@@ -27,6 +29,7 @@ from src.processors.curator import build_fallback_topics
 from src.processors.evidence import contains_quote, count_figures, figures, is_verified_fact, numeric_excerpt, unsupported_figures
 from src.processors.llm_client import BudgetExceeded, GeminiClient, SearchUnavailable
 from src.processors.models import CuratedTopic, DataPoint, IdeaItem
+from src.processors.stories import STORY_CATEGORY, STORY_JUDGE_INTRO, STORY_PAGE_CHARS, STORY_TELLABLE, story_excerpt
 from src.processors.themes import GENERAL_JUDGE_INTRO, GENERAL_RELEVANCE, Beat, theme_scope
 from src.scrapers.article import Article, fetch_article
 from src.scrapers.evergreen import fetch_page, page_id, unused_titles
@@ -41,6 +44,7 @@ ProgressCallback = Callable[[str], None]
 PUBLISH_BAR = 7  # On the computed scale 7-8 is a good idea and 10 is rare.
 EVERGREEN_PER_ROUND = 5
 EVERGREEN_ROUNDS = 2
+MAX_FACTS = 10
 MIN_READABLE_CHARS = 600  # Below that we only have a feed blurb: nothing to build on without a search.
 MAX_LEADS = 8
 MAX_SHORTLIST = 16
@@ -127,16 +131,25 @@ A fact or a story without figures can score as high as a statistic. Judge only t
 Never give two ideas the same total if you prefer one. Return strictly valid JSON."""
 GENERAL_RANK_SYSTEM = re.sub(r"^- relevance: .*$", GENERAL_RELEVANCE, RANK_SYSTEM, flags=re.MULTILINE).replace("a finance term", "a technical term")
 
+_STORY_FORMAT = """FORMAT: "thread" by default: a story needs room. "single_post" only when 3 sentences tell all of it.
+"x_article" or "substack_article" only when the source has enough verified material for 700+ words."""
+STORY_JUDGE_SYSTEM = STORY_JUDGE_INTRO + re.sub(r"FORMAT: .*?(?=\n\nLANGUAGE:)", lambda _: _STORY_FORMAT, _JUDGE_RULES, flags=re.DOTALL)
+STORY_RANK_SYSTEM = re.sub(r"^- relevance: .*$", lambda _: STORY_TELLABLE, GENERAL_RANK_SYSTEM, flags=re.MULTILINE)
+
 
 def judge_system(markets: bool) -> str:
     return TOPIC_JUDGE_SYSTEM if markets else GENERAL_JUDGE_SYSTEM
 
 
-def make_beat(niche: Optional[str], markets: bool, pillars: Sequence[str] = ()) -> Beat:
+def make_beat(
+    niche: Optional[str], markets: bool, pillars: Sequence[str] = (), stories: bool = False, pages: Sequence[str] = ()
+) -> Beat:
     """The subject of an account. Without a niche, a general account accepts everything."""
     if markets:
         return Beat(niche or "Global economy, markets and personal finance", MARKET_SCOPE, True, TOPIC_JUDGE_SYSTEM, RANK_SYSTEM)
     scope = theme_scope(niche, pillars) if niche else ""
+    if stories:
+        return Beat(niche or "True stories", scope, False, STORY_JUDGE_SYSTEM, STORY_RANK_SYSTEM, True, tuple(pages))
     return Beat(niche or "Facts and stories", scope, False, GENERAL_JUDGE_SYSTEM, GENERAL_RANK_SYSTEM)
 
 
@@ -348,7 +361,7 @@ def verify_facts(raw_facts: Any, corpus: str) -> Verified:
     """Keep the facts proved by the lead's text or by the page cited for them."""
     read: Dict[str, Optional[Article]] = {}
     out = Verified()
-    for item in (raw_facts or [])[:8]:
+    for item in (raw_facts or [])[:MAX_FACTS]:
         entry = item if isinstance(item, dict) else {"fact": item}
         fact = str(entry.get("fact") or "").strip()
         url = str(entry.get("source_url") or "").strip()
@@ -410,6 +423,16 @@ def _develop(lead: _Lead, client: GeminiClient, beat: Beat) -> Tuple[Optional[Cu
     off_topic = f'If the subject is out of scope, return {{"reject": "{beat.off_topic}"}}. ' if beat.scope else ""
     market_field = f'  "market": "the one it moves or explains: {" | ".join(MARKET_AREAS)} | none",\n' if beat.markets else ""
 
+    if beat.stories:
+        page_chars, how_many = STORY_PAGE_CHARS, "give 5 to 8 facts, in the order of the story, from the first scene to the ending"
+        aim = """2. Find the STORY in it: the person to follow, what is at stake, the turn, and the odd detail people will repeat. Tell one episode, not the whole page or a whole life.
+   The facts must be enough to tell it from beginning to end without adding anything: include the opening scene, the turn, the ending, and any doubt or dispute the source mentions."""
+        verdict = "If nobody can be followed, or if there is no turn"
+    else:
+        page_chars, how_many = 12_000, "give 2 to 5 facts"
+        aim = "2. Find the single most surprising TRUE thing: a figure, a contrast, a fact, a human story, how something works, or a historical episode. Build the idea on it, even if the article's own angle is different."
+        verdict = 'If nothing would make an ordinary person say "really?"'
+
     def ask(search: bool) -> Dict[str, Any]:
         step_one = (
             "Use Google Search to complete the article: today's level, a past level, the original study, the story behind it."
@@ -422,11 +445,11 @@ Publication: {beat.niche}, for the general public.
 Lead: {lead.reason}
 Posts: {json.dumps(posts, ensure_ascii=False)}
 Article text:
-\"\"\"{lead.corpus[:12_000]}\"\"\"
+\"\"\"{lead.corpus[:page_chars]}\"\"\"
 
 1. {step_one}
-2. Find the single most surprising TRUE thing: a figure, a contrast, a fact, a human story, how something works, or a historical episode. Build the idea on it, even if the article's own angle is different.
-3. {off_topic}If nothing would make an ordinary person say "really?", return {{"reject": "raison courte en français"}}.
+{aim}
+3. {off_topic}{verdict}, return {{"reject": "raison courte en français"}}.
 
 Each key fact is checked by software: figures must be copied exactly, and `quote` must be a passage of at least 6 consecutive words copied word for word from the source, proving the fact.
 `data_points` is the series to plot: one unit, comparable, only figures present in the source. Leave it empty rather than estimate.
@@ -443,11 +466,11 @@ Return ONLY a JSON object:
   "visual_type": "bar_chart | horizontal_bar | line_chart | area_chart | doughnut | illustration",
   "visual_idea": "English: what is compared with what, or the objects to draw",
   "tickers": ["only if a listed company is the subject"],
-  "key_facts": [{{"fact": "one English sentence with its date (give 2 to 5 facts)", "quote": "passage copied from the source", "source_url": "https://..."}}],
+  "key_facts": [{{"fact": "one English sentence with its date ({how_many})", "quote": "passage copied from the source", "source_url": "https://..."}}],
   "data_points": [{{"label": "1965", "value": 2.9, "unit": "%", "source_url": "https://..."}}]
 }}"""
         return client.complete_json(
-            beat.judge_system, prompt, max_tokens=3000, temperature=0.3, use_google_search=search
+            beat.judge_system, prompt, max_tokens=4000 if beat.stories else 3000, temperature=0.3, use_google_search=search
         )
 
     try:
@@ -496,25 +519,31 @@ Return ONLY a JSON object:
         for url, page in list(pages.items())[:3]
     ]
     # The writer and the fact-checker see excerpts only: make sure the proof is in them.
-    if lead.evergreen:
+    if beat.stories:
+        lead.posts = [
+            p.model_copy(update={"content": story_excerpt(p.content, proof.quotes), "category": STORY_CATEGORY})
+            for p in lead.posts
+        ]
+    elif lead.evergreen:
         lead.posts = [p.model_copy(update={"content": numeric_excerpt(p.content, 800)}) for p in lead.posts]
-    if proof.quotes:
+    if proof.quotes and not beat.stories:
         first = lead.posts[0]
         passages = " / ".join(proof.quotes)[:700]
         lead.posts[0] = first.model_copy(update={"content": f"{passages}\n{first.content}"})
     sources = lead.posts + lead.web_posts
     points = _verify_data_points(item.get("data_points"), evidence)
     fmt = str(item.get("recommended_format", "")).strip()
-    visual = str(item.get("visual_type", "")).strip()
+    visual = "illustration" if beat.stories else str(item.get("visual_type", "")).strip()
+    usual_format = "thread" if beat.stories else "single_post"
     return (
         CuratedTopic(
             topic_id="",
             title=title[:120],
             angle=str(item.get("angle") or title),
             why_it_works=str(item.get("why_it_works") or ""),
-            recommended_format=fmt if fmt in VALID_FORMATS else "single_post",  # type: ignore[arg-type]
+            recommended_format=fmt if fmt in VALID_FORMATS else usual_format,  # type: ignore[arg-type]
             format_rationale=str(item.get("format_rationale") or ""),
-            visual_type=_visual_type(visual, points, facts),  # type: ignore[arg-type]
+            visual_type=visual if beat.stories else _visual_type(visual, points, facts),  # type: ignore[arg-type]
             visual_idea=str(item.get("visual_idea") or ""),
             tickers=[str(t).upper().lstrip("$").strip() for t in item.get("tickers") or [] if str(t).strip()][:5],
             key_facts=facts,
@@ -561,11 +590,18 @@ def _evergreen_leads(
     client: GeminiClient, beat: Beat, recent: Sequence[str], used_ids: Collection[str]
 ) -> List[_Lead]:
     """Open pages about lasting subjects: our own list first, then suggestions once it is used up."""
-    titles = unused_titles(used_ids, EVERGREEN_PER_ROUND) if beat.markets else []
+    titles: List[str] = []
+    if beat.markets or beat.pages:
+        titles = unused_titles(used_ids, EVERGREEN_PER_ROUND, None if beat.markets else beat.pages)
+    wanted = (
+        "tell a TRUE STORY for this audience: a person, a stake and a turn. Prefer an event, a case, an operation or a person over a concept or a list"
+        if beat.stories
+        else "hold a surprising true story, fact, mechanism or historical episode for this audience"
+    )
     if len(titles) < EVERGREEN_PER_ROUND:
         prompt = f"""Publication: {beat.niche}, for the general public.
 {beat.scope}
-Name 12 English Wikipedia articles that hold a surprising true story, fact, mechanism or historical episode for this audience.
+Name 12 English Wikipedia articles that {wanted}.
 Exact article titles only. Avoid the most famous examples and these recent subjects: {json.dumps(list(recent), ensure_ascii=False)}
 Return {{"titles": ["..."]}}"""
         try:
@@ -578,14 +614,51 @@ Return {{"titles": ["..."]}}"""
             suggested = {}
         extra = [str(t) for t in suggested.get("titles") or [] if page_id(str(t)) not in used_ids]
         titles += [t for t in extra if t not in titles][: EVERGREEN_PER_ROUND - len(titles)]
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        pages = [p for p in pool.map(fetch_page, titles) if p]
-    if titles and not pages:
+    leads = _page_leads(titles, beat)
+    if titles and not leads:
         raise TechnicalFailure("Wikipedia ne répond pas")
-    return [
-        _Lead([p], "evergreen", f"What is most surprising about: {p.title}", corpus=p.content, evergreen=True)
-        for p in pages
-    ]
+    return leads
+
+
+def _page_leads(titles: Sequence[str], beat: Beat) -> List[_Lead]:
+    """Read the pages. Those that do not exist, or that Wikipedia refuses to send, are left out."""
+
+    def read(title: str) -> Optional[RawPost]:
+        return fetch_page(title, STORY_PAGE_CHARS) if beat.stories else fetch_page(title)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pages = [p for p in pool.map(read, titles) if p]
+    look_for = "The best true story to tell in" if beat.stories else "What is most surprising about"
+    return [_Lead([p], "evergreen", f"{look_for}: {p.title}", corpus=p.content, evergreen=True) for p in pages]
+
+
+def develop_story(
+    text: str, beat: Beat, client: GeminiClient, emit: Optional[ProgressCallback] = None
+) -> Optional[IdeaItem]:
+    """Find the story the creator asks for ("Snowden") on Wikipedia. ``None`` when it is not there."""
+    say = emit or logger.info
+    prompt = f"""The creator of the account wants to tell this story (in French or English, sometimes one word):
+\"\"\"{text}\"\"\"
+
+Name the English Wikipedia articles that tell it, best first, 3 at most. Exact article titles only. Nothing if you are not sure.
+Return {{"titles": ["..."]}}"""
+    named = client.complete_json(beat.judge_system, prompt, max_tokens=300, temperature=0.1).get("titles") or []
+    own = replace(beat, scope="")  # The creator chose the subject: never refuse it as off topic.
+    for lead in _page_leads([str(t) for t in named][:3], own):
+        lead.reason = f'The creator asked for: "{text}". Find that story in the page: {lead.posts[0].title}'
+        topic, reason = _develop(lead, client, own)
+        if topic is None:
+            say(f"Page écartée : {reason}")
+            continue
+        try:
+            scores = next(iter(_rank([topic], client, [], "", own)), {})
+        except Exception as exc:  # The mark is only an indication here.
+            logger.warning("The story could not be scored: %s", exc)
+            scores = {}
+        note = f"Histoire choisie par toi, {len(topic.key_facts)} faits retrouvés mot pour mot sur Wikipedia."
+        idea = _make_idea(topic, lead.posts + lead.web_posts, scores, f"{note} {scores.get('rationale') or ''}".strip(), 1)
+        return idea.model_copy(update={"origin": "user", "user_prompt": text})
+    return None
 
 
 @dataclass
@@ -692,6 +765,8 @@ def select_best_ideas(
     performance_block: str = "",
     editorial_pillars: Optional[List[str]] = None,
     finance_only: bool = True,
+    stories: bool = False,
+    story_pages: Sequence[str] = (),
     llm_client: Optional[GeminiClient] = None,
     editor_client: Optional[GeminiClient] = None,
     dry_run: bool = False,
@@ -713,6 +788,8 @@ def select_best_ideas(
         editorial_pillars: Pillars of the account.
         finance_only: Refuse anything outside ``MARKET_SCOPE`` and use ``config/evergreen.json``.
             Otherwise the scope is ``account_niche``.
+        stories: Tell true stories read on Wikipedia instead of the news.
+        story_pages: Wikipedia pages to use first, each once. Gemini suggests others afterwards.
         llm_client: Client used for reading and research.
         editor_client: Stronger client used for the final comparison.
         dry_run: Build sample ideas without any API call.
@@ -742,7 +819,7 @@ def select_best_ideas(
     client = llm_client or GeminiClient(api_key=settings.gemini_api_key or "", model=settings.gemini_model)
     editor = editor_client or client
     pillars = editorial_pillars or (load_strategy_config().get("editorial_pillars", []) if finance_only else [])
-    beat = make_beat(account_niche, finance_only, pillars)
+    beat = make_beat(account_niche, finance_only, pillars, stories, story_pages)
     recent = [t.strip() for t in (recent_titles or []) if t and t.strip()][:30]
     result = _Selection(target_ideas, min(min_quality_score, PUBLISH_BAR), recent, beat)
 
@@ -764,7 +841,11 @@ def select_best_ideas(
         for _ in range(EVERGREEN_ROUNDS):
             if cancelled() or result.full:
                 break
-            emit("L'actualité ne suffit pas : recherche dans les sujets intemporels...")
+            emit(
+                "Lecture d'histoires vraies sur Wikipedia..."
+                if beat.stories
+                else "L'actualité ne suffit pas : recherche dans les sujets intemporels..."
+            )
             leads = _evergreen_leads(client, beat, recent, used)
             used |= {p.id for lead in leads for p in lead.posts}
             result.study(leads, client, editor, performance_block)
